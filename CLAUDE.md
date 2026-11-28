@@ -40,7 +40,7 @@ pnpm test             # vitest across all packages
 pnpm lint             # biome check
 pnpm typecheck        # tsc --noEmit across all packages
 pnpm build            # build all
-pnpm deploy           # build web, then wrangler deploy (serves web as static assets)
+pnpm run deploy       # build web, then wrangler deploy (serves web as static assets). NB: bare `pnpm deploy` is a pnpm built-in
 ```
 
 Before declaring any milestone done: `pnpm lint && pnpm typecheck && pnpm test` must pass.

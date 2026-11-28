@@ -35,6 +35,10 @@
 | 2026-11-27 | Intents sent while disconnected are dropped, not queued. | The server state may have moved on; the fresh snapshot after reconnect is the truth. |
 | 2026-11-27 | Design tokens in Tailwind v4 `@theme` (paper/ink/sun/berry/lake/leaf; `ui-rounded` display font). No web fonts. | Warm, legible, fast on phones; SF Pro Rounded on iOS with system fallbacks elsewhere. |
 | 2026-11-27 | Biome `css.parser.tailwindDirectives: true`. | Needed for Tailwind v4's `@theme`. |
+| 2026-11-27 | Deploy script is `pnpm run deploy` (CLAUDE.md updated). | Bare `pnpm deploy` is a pnpm built-in ("deploy a workspace package") and never runs our script. |
+| 2026-11-27 | Added `pnpm preview`: production web build served by `wrangler dev` alone on :8787. | Exercises the exact prod routing (static assets + SPA fallback + `run_worker_first`) locally before deploying. |
+| 2026-11-27 | Workers Logs enabled (`observability.enabled`). No `locationHint` for rooms. | Free-tier logs help debug family sessions. Without a hint, a DO is placed near whoever creates the room — fine for both Pune and Seattle hosts. |
+| 2026-11-27 | Did not deploy with `wrangler deploy --temporary` (anonymous preview account). | The app should live in the owner's Cloudflare account; that needs an interactive `wrangler login`. |
 
 # Milestone summaries
 
@@ -55,9 +59,14 @@
 - E2E test boots the Worker locally and plays a full game with two WebSocket clients, including a mid-game reconnect.
 - Fixed: clients waited 10s on close because the DO didn't answer the close frame.
 
-## M3 — Web client
+## M3 — Web client (`4e992b7`)
 - Reconnecting socket (backoff + jitter, reconnect on visibility/online, ping/pong keep-alive), Zustand room store, React Router routes Home and Room.
 - Room screen: shareable code, players with online dots and host crown, host game picker / Start / Play again, error toasts, name prompt, room-not-found and can't-join states.
 - Tic-tac-toe UI (legal cells via client-side `validate`, winning-line highlight). Basic PWA manifest.
 - Server: `GET /api/rooms/:code` existence check; runtime ping→pong auto-response.
 - Verified with two independent headless browsers: full game, mid-game refresh keeps the seat, Play again, phone-sized viewport.
+
+## M4 — Deploy (ready; needs one-time login)
+- `pnpm run deploy` builds the web app and runs `wrangler deploy`; one Worker serves static assets, `/api/*` and WebSockets. Workers Logs enabled.
+- `pnpm preview` serves the production build locally on :8787; verified static root, SPA deep links, API 404s, room create + WebSocket join. `wrangler deploy --dry-run` passes (≈140 KiB gzipped upload, `ROOM` DO binding, SQLite migration for the Free plan).
+- **Not done:** the real deploy and the laptop+phone acceptance check. Wrangler isn't logged in on this machine; run `pnpm --filter @fg/server exec wrangler login`, then `pnpm run deploy`.

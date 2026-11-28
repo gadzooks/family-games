@@ -3,6 +3,8 @@
   "name": "family-games",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
+  // Workers Logs (free tier included): console output and errors in the dashboard.
+  "observability": { "enabled": true },
   // The built web app is served by this same Worker. Requests that match a file
   // in ../web/dist are answered directly from Cloudflare's asset store; anything
   // else (e.g. /api/*) runs the Worker. Unknown paths fall back to index.html.
