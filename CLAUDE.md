@@ -1,0 +1,53 @@
+# CLAUDE.md
+
+Online multiplayer board games for family play (players in Pune, India and Seattle, USA).
+First real game: **Qwixx**. Warm-up game: **tic-tac-toe** (used to prove the architecture).
+
+Full spec and milestones: **`docs/PLAN.md`** — read it before starting any work.
+
+## How to work in this repo
+
+- Work **one milestone at a time** from `docs/PLAN.md`. When a milestone's acceptance criteria pass, stop, summarize what changed, and wait for review before starting the next one.
+- Keep a short running log of decisions in `docs/DECISIONS.md` (date, decision, why).
+- Prefer small, readable code over clever abstractions. This is also a learning project — add brief comments where a Cloudflare / Durable Object / WebSocket concept is non-obvious.
+- Do not add dependencies beyond the stack below without asking.
+
+## Stack (do not substitute without asking)
+
+- TypeScript (strict) everywhere, ESM only
+- pnpm workspaces + Turborepo
+- Biome (lint + format)
+- Vitest (unit tests)
+- Zod (runtime validation of every inbound WebSocket message)
+- Server: Cloudflare Workers + Durable Objects (SQLite-backed, WebSocket Hibernation API), Wrangler, Hono for HTTP routes
+- Web: React + Vite + Tailwind CSS + Zustand + React Router
+- Later: Expo (React Native) for iOS — must be able to reuse `packages/*` unchanged
+
+## Architecture rules (important)
+
+1. **Game rules are pure.** `packages/games/*` must not import anything from Cloudflare, React, the DOM, or Node. No `Math.random`, no `Date.now` — randomness and time come in via the `ctx` argument.
+2. **Server is authoritative.** Clients send *intents* (actions); the server validates with the game definition and broadcasts the resulting state. Clients never compute dice or decide legality on their own (they may use `validate()` only to grey out UI).
+3. **The room layer is game-agnostic.** `apps/server` must not import a specific game except through the game registry (`packages/games/registry.ts`).
+4. **Full-state sync.** Server sends the full per-player view plus a monotonically increasing `seq` on every change. No diffs.
+5. All inbound messages are parsed with the Zod schemas in `packages/protocol`. Reject anything that fails.
+
+## Commands
+
+```bash
+pnpm install          # install everything
+pnpm dev              # run server (wrangler dev) + web (vite) together
+pnpm test             # vitest across all packages
+pnpm lint             # biome check
+pnpm typecheck        # tsc --noEmit across all packages
+pnpm build            # build all
+pnpm deploy           # build web, then wrangler deploy (serves web as static assets)
+```
+
+Before declaring any milestone done: `pnpm lint && pnpm typecheck && pnpm test` must pass.
+
+## Conventions
+
+- File names: kebab-case. Types/interfaces: PascalCase. No default exports except React route components.
+- Each game package exports a single `GameDefinition` object as a named export (e.g. `export const qwixx`).
+- Tests live next to source as `*.test.ts`.
+- Commit messages: conventional commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`).

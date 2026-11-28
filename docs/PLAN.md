@@ -1,0 +1,253 @@
+# PLAN.md — Family Board Games (Qwixx first)
+
+## 1. Goals
+
+- Play **Qwixx** online with family (2–5 players) across India and the US, in a phone or desktop browser.
+- Learn: WebSockets, Cloudflare Workers + Durable Objects, and later iOS via Expo.
+- Stay on free tiers (Cloudflare Workers Free plan).
+- Design a small, reusable **game framework** so new games are just a rules module + a UI component.
+
+Non-goals for MVP: accounts/login, matchmaking, spectators, persistence of finished games, AI players.
+
+## 2. Architecture overview
+
+```
+ Browser (React)  ──WebSocket──►  Worker (Hono router)
+                                      │  /api/rooms        (POST: create room)
+                                      │  /api/rooms/:code/ws  (upgrade → forward to DO)
+                                      ▼
+                              GameRoom Durable Object  (one per room code)
+                                - holds RoomState (seats, game state, seq, chat)
+                                - accepts WebSockets via Hibernation API
+                                - validates + applies actions via GameDefinition
+                                - persists RoomState to DO storage after each change
+                                - broadcasts per-player views
+```
+
+- Room code: 4–5 uppercase letters, no ambiguous characters (no I, O, 0, 1). The DO id is `env.ROOM.idFromName(code)`.
+- Latency: Seattle↔Pune RTT is ~200–300 ms no matter what; fine for turn-based play. Optionally pass `locationHint: "apac"` when getting the DO stub so the room lives near the majority of players.
+- The web app is built by Vite and served as **static assets by the same Worker** (`assets` in `wrangler.jsonc`), so it's one deploy and the WebSocket is same-origin.
+
+## 3. Repo layout
+
+```
+.
+├─ apps/
+│  ├─ server/                 # Cloudflare Worker + GameRoom Durable Object
+│  │  ├─ src/index.ts         # Hono app, routes, DO export
+│  │  ├─ src/game-room.ts     # Durable Object class
+│  │  └─ wrangler.jsonc
+│  └─ web/                    # React + Vite
+│     ├─ src/net/socket.ts    # reconnecting WS client
+│     ├─ src/store/room.ts    # Zustand store
+│     ├─ src/routes/          # Home (create/join), Room
+│     └─ src/games/           # per-game React components (tictactoe, qwixx)
+├─ packages/
+│  ├─ engine/                 # GameDefinition, ctx, helpers (pure TS)
+│  ├─ protocol/               # message types + Zod schemas
+│  └─ games/
+│     ├─ tictactoe/
+│     ├─ qwixx/
+│     └─ registry.ts          # { tictactoe, qwixx } keyed by gameId
+├─ docs/ (PLAN.md, DECISIONS.md)
+├─ CLAUDE.md
+├─ biome.json
+├─ pnpm-workspace.yaml
+├─ turbo.json
+└─ tsconfig.base.json
+```
+
+Package names: `@fg/engine`, `@fg/protocol`, `@fg/game-tictactoe`, `@fg/game-qwixx`, `@fg/games` (registry), `@fg/server`, `@fg/web`.
+
+## 4. Engine interface (`packages/engine`)
+
+Designed around Qwixx: **several players may act at once**, games have **phases**, and some need **randomness**.
+
+```ts
+export type PlayerId = string;
+
+export interface GameCtx {
+  /** Uniform float in [0, 1). Server supplies crypto-backed RNG; tests supply a seeded one. */
+  random(): number;
+  /** Epoch ms. */
+  now: number;
+}
+
+export interface GameResult {
+  over: boolean;
+  /** Final ranking or winners, present when over. */
+  winners?: PlayerId[];
+  scores?: Record<PlayerId, number>;
+}
+
+export interface GameDefinition<State, Action, View = State, Options = unknown> {
+  id: string;                     // "tictactoe" | "qwixx"
+  name: string;
+  minPlayers: number;
+  maxPlayers: number;
+
+  setup(players: PlayerId[], ctx: GameCtx, options?: Options): State;
+
+  /** Players allowed to act right now (may be several — Qwixx white-sum phase). */
+  activePlayers(state: State): PlayerId[];
+
+  /** null if legal, otherwise a human-readable reason. Must be pure. */
+  validate(state: State, action: Action, by: PlayerId): string | null;
+
+  /** Pure reducer. Only called after validate() returned null. */
+  apply(state: State, action: Action, by: PlayerId, ctx: GameCtx): State;
+
+  /** What a given player is allowed to see (hide secret info here). */
+  viewFor(state: State, player: PlayerId): View;
+
+  result(state: State): GameResult;
+
+  /** Zod schema for this game's actions — server validates the shape before calling validate(). */
+  actionSchema: import("zod").ZodType<Action>;
+}
+```
+
+Helpers to include: `createSeededRandom(seed)` for tests, `rollDie(ctx, sides = 6)`.
+
+## 5. Wire protocol (`packages/protocol`)
+
+All messages are JSON with a `type` field. Every inbound message is Zod-validated.
+
+Client → server:
+
+| type     | payload                                  | notes |
+|----------|------------------------------------------|-------|
+| `hello`  | `{ name: string, token?: string }`       | first message after connect; `token` reclaims a seat |
+| `start`  | `{ gameId: string, options?: unknown }`  | host only, in lobby |
+| `action` | `{ action: unknown }`                    | validated with the game's `actionSchema` |
+| `chat`   | `{ text: string }`                       | max 300 chars (milestone 7) |
+| `rematch`| `{}`                                     | host only, after game over |
+
+Server → client:
+
+| type       | payload | notes |
+|------------|---------|-------|
+| `welcome`  | `{ playerId, token, roomCode }` | client stores `token` in localStorage keyed by room code |
+| `state`    | `{ seq, room: { code, hostId, players: [{id,name,connected}] , status: "lobby" \| "playing" \| "over" }, gameId?, view?, activePlayers?, result? }` | full snapshot every time |
+| `error`    | `{ code, message }` | e.g. `ILLEGAL_ACTION`, `NOT_HOST`, `ROOM_FULL` |
+| `chat`     | `{ from, text, at }` | |
+
+Reconnect rule: on reconnect the client sends `hello` with its token; server re-binds the seat and sends a fresh `state`. Because every `state` is a full snapshot, no replay is needed.
+
+## 6. Server (`apps/server`)
+
+- **Hono routes**
+  - `POST /api/rooms` → generate code, return `{ code }`.
+  - `GET /api/rooms/:code/ws` → require `Upgrade: websocket`, forward the request to the DO stub.
+  - Everything else → static assets (the built web app), with SPA fallback to `index.html`.
+- **GameRoom Durable Object**
+  - Use `this.ctx.acceptWebSocket(ws)` (Hibernation API), handle `webSocketMessage`, `webSocketClose`, `webSocketError`.
+  - Store `{ playerId }` per socket with `ws.serializeAttachment()` so it survives hibernation.
+  - Persist `RoomState` with `this.ctx.storage.put("room", state)` after every change; load in the constructor via `this.ctx.blockConcurrencyWhile`.
+  - On `action`: parse with protocol schema → parse `action` with game's `actionSchema` → `validate` → `apply` (with crypto-backed `ctx.random`) → `seq++` → persist → broadcast `viewFor` to each socket.
+  - Mark players `connected: false` on close; keep their seat.
+  - Optional: a DO alarm deletes room storage after 24h idle.
+- `wrangler.jsonc` needs: the DO binding (`ROOM` → `GameRoom`), a migration with `new_sqlite_classes: ["GameRoom"]` (required for Free plan), and `assets: { directory: "../web/dist", not_found_handling: "single-page-application" }`.
+
+## 7. Web (`apps/web`)
+
+- Routes: `/` (enter name, Create room / Join with code), `/room/:code`.
+- `socket.ts`: connect to `/api/rooms/:code/ws` (same origin; in dev, Vite proxies `/api` to wrangler dev on 8787 with `ws: true`), auto-reconnect with exponential backoff + jitter, send `hello` with stored token on every (re)connect.
+- Zustand store holds last `state` message, connection status, chat log, last error.
+- Room screen: player list with connected dots, host-only "Start game" (choose game), the game component, error toast, (later) chat panel.
+- Game components get `{ view, me, activePlayers, sendAction }` props — they never touch the socket directly.
+- Mobile-first layout; must be usable on an iPhone in portrait. Add a basic PWA manifest.
+
+## 8. Games
+
+### 8.1 Tic-tac-toe (architecture smoke test)
+
+- 2 players. State: `board: (PlayerId | null)[9]`, `turn: PlayerId`, `winner`, `draw`.
+- Action: `{ type: "place", cell: 0..8 }`.
+- Tests: legal move, occupied cell, wrong turn, win rows/cols/diagonals, draw.
+
+### 8.2 Qwixx (2–5 players)
+
+**Components**
+- Dice: 2 white (W1, W2), red, yellow, green, blue.
+- Each player's sheet has 4 rows of 11 numbers:
+  - red, yellow: 2 → 12 (left to right)
+  - green, blue: 12 → 2 (left to right)
+- 4 penalty boxes per player.
+
+**Turn structure** (active player rotates clockwise / by seat order)
+1. **Roll phase** — active player sends `roll`. Server rolls all dice still in play (dice of locked colors are removed).
+2. **White phase (everyone, simultaneously)** — every player, including the active player, may cross off the **sum of the two white dice** in any one *unlocked* row, or pass. Phase ends when all players have submitted (`markWhite {color}` or `passWhite`).
+3. **Color phase (active player only)** — the active player may cross off **one white die + one colored die** of the same color, in that color's row, or pass. (`markColor {white: 0|1, color}` or `passColor`).
+4. **Penalty** — if the active player crossed off nothing in phases 2 *and* 3, they take one penalty.
+5. Resolve locks / end check, then the next player becomes active and we go back to the roll phase.
+
+**Marking rule:** marks in a row must go strictly left to right. You may skip numbers, but skipped numbers can never be marked later.
+
+**Locking a row**
+- The last number of a row (12 for red/yellow, 2 for green/blue) may be crossed off **only if that player already has at least 5 marks in that row**.
+- Crossing it off also earns the **lock**, which counts as **one extra mark** for scoring. That row is then closed for everyone and its colored die is removed from the game.
+- Implementation note: **apply white-phase locks at the end of the white phase**, so several players marking the same last number in the same white phase can all lock it legitimately. A row locked in the white phase is closed for the color phase of that turn.
+
+**Game end** — after the current roll is fully resolved, the game ends if **any player has 4 penalties** or **two (or more) rows are locked**.
+
+**Scoring**
+- Per row: `n` marks (lock included) score `n*(n+1)/2` → 1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66, 78.
+- Each penalty: −5.
+- Highest total wins (ties share the win).
+
+**State sketch**
+```ts
+type Color = "red" | "yellow" | "green" | "blue";
+interface Sheet { rows: Record<Color, number[]>; locks: Record<Color, boolean>; penalties: number }
+interface QwixxState {
+  seats: PlayerId[];
+  activeIndex: number;
+  phase: "roll" | "white" | "color" | "over";
+  dice: { w1: number; w2: number } & Partial<Record<Color, number>>;
+  lockedRows: Color[];
+  sheets: Record<PlayerId, Sheet>;
+  whiteSubmitted: PlayerId[];         // who has acted in the white phase
+  activeMarkedThisTurn: boolean;      // for penalty rule
+  pendingLocks: { player: PlayerId; color: Color }[];
+}
+```
+`activePlayers()` returns: roll → [active]; white → everyone not in `whiteSubmitted`; color → [active].
+
+**Required unit tests (Vitest, seeded RNG)**
+- left-to-right rule and skipped numbers
+- green/blue descending order
+- lock requires ≥5 prior marks; lock counts as an extra mark
+- two players locking the same row in the same white phase
+- locked color die is not rolled; locked row can't be marked
+- active player penalty only when they marked nothing in both phases
+- non-active players never take penalties
+- end on 4th penalty; end on second locked row (including two locks in one roll)
+- scoring table and penalties
+
+**Qwixx UI**
+- Your own sheet big and tappable; other players' sheets compact (collapsible) below.
+- Dice shown with colors; legal cells highlighted based on current phase (use `validate` client-side only for highlighting).
+- Clear "Waiting for: Asha, Ravi…" indicator during the white phase.
+- Pass button for each phase; end-of-game score table.
+
+## 9. Milestones
+
+Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and a short summary. Stop after each one for review.
+
+- **M0 — Scaffold.** pnpm workspace, Turborepo, Biome, base tsconfig, empty packages/apps wired together, `pnpm dev` runs wrangler dev + Vite. README with setup steps.
+  *Accept:* `pnpm dev` serves a "hello" page that calls a `/api/health` route.
+- **M1 — Engine + tic-tac-toe rules.** `@fg/engine` interface + helpers, `@fg/game-tictactoe` with tests, registry.
+  *Accept:* tests green.
+- **M2 — Protocol + GameRoom DO.** Zod schemas, room create route, WebSocket upgrade, hello/welcome, lobby, start, action, broadcast, persistence, reconnect via token.
+  *Accept:* a Vitest (or script) using two WebSocket clients against `wrangler dev` plays a full tic-tac-toe game.
+- **M3 — Web client.** Home + Room screens, reconnecting socket, Zustand store, tic-tac-toe UI.
+  *Accept:* two browser tabs (one incognito) play tic-tac-toe; refreshing a tab rejoins the same seat.
+- **M4 — Deploy.** `pnpm deploy` to Cloudflare (Workers Free plan), web served as static assets.
+  *Accept:* play tic-tac-toe between a laptop and a phone on the public URL.
+- **M5 — Qwixx rules.** `@fg/game-qwixx` with the full test list above.
+  *Accept:* tests green; no UI yet.
+- **M6 — Qwixx UI.** As described in 8.2.
+  *Accept:* a 3-tab local game plays to completion with correct scores.
+- **M7 — Polish.** Chat, rematch, "your turn" cue (title flash/vibration), connection indicator, room idle cleanup alarm.
+- **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.
