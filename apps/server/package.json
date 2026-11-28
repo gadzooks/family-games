@@ -1,0 +1,21 @@
+{
+  "name": "@fg/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "mkdir -p ../web/dist && wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "cf-typegen": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fg/games": "workspace:*",
+    "@fg/protocol": "workspace:*",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "wrangler": "^4.168.0"
+  }
+}

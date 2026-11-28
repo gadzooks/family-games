@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "family-games",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // The built web app is served by this same Worker. Requests that match a file
+  // in ../web/dist are answered directly from Cloudflare's asset store; anything
+  // else (e.g. /api/*) runs the Worker. Unknown paths fall back to index.html.
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    // Make sure /api/* always reaches the Worker, even with SPA fallback on.
+    "run_worker_first": ["/api/*"]
+  }
+  // M2 adds the ROOM Durable Object binding + new_sqlite_classes migration.
+}
