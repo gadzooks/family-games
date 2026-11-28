@@ -44,6 +44,10 @@
 | 2026-11-27 | Qwixx: the end-of-game check runs only after the color phase, even if two rows were locked in the white phase. | PLAN: "after the current roll is fully resolved". |
 | 2026-11-27 | Qwixx exports pure helpers (`markProblem`, `whiteSum`, `colorSum`, `scoreSheet`, `ROW_NUMBERS`…) alongside the definition. | The UI needs them for highlighting and live scores; still validation-only on the client. |
 | 2026-11-27 | Game packages get no DOM/Node lib types (so no `structuredClone` in their tests). | Keeps "game rules are pure" enforced by the compiler. |
+| 2026-11-27 | Qwixx UI: tapping a highlighted cell *is* the move; the client derives each cell's action from `validate()` (`legalCells`). In the color phase, if both white dice give the same number, white die 0 is used. | No separate "pick a die" step on a small phone screen. |
+| 2026-11-27 | Qwixx: other players' sheets are collapsible `<details>` with name + live score; own sheet is full-size with 12-column grid (11 numbers + lock). | PLAN §8.2 layout; fits a 390px-wide iPhone in portrait. |
+| 2026-11-27 | Color-phase pass button warns "Pass and take a penalty (−5)" when the active player hasn't marked this turn. | Makes the penalty rule visible at the moment it matters. |
+| 2026-11-27 | UI test hooks: `data-sheet`, `data-locked`, `data-penalty` on the Qwixx sheet. | Lets the browser acceptance test recompute scores from what is rendered. |
 
 # Milestone summaries
 
@@ -76,7 +80,11 @@
 - `pnpm preview` serves the production build locally on :8787; verified static root, SPA deep links, API 404s, room create + WebSocket join. `wrangler deploy --dry-run` passes (≈140 KiB gzipped upload, `ROOM` DO binding, SQLite migration for the Free plan).
 - **Not done:** the real deploy and the laptop+phone acceptance check. Wrangler isn't logged in on this machine; run `pnpm --filter @fg/server exec wrangler login`, then `pnpm run deploy`.
 
-## M5 — Qwixx rules
+## M5 — Qwixx rules (`14f0095`)
 - `@fg/game-qwixx`: full rules as a pure `GameDefinition` (roll → simultaneous white phase → active player's color phase → penalty → locks/end check → next player), Zod action schema, scoring helpers. Registered in `@fg/games`.
 - 28 tests covering the whole required list: left-to-right and skipped numbers, descending green/blue, lock needs 5 prior marks and counts as an extra mark, two players locking the same row on one white roll, locked dice not rolled and locked rows unmarkable (including in that turn's color phase), penalty only for an active player who marked nothing, never for others, end on 4th penalty / second lock / two locks in one roll, triangle scoring with penalties and shared wins.
 - Known gap (for the room layer later): the white phase waits for every seated player, so a player who disconnects mid-roll stalls the game.
+
+## M6 — Qwixx UI
+- `apps/web/src/games/qwixx/`: dice with pips (locked dice greyed), phase action bar (Roll / white-sum prompt + Pass / colored-dice prompt + Pass with penalty warning / "Waiting for: …"), tappable own sheet with legal cells highlighted, skipped cells dimmed, lock column and penalty boxes, compact collapsible sheets for others with live scores, end-of-game score table with winners.
+- Acceptance: a scripted browser test runs three isolated browser contexts (separate storage, like three devices) at iPhone size, joins by link, and plays Qwixx to completion with simple bots (~20–30 rolls). For every player the score recomputed from their rendered sheet matches the final table, and all three see the same table. Ran twice: one game ended on a 4th penalty, one included a locked row.

@@ -228,6 +228,9 @@ importers:
       '@fg/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@fg/game-qwixx':
+        specifier: workspace:*
+        version: link:../../packages/games/qwixx
       '@fg/game-tictactoe':
         specifier: workspace:*
         version: link:../../packages/games/tictactoe

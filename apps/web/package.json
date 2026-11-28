@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fg/engine": "workspace:*",
+    "@fg/game-qwixx": "workspace:*",
     "@fg/game-tictactoe": "workspace:*",
     "@fg/games": "workspace:*",
     "@fg/protocol": "workspace:*",
