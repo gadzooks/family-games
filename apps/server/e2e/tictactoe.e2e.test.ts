@@ -30,6 +30,7 @@ class Client {
   private wake: (() => void) | null = null;
   private constructor(readonly ws: WebSocket) {
     ws.addEventListener("message", (e) => {
+      if (e.data === "pong") return;
       this.inbox.push(JSON.parse(String(e.data)) as ServerMessage);
       this.wake?.();
     });
@@ -101,6 +102,22 @@ describe("GameRoom over WebSockets", () => {
     // Node's fetch() refuses to send an Upgrade header, so use a real WebSocket:
     // the server answers 404 instead of 101, which surfaces as an error before "open".
     await expect(Client.connect("ZZZZ")).rejects.toBeDefined();
+  });
+
+  it("reports whether a room exists", async () => {
+    const code = await createRoom();
+    expect((await fetch(new URL(`/api/rooms/${code}`, base))).status).toBe(200);
+    expect((await fetch(new URL("/api/rooms/ZZZZ", base))).status).toBe(404);
+  });
+
+  it("answers ping with pong", async () => {
+    const c = await Client.connect(await createRoom());
+    const pong = new Promise((r) =>
+      c.ws.addEventListener("message", (e) => r(e.data), { once: true }),
+    );
+    c.send("ping");
+    expect(await pong).toBe("pong");
+    await c.close();
   });
 
   it("plays a full tic-tac-toe game and reclaims a seat after reconnect", async () => {

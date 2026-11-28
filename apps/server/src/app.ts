@@ -21,6 +21,14 @@ app.post("/api/rooms", async (c) => {
   return c.json({ error: "Could not allocate a room code" }, 503);
 });
 
+app.get("/api/rooms/:code", async (c) => {
+  const code = parseRoomCode(c.req.param("code"));
+  if (!code || !(await c.env.ROOM.getByName(code).exists())) {
+    return c.json({ error: "Room not found" }, 404);
+  }
+  return c.json<CreateRoomResponse>({ code });
+});
+
 app.get("/api/rooms/:code/ws", async (c) => {
   const code = parseRoomCode(c.req.param("code"));
   if (!code) return c.text("Room not found", 404);

@@ -6,6 +6,13 @@ import { z } from "zod";
 
 export const MAX_NAME_LENGTH = 24;
 export const MAX_CHAT_LENGTH = 300;
+/**
+ * Keep-alive frames. Sent as raw text, not JSON: the Durable Object runtime answers
+ * PING with PONG on its own (no Zod parsing, no wake-up from hibernation).
+ */
+export const PING = "ping";
+export const PONG = "pong";
+
 /** Inbound frames bigger than this are rejected before JSON parsing. */
 export const MAX_MESSAGE_BYTES = 4096;
 

@@ -1,5 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
-import { clientMessageSchema, MAX_MESSAGE_BYTES, type ServerMessage } from "@fg/protocol";
+import {
+  clientMessageSchema,
+  MAX_MESSAGE_BYTES,
+  PING,
+  PONG,
+  type ServerMessage,
+} from "@fg/protocol";
 import { newIdentity, serverCtx } from "./ids";
 import {
   act,
@@ -35,6 +41,14 @@ export class GameRoom extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(async () => {
       this.room = (await ctx.storage.get<RoomState>("room")) ?? null;
     });
+    // Keep-alive: the runtime answers the literal text "ping" with "pong" itself,
+    // without waking this object from hibernation or calling webSocketMessage.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+  }
+
+  /** RPC: does this room exist (has it been claimed)? */
+  async exists(): Promise<boolean> {
+    return this.room !== null;
   }
 
   /** RPC, called by the Worker on room creation. False if the code is already taken. */

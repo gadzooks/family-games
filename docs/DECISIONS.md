@@ -27,3 +27,37 @@
 | 2026-11-27 | `webSocketClose` explicitly calls `ws.close()`. | With the Hibernation API the DO must answer the client's close frame; otherwise clients wait ~10s for the close handshake. |
 | 2026-11-27 | E2E test (`apps/server/e2e/`) boots the Worker with Wrangler's `unstable_startWorker` and plays tic-tac-toe with two WebSocket clients; it runs as part of `pnpm test` (~1s). | Same local runtime as `wrangler dev` with no extra dependency. Its own tsconfig because it runs in Node, not Workers. |
 | 2026-11-27 | Server message types are plain TS types (no Zod); only client→server messages have schemas. | The server is trusted; CLAUDE.md requires validating inbound messages. |
+| 2026-11-27 | Added `GET /api/rooms/:code` (DO RPC `exists()`). The Room screen checks it before opening a socket. | Browsers hide WebSocket HTTP status codes, so a 404 on upgrade is indistinguishable from a network error; this gives a clear "Room not found". |
+| 2026-11-27 | Keep-alive: client sends raw `"ping"` every 25s; the DO answers via `setWebSocketAutoResponse` (no wake-up). Client force-reconnects after 60s of silence. | Mobile networks and proxies drop idle sockets silently; auto-response keeps hibernation free. |
+| 2026-11-27 | Reconnect: exponential backoff (500ms → 30s cap) with equal jitter, plus immediate retry on `online` / tab becoming visible. | Phones suspend background tabs; returning to the tab should reconnect at once. |
+| 2026-11-27 | Seat token in `localStorage` keyed by room code (per PLAN). Two tabs in the same browser profile are the same player. | Survives refresh and closing the tab. Testing two players locally needs a second profile / incognito. |
+| 2026-11-27 | `GameProps` adds `gamePlayers`, `players` and `canAct` to the planned `{ view, me, activePlayers, sendAction }`. | Games need names for display, and must disable controls while disconnected (intents aren't queued). |
+| 2026-11-27 | Intents sent while disconnected are dropped, not queued. | The server state may have moved on; the fresh snapshot after reconnect is the truth. |
+| 2026-11-27 | Design tokens in Tailwind v4 `@theme` (paper/ink/sun/berry/lake/leaf; `ui-rounded` display font). No web fonts. | Warm, legible, fast on phones; SF Pro Rounded on iOS with system fallbacks elsewhere. |
+| 2026-11-27 | Biome `css.parser.tailwindDirectives: true`. | Needed for Tailwind v4's `@theme`. |
+
+# Milestone summaries
+
+## M0 — Scaffold (`8f2c8c5`)
+- pnpm workspace + Turborepo, Biome, strict `tsconfig.base.json`; placeholder packages `@fg/engine`, `@fg/protocol`, `@fg/games`, `@fg/game-tictactoe`, `@fg/game-qwixx`.
+- `apps/server`: Hono Worker with `GET /api/health`; `wrangler.jsonc` serves `apps/web/dist` as static assets with SPA fallback.
+- `apps/web`: React 19 + Vite + Tailwind 4 hello page that calls `/api/health` through the Vite proxy.
+- `pnpm dev` runs wrangler dev (:8787) and Vite (:5173) together. README with setup steps.
+
+## M1 — Engine + tic-tac-toe rules (`b6c611a`)
+- `@fg/engine`: `GameDefinition` interface (PLAN §4), `AnyGameDefinition`, `createSeededRandom` (mulberry32), `createTestCtx`, `rollDie`.
+- `@fg/game-tictactoe`: pure rules + Zod action schema; 26 tests (legal/occupied/wrong turn/non-player/after game over, all 8 lines, last-cell win, draw, schema).
+- `@fg/games`: registry with `getGame` / `isGameId`.
+
+## M2 — Protocol + GameRoom DO (`e3d51ce`)
+- `@fg/protocol`: Zod schemas for all client messages, server message types, error codes, room-code helpers.
+- Server: room logic as pure functions (`room.ts`, 17 unit tests); `GameRoom` Durable Object (Hibernation API, socket attachments, persistence, per-player views, token reconnect); `POST /api/rooms` (claims a code via DO RPC), `GET /api/rooms/:code/ws`.
+- E2E test boots the Worker locally and plays a full game with two WebSocket clients, including a mid-game reconnect.
+- Fixed: clients waited 10s on close because the DO didn't answer the close frame.
+
+## M3 — Web client
+- Reconnecting socket (backoff + jitter, reconnect on visibility/online, ping/pong keep-alive), Zustand room store, React Router routes Home and Room.
+- Room screen: shareable code, players with online dots and host crown, host game picker / Start / Play again, error toasts, name prompt, room-not-found and can't-join states.
+- Tic-tac-toe UI (legal cells via client-side `validate`, winning-line highlight). Basic PWA manifest.
+- Server: `GET /api/rooms/:code` existence check; runtime ping→pong auto-response.
+- Verified with two independent headless browsers: full game, mid-game refresh keeps the seat, Play again, phone-sized viewport.

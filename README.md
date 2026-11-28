@@ -29,6 +29,9 @@ running under `wrangler dev` on http://localhost:8787. "Server: ok" means everyt
 | `pnpm build`     | build the web app to `apps/web/dist`                      |
 | `pnpm deploy`    | build web, then `wrangler deploy` (needs `wrangler login`) |
 
+To try two players locally, open the room in a normal window and in a private/incognito window
+(each browser profile is one player; refreshing keeps your seat).
+
 `pnpm test` includes an end-to-end test (`apps/server/e2e/`) that boots the Worker locally and
 plays a tic-tac-toe game over two WebSockets.
 
