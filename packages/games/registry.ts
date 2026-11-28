@@ -1,4 +1,19 @@
 // @fg/games — the only place the server learns about concrete games.
-// M1 adds tictactoe here; M5 adds qwixx.
-export const games = {} as const;
+// To add a game: add its package as a dependency and list it here.
+import type { AnyGameDefinition } from "@fg/engine";
+import { tictactoe } from "@fg/game-tictactoe";
+
+export const games = {
+  tictactoe,
+} as const satisfies Record<string, AnyGameDefinition>;
+
 export type GameId = keyof typeof games;
+
+export function isGameId(id: string): id is GameId {
+  return Object.hasOwn(games, id);
+}
+
+/** Look up a game by id (e.g. from a client's `start` message). */
+export function getGame(id: string): AnyGameDefinition | undefined {
+  return isGameId(id) ? games[id] : undefined;
+}

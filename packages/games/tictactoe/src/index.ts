@@ -1,2 +1,2 @@
-// @fg/game-tictactoe — tic-tac-toe rules. Filled in by M1.
-export {};
+export type { TicTacToeAction, TicTacToeState } from "./tictactoe";
+export { ticTacToeActionSchema, tictactoe } from "./tictactoe";

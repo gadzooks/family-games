@@ -12,3 +12,9 @@
 | 2026-11-27 | Using latest majors: TypeScript 7, Vitest 5, Vite 8, Tailwind 4, React 19, pnpm 12. | Fresh project; no reason to start on older versions. Tailwind 4 uses the `@tailwindcss/vite` plugin (no config file). |
 | 2026-11-27 | pnpm `allowBuilds` approves only `esbuild` and `workerd` install scripts. | pnpm blocks dependency build scripts by default; these two need native binaries. |
 | 2026-11-27 | Deferred adding zod, zustand, react-router until the milestone that uses them. | Keep M0 minimal; they're all in the approved stack. |
+| 2026-11-27 | Tic-tac-toe: seat order decides who moves first (`players[0]` is X); no randomness. | Deterministic and simple; the room layer controls seat order (and can alternate it on rematch). |
+| 2026-11-27 | Tic-tac-toe draw → `result().winners = []`. | A draw isn't a shared win; Qwixx ties (equal top score) will still list every tied player. |
+| 2026-11-27 | `AnyGameDefinition = GameDefinition<any, any, any, any>` for the registry/room layer. | Lets the game-agnostic server hold any game; members use method syntax so concrete games are assignable. |
+| 2026-11-27 | Registry exposes `getGame(id)` / `isGameId(id)` using `Object.hasOwn`. | Ids come from untrusted client messages; `"toString" in games` would otherwise be true. |
+| 2026-11-27 | Engine adds `createTestCtx(seed, now)` alongside `createSeededRandom` / `rollDie`. | Every game test needs a ctx; one-liner instead of repeating it. |
+| 2026-11-27 | `@fg/games` has a `vitest.config.ts` limiting tests to `*.test.ts` at its root. | Nested game packages live under it and run their own tests; avoids running them twice. |

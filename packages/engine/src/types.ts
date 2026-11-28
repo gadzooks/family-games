@@ -1,0 +1,56 @@
+import type { ZodType } from "zod";
+
+export type PlayerId = string;
+
+/**
+ * Everything impure a game may need, passed in by the caller.
+ * Game code must never call Math.random / Date.now itself — that keeps rules
+ * deterministic and testable, and lets the server own randomness.
+ */
+export interface GameCtx {
+  /** Uniform float in [0, 1). Server supplies crypto-backed RNG; tests supply a seeded one. */
+  random(): number;
+  /** Epoch ms. */
+  now: number;
+}
+
+export interface GameResult {
+  over: boolean;
+  /** Final ranking or winners, present when over. Empty on a draw with no winner. */
+  winners?: PlayerId[];
+  scores?: Record<PlayerId, number>;
+}
+
+export interface GameDefinition<State, Action, View = State, Options = unknown> {
+  id: string;
+  name: string;
+  minPlayers: number;
+  maxPlayers: number;
+
+  setup(players: PlayerId[], ctx: GameCtx, options?: Options): State;
+
+  /** Players allowed to act right now (may be several — Qwixx white-sum phase). */
+  activePlayers(state: State): PlayerId[];
+
+  /** null if legal, otherwise a human-readable reason. Must be pure. */
+  validate(state: State, action: Action, by: PlayerId): string | null;
+
+  /** Pure reducer. Only called after validate() returned null. Must not mutate `state`. */
+  apply(state: State, action: Action, by: PlayerId, ctx: GameCtx): State;
+
+  /** What a given player is allowed to see (hide secret info here). */
+  viewFor(state: State, player: PlayerId): View;
+
+  result(state: State): GameResult;
+
+  /** Zod schema for this game's actions — server validates the shape before calling validate(). */
+  actionSchema: ZodType<Action>;
+}
+
+/**
+ * A game definition with its type parameters erased, for code that handles
+ * "some game" without knowing which (the registry, the room layer).
+ * Works because the members use method syntax, which TypeScript checks bivariantly.
+ */
+// biome-ignore lint/suspicious/noExplicitAny: type erasure is the point here.
+export type AnyGameDefinition = GameDefinition<any, any, any, any>;
