@@ -1,10 +1,12 @@
 // @fg/games — the only place the server learns about concrete games.
 // To add a game: add its package as a dependency and list it here.
 import type { AnyGameDefinition } from "@fg/engine";
+import { qwixx } from "@fg/game-qwixx";
 import { tictactoe } from "@fg/game-tictactoe";
 
 export const games = {
   tictactoe,
+  qwixx,
 } as const satisfies Record<string, AnyGameDefinition>;
 
 export type GameId = keyof typeof games;

@@ -39,6 +39,11 @@
 | 2026-11-27 | Added `pnpm preview`: production web build served by `wrangler dev` alone on :8787. | Exercises the exact prod routing (static assets + SPA fallback + `run_worker_first`) locally before deploying. |
 | 2026-11-27 | Workers Logs enabled (`observability.enabled`). No `locationHint` for rooms. | Free-tier logs help debug family sessions. Without a hint, a DO is placed near whoever creates the room — fine for both Pune and Seattle hosts. |
 | 2026-11-27 | Did not deploy with `wrangler deploy --temporary` (anonymous preview account). | The app should live in the owner's Cloudflare account; that needs an interactive `wrangler login`. |
+| 2026-11-27 | Qwixx: `dice` is `null` before the first roll (PLAN sketch had it always set). Seat order decides the first roller. | No fake dice values on screen before anyone rolls; no randomness in setup. |
+| 2026-11-27 | Qwixx: a color-phase mark ends the turn at once; color-phase locks apply immediately; white-phase locks are queued in `pendingLocks` and applied when the last player submits. | Matches PLAN §8.2; several players can lock the same row on one white roll. |
+| 2026-11-27 | Qwixx: the end-of-game check runs only after the color phase, even if two rows were locked in the white phase. | PLAN: "after the current roll is fully resolved". |
+| 2026-11-27 | Qwixx exports pure helpers (`markProblem`, `whiteSum`, `colorSum`, `scoreSheet`, `ROW_NUMBERS`…) alongside the definition. | The UI needs them for highlighting and live scores; still validation-only on the client. |
+| 2026-11-27 | Game packages get no DOM/Node lib types (so no `structuredClone` in their tests). | Keeps "game rules are pure" enforced by the compiler. |
 
 # Milestone summaries
 
@@ -66,7 +71,12 @@
 - Server: `GET /api/rooms/:code` existence check; runtime ping→pong auto-response.
 - Verified with two independent headless browsers: full game, mid-game refresh keeps the seat, Play again, phone-sized viewport.
 
-## M4 — Deploy (ready; needs one-time login)
+## M4 — Deploy (`edb60c8`; ready, needs one-time login)
 - `pnpm run deploy` builds the web app and runs `wrangler deploy`; one Worker serves static assets, `/api/*` and WebSockets. Workers Logs enabled.
 - `pnpm preview` serves the production build locally on :8787; verified static root, SPA deep links, API 404s, room create + WebSocket join. `wrangler deploy --dry-run` passes (≈140 KiB gzipped upload, `ROOM` DO binding, SQLite migration for the Free plan).
 - **Not done:** the real deploy and the laptop+phone acceptance check. Wrangler isn't logged in on this machine; run `pnpm --filter @fg/server exec wrangler login`, then `pnpm run deploy`.
+
+## M5 — Qwixx rules
+- `@fg/game-qwixx`: full rules as a pure `GameDefinition` (roll → simultaneous white phase → active player's color phase → penalty → locks/end check → next player), Zod action schema, scoring helpers. Registered in `@fg/games`.
+- 28 tests covering the whole required list: left-to-right and skipped numbers, descending green/blue, lock needs 5 prior marks and counts as an extra mark, two players locking the same row on one white roll, locked dice not rolled and locked rows unmarkable (including in that turn's color phase), penalty only for an active player who marked nothing, never for others, end on 4th penalty / second lock / two locks in one roll, triangle scoring with penalties and shared wins.
+- Known gap (for the room layer later): the white phase waits for every seated player, so a player who disconnects mid-roll stalls the game.
