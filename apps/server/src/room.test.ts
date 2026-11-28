@@ -2,18 +2,39 @@ import { createTestCtx } from "@fg/engine";
 import { describe, expect, it } from "vitest";
 import {
   act,
+  CHAT_HISTORY,
+  chat,
   createRoom,
+  effectiveHost,
   isError,
   join,
   MAX_ROOM_PLAYERS,
   type Outcome,
   type RoomState,
+  rematch,
   setConnected,
+  skip,
   start,
   stateFor,
 } from "./room";
 
 const ctx = createTestCtx();
+
+/** X (first seat) wins tic-tac-toe on the top row. */
+function playTopRowWin(r: RoomState, x: string, o: string): RoomState {
+  for (const [by, cell] of [
+    [x, 0],
+    [o, 3],
+    [x, 1],
+    [o, 4],
+    [x, 2],
+  ] as const) {
+    const out = act(r, by, { type: "place", cell }, ctx);
+    if (isError(out)) throw new Error(out.message);
+    r = out.room;
+  }
+  return r;
+}
 let n = 0;
 const ident = () => {
   n++;
@@ -64,6 +85,13 @@ describe("join", () => {
     const out = join(room, "Ravi", "bogus", ident);
     expect(isError(out)).toBe(false);
     if (!isError(out)) expect(out.room.players).toHaveLength(2);
+  });
+
+  it("lets new players join after a game is over", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    let r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    r = playTopRowWin(r, ids[0] as string, ids[1] as string);
+    expect(isError(join(r, "Kiran", undefined, ident))).toBe(false);
   });
 
   it("refuses new players once a game has started", () => {
@@ -183,5 +211,84 @@ describe("stateFor", () => {
     expect(s.gameId).toBe("tictactoe");
     expect(s.activePlayers).toEqual([ids[0]]);
     expect(s.gamePlayers).toEqual(ids);
+  });
+});
+
+describe("host handover", () => {
+  it("passes host controls to the first online player while the host is away", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi", "Kiran"]);
+    const [a, b] = ids as [string, string, string];
+    const away = setConnected(room, a, false);
+    expect(effectiveHost(away)).toBe(b);
+    expect(isError(start(away, a, "tictactoe", ctx))).toBe(true);
+    // Ravi (stand-in host) can start with Ravi + Kiran online.
+    expect(ok(start(away, b, "tictactoe", ctx)).game?.players).toEqual([b, ids[2]]);
+    // The original host gets it back on return.
+    expect(effectiveHost(setConnected(away, a, true))).toBe(a);
+  });
+});
+
+describe("rematch", () => {
+  it("restarts the same game with the next player going first", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const [a, b] = ids as [string, string];
+    let r = ok(start(room, a, "tictactoe", ctx));
+    expect(isError(rematch(r, a, ctx))).toBe(true); // not over yet
+    r = playTopRowWin(r, a, b);
+    expect(isError(rematch(r, b, ctx))).toBe(true); // not host
+    const again = ok(rematch(r, a, ctx));
+    expect(again.status).toBe("playing");
+    expect(again.game?.players).toEqual([b, a]);
+    expect(stateFor(again, a).activePlayers).toEqual([b]);
+  });
+
+  it("includes players who joined after the game and skips those offline", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi", "Kiran"]);
+    const [a, b, k] = ids as [string, string, string];
+    let r = ok(start(setConnected(room, k, false), a, "tictactoe", ctx));
+    r = playTopRowWin(r, a, b);
+    r = setConnected(setConnected(r, k, true), b, false);
+    expect(ok(rematch(r, a, ctx)).game?.players).toEqual([k, a]);
+  });
+});
+
+describe("skip", () => {
+  it("acts for offline players the game is waiting on", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi", "Kiran"]);
+    const [a, b, k] = ids as [string, string, string];
+    let r = ok(start(room, a, "qwixx", ctx));
+    r = ok(act(r, a, { type: "roll" }, ctx));
+    r = ok(act(r, a, { type: "passWhite" }, ctx));
+    expect(isError(skip(r, a, ctx))).toBe(true); // everyone online: nothing to skip
+    r = setConnected(r, k, false);
+    expect(isError(skip(r, b, ctx))).toBe(true); // not host
+    r = ok(skip(r, a, ctx));
+    expect(stateFor(r, a).activePlayers).toEqual([b]); // Kiran passed; still waiting on Ravi
+  });
+
+  it("is refused for games without skipAction", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = setConnected(
+      ok(start(room, ids[0] as string, "tictactoe", ctx)),
+      ids[1] as string,
+      false,
+    );
+    const out = skip(r, ids[0] as string, ctx);
+    expect(isError(out) && out.error).toBe("NOTHING_TO_SKIP");
+  });
+});
+
+describe("chat", () => {
+  it("keeps the most recent messages without bumping seq", () => {
+    const { room, ids } = roomWith(["Asha"]);
+    let r = room;
+    for (let i = 0; i < CHAT_HISTORY + 5; i++) {
+      const out = chat(r, ids[0] as string, `msg ${i}`, i);
+      if (isError(out)) throw new Error(out.message);
+      r = out.room;
+    }
+    expect(r.seq).toBe(room.seq);
+    expect(r.chat).toHaveLength(CHAT_HISTORY);
+    expect(r.chat?.at(-1)).toMatchObject({ from: ids[0], text: `msg ${CHAT_HISTORY + 4}` });
   });
 });

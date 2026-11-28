@@ -16,7 +16,7 @@ export function ErrorToast() {
   return (
     <div
       role="alert"
-      className="fixed inset-x-0 bottom-0 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-x-0 top-0 z-40 flex justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))]"
     >
       <button
         type="button"

@@ -9,14 +9,20 @@ import {
 import { newIdentity, serverCtx } from "./ids";
 import {
   act,
+  chat,
   createRoom,
   isError,
   join,
   type RoomState,
+  rematch,
   setConnected,
+  skip,
   start,
   stateFor,
 } from "./room";
+
+/** A room with nobody connected for this long is deleted (and its code can be reused). */
+const ROOM_IDLE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Data attached to each WebSocket. Stored with serializeAttachment() so it survives
@@ -101,7 +107,10 @@ export class GameRoom extends DurableObject<Env> {
         token: out.player.token,
         roomCode: room.code,
       });
-      return this.commit(out.room);
+      await this.commit(out.room);
+      // Catch the (re)joining player up on recent chat.
+      for (const entry of out.room.chat ?? []) send(ws, entry);
+      return;
     }
 
     if (!playerId) return send(ws, error("NOT_JOINED", "Send hello first"));
@@ -115,9 +124,20 @@ export class GameRoom extends DurableObject<Env> {
         const out = act(room, playerId, msg.action, serverCtx());
         return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
       }
-      case "chat":
-      case "rematch":
-        return send(ws, error("NOT_IMPLEMENTED", `"${msg.type}" arrives in a later milestone`));
+      case "rematch": {
+        const out = rematch(room, playerId, serverCtx());
+        return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
+      }
+      case "skip": {
+        const out = skip(room, playerId, serverCtx());
+        return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
+      }
+      case "chat": {
+        const out = chat(room, playerId, msg.text, Date.now());
+        if (isError(out)) return send(ws, error(out.error, out.message));
+        await this.save(out.room);
+        return this.broadcast(out.entry);
+      }
     }
   }
 
@@ -153,6 +173,24 @@ export class GameRoom extends DurableObject<Env> {
     if (next !== this.room) await this.commit(next);
   }
 
+  /**
+   * Alarms are a Durable Object's timer: the runtime wakes the object at the scheduled
+   * time (even from hibernation) and calls this. Each save pushes the alarm 24h out,
+   * so it only fires after a full idle day.
+   */
+  override async alarm(): Promise<void> {
+    const anyoneHere = this.ctx
+      .getWebSockets()
+      .some((ws) => (ws.deserializeAttachment() as Attachment).playerId !== null);
+    if (anyoneHere) {
+      await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS);
+      return;
+    }
+    for (const ws of this.ctx.getWebSockets()) ws.close(1000, "Room closed");
+    await this.ctx.storage.deleteAll();
+    this.room = null;
+  }
+
   /** Persist, then send every joined socket its own view. */
   private async commit(room: RoomState): Promise<void> {
     await this.save(room);
@@ -162,9 +200,17 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
+  /** Send the same message to every joined socket. */
+  private broadcast(msg: ServerMessage): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if ((ws.deserializeAttachment() as Attachment).playerId) send(ws, msg);
+    }
+  }
+
   private async save(room: RoomState): Promise<void> {
     this.room = room;
     await this.ctx.storage.put("room", room);
+    await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS);
   }
 }
 

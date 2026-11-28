@@ -48,6 +48,15 @@
 | 2026-11-27 | Qwixx: other players' sheets are collapsible `<details>` with name + live score; own sheet is full-size with 12-column grid (11 numbers + lock). | PLAN §8.2 layout; fits a 390px-wide iPhone in portrait. |
 | 2026-11-27 | Color-phase pass button warns "Pass and take a penalty (−5)" when the active player hasn't marked this turn. | Makes the penalty rule visible at the moment it matters. |
 | 2026-11-27 | UI test hooks: `data-sheet`, `data-locked`, `data-penalty` on the Qwixx sheet. | Lets the browser acceptance test recompute scores from what is rendered. |
+| 2026-11-27 | Chat is stored in the room (last 50) but does not bump `seq`; it's broadcast as separate `chat` messages and resent to a player after every `welcome`. | Chat isn't game state; history lets refreshed or late players catch up. |
+| 2026-11-27 | `rematch` = same game, all online players, seat order rotated so the player after the previous first player starts. In the UI, "Play again" sends `rematch` when the same game is selected, otherwise `start`. | Fair first-turn rotation without a separate screen. |
+| 2026-11-27 | New players may join whenever no game is in progress (lobby **or** after a game). | Lets a late family member join for the rematch. |
+| 2026-11-27 | Host handover is computed, not stored: `effectiveHost` = original host if online, else the first online player. `PublicRoom.hostId` reports the effective host. | Resolves the M2 open issue; the original host regains control on return. |
+| 2026-11-27 | New client message `skip` (host only) + optional `GameDefinition.skipAction(state, player)`. Qwixx: roll for an absent active player, otherwise pass (a skipped color phase still incurs the normal penalty). Tic-tac-toe has none. | Resolves the M5 gap: an offline player no longer stalls the white phase. Rules stay in the game package; the room stays game-agnostic. |
+| 2026-11-27 | Idle cleanup: every save pushes a DO alarm 24h out; when it fires with nobody connected, the room's storage is deleted (code becomes reusable). | PLAN M7. Alarm logic isn't covered by automated tests (can't fast-forward DO time locally). |
+| 2026-11-27 | Your-turn cue: `navigator.vibrate` on the transition to my turn (Android only; iOS Safari has no vibration API) and a flashing tab title while the tab is hidden. | No permissions or sounds needed. Not covered by automated browser tests (headless tabs are never "hidden"). |
+| 2026-11-27 | Socket closes immediately on the browser `offline` event; a "Connection lost — reconnecting…" banner shows whenever the socket isn't open. | Found in testing: without it the drop was only noticed by the 60s silence timeout. |
+| 2026-11-27 | Error toast moved to the top of the screen. | The chat button now occupies the bottom-right corner. |
 
 # Milestone summaries
 
@@ -85,6 +94,20 @@
 - 28 tests covering the whole required list: left-to-right and skipped numbers, descending green/blue, lock needs 5 prior marks and counts as an extra mark, two players locking the same row on one white roll, locked dice not rolled and locked rows unmarkable (including in that turn's color phase), penalty only for an active player who marked nothing, never for others, end on 4th penalty / second lock / two locks in one roll, triangle scoring with penalties and shared wins.
 - Known gap (for the room layer later): the white phase waits for every seated player, so a player who disconnects mid-roll stalls the game.
 
-## M6 — Qwixx UI
+## M6 — Qwixx UI (`70106fd`)
 - `apps/web/src/games/qwixx/`: dice with pips (locked dice greyed), phase action bar (Roll / white-sum prompt + Pass / colored-dice prompt + Pass with penalty warning / "Waiting for: …"), tappable own sheet with legal cells highlighted, skipped cells dimmed, lock column and penalty boxes, compact collapsible sheets for others with live scores, end-of-game score table with winners.
 - Acceptance: a scripted browser test runs three isolated browser contexts (separate storage, like three devices) at iPhone size, joins by link, and plays Qwixx to completion with simple bots (~20–30 rolls). For every player the score recomputed from their rendered sheet matches the final table, and all three see the same table. Ran twice: one game ended on a 4th penalty, one included a locked row.
+
+## M7 — Polish
+- **Chat**: floating chat button with unread badge and a bottom-sheet panel; server keeps the last 50 messages and replays them on (re)join.
+- **Rematch**: "Play again" restarts the same game with the next player going first; the host can also pick a different game. Late joiners can join between games.
+- **Your-turn cue**: vibration + flashing tab title while the tab is in the background.
+- **Connection**: top banner while reconnecting; immediate reconnect logic on `offline`/`online` and tab visibility.
+- **Room idle cleanup**: 24h Durable Object alarm deletes abandoned rooms.
+- **Also fixed the logged gaps**: host controls pass to the next online player while the host is away; the host can **Skip** offline players the game is waiting on (Qwixx).
+- Tests: room logic (host handover, rematch rotation, skip, chat history), e2e (live chat, chat history on reconnect, rematch over WebSockets), Qwixx `skipAction`, web `legalCells`. Browser check with three isolated contexts: chat + unread badge, offline notice visible to all with Skip only for the host, Skip advancing the phase, reconnect banner on network loss and recovery.
+- Not automatically verified: the 24h alarm and the background-tab title/vibration cue.
+
+## Status after M7
+- All milestones implemented except the **live deploy** (M4): run `pnpm --filter @fg/server exec wrangler login` once, then `pnpm run deploy`, and play laptop ↔ phone on the printed URL.
+- Ideas for later (not started): Expo iOS app reusing `packages/*`, Playwright multi-player e2e in CI, GitHub Actions deploy, bundle-size trim (currently ~134 KB gzipped JS).

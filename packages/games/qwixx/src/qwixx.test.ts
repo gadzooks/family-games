@@ -343,6 +343,18 @@ describe("scoring", () => {
   });
 });
 
+describe("skipAction", () => {
+  it("rolls for an absent active player, otherwise passes", () => {
+    const s = newGame();
+    expect(qwixx.skipAction?.(s, A)).toEqual({ type: "roll" });
+    expect(qwixx.skipAction?.(s, B)).toBeNull(); // not B's turn to do anything
+    const w = rolled(s, { w1: 3, w2: 4 });
+    expect(qwixx.skipAction?.(w, B)).toEqual({ type: "passWhite" });
+    const c = passWhite(w, [A, B, C]);
+    expect(qwixx.skipAction?.(c, A)).toEqual({ type: "passColor" });
+  });
+});
+
 describe("actionSchema", () => {
   it("accepts every action shape and rejects junk", () => {
     const ok = (a: unknown) => qwixx.actionSchema.safeParse(a).success;

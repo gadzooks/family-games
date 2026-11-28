@@ -43,6 +43,13 @@ export interface GameDefinition<State, Action, View = State, Options = unknown> 
 
   result(state: State): GameResult;
 
+  /**
+   * Optional. The action to take on behalf of `player` when they've gone offline and the
+   * host chooses to skip them (e.g. Qwixx: pass). null if there's nothing sensible to do.
+   * Games without it can't be unblocked this way.
+   */
+  skipAction?(state: State, player: PlayerId): Action | null;
+
   /** Zod schema for this game's actions — server validates the shape before calling validate(). */
   actionSchema: ZodType<Action>;
 }

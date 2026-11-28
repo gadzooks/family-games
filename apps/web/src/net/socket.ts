@@ -38,6 +38,7 @@ export class ReconnectingSocket {
     // Phones suspend background tabs and silently drop sockets. Reconnect right away
     // when the tab comes back or the network returns, instead of waiting for backoff.
     window.addEventListener("online", this.reconnectNow);
+    window.addEventListener("offline", this.dropNow);
     document.addEventListener("visibilitychange", this.reconnectNow);
     this.open();
   }
@@ -51,6 +52,7 @@ export class ReconnectingSocket {
   close(): void {
     this.stopped = true;
     window.removeEventListener("online", this.reconnectNow);
+    window.removeEventListener("offline", this.dropNow);
     document.removeEventListener("visibilitychange", this.reconnectNow);
     clearTimeout(this.retryTimer);
     clearInterval(this.pingTimer);
@@ -94,6 +96,11 @@ export class ReconnectingSocket {
       this.retryTimer = setTimeout(() => this.open(), backoffDelay(this.attempt++));
     };
   }
+
+  /** The OS says the network is gone: don't wait for the silence timeout to notice. */
+  private dropNow = (): void => {
+    this.ws?.close();
+  };
 
   private reconnectNow = (): void => {
     if (this.stopped || document.visibilityState !== "visible") return;

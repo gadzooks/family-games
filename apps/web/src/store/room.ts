@@ -1,4 +1,4 @@
-import type { ClientMessage, ServerMessage, StateMessage } from "@fg/protocol";
+import type { ChatBroadcast, ClientMessage, ServerMessage, StateMessage } from "@fg/protocol";
 import { create } from "zustand";
 import { type ConnStatus, ReconnectingSocket, roomSocketUrl } from "../net/socket";
 import { savedToken, saveToken } from "../storage";
@@ -18,13 +18,21 @@ interface RoomStore {
   toast: Toast | null;
   /** Set when the server refused to seat us (e.g. game already in progress). */
   joinError: string | null;
+  /** Chat log for this room (server resends recent history on every join). */
+  chat: ChatBroadcast[];
+  /** Chat messages from others not yet seen with the chat panel open. */
+  unread: number;
+  chatOpen: boolean;
 
   connect(code: string, name: string): void;
   disconnect(): void;
   /** Returns false if the socket isn't open (the intent is dropped, not queued). */
   send(msg: ClientMessage): boolean;
   dismissToast(): void;
+  setChatOpen(open: boolean): void;
 }
+
+const MAX_CHAT = 100;
 
 // The socket lives outside the store: it isn't render state, just a handle.
 let socket: ReconnectingSocket | null = null;
@@ -37,6 +45,9 @@ export const useRoom = create<RoomStore>((set, get) => ({
   state: null,
   toast: null,
   joinError: null,
+  chat: [],
+  unread: 0,
+  chatOpen: false,
 
   connect(code, name) {
     socket?.close();
@@ -46,7 +57,8 @@ export const useRoom = create<RoomStore>((set, get) => ({
       switch (msg.type) {
         case "welcome":
           saveToken(msg.roomCode, msg.token);
-          set({ me: msg.playerId, joinError: null });
+          // History follows every welcome, so start the log fresh.
+          set({ me: msg.playerId, joinError: null, chat: [], unread: 0 });
           break;
         case "state":
           set({ state: msg });
@@ -60,8 +72,12 @@ export const useRoom = create<RoomStore>((set, get) => ({
             set({ toast: { id: ++toastId, message: msg.message } });
           }
           break;
-        case "chat":
-          break; // M7
+        case "chat": {
+          const { chat, unread, chatOpen, me } = get();
+          const isNew = msg.at > (chat.at(-1)?.at ?? 0) && msg.from !== me && !chatOpen;
+          set({ chat: [...chat, msg].slice(-MAX_CHAT), unread: isNew ? unread + 1 : unread });
+          break;
+        }
       }
     };
 
@@ -85,5 +101,9 @@ export const useRoom = create<RoomStore>((set, get) => ({
 
   dismissToast() {
     set({ toast: null });
+  },
+
+  setChatOpen(open) {
+    set(open ? { chatOpen: true, unread: 0 } : { chatOpen: false });
   },
 }));

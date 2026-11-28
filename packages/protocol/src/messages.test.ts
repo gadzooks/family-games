@@ -12,6 +12,7 @@ describe("clientMessageSchema", () => {
     expect(ok({ type: "action", action: { type: "place", cell: 4 } })).toBe(true);
     expect(ok({ type: "chat", text: "hi" })).toBe(true);
     expect(ok({ type: "rematch" })).toBe(true);
+    expect(ok({ type: "skip" })).toBe(true);
   });
 
   it("trims names and rejects blank or overlong ones", () => {

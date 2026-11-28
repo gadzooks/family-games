@@ -225,9 +225,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@fg/engine':
-        specifier: workspace:*
-        version: link:../../packages/engine
       '@fg/game-qwixx':
         specifier: workspace:*
         version: link:../../packages/games/qwixx
@@ -253,6 +250,9 @@ importers:
         specifier: ^5.1.0
         version: 5.1.0(@types/react@19.3.3)(react@19.3.1)
     devDependencies:
+      '@fg/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))

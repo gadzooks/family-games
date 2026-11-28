@@ -312,6 +312,16 @@ export const qwixx: GameDefinition<QwixxState, QwixxAction> = {
     }
   },
 
+  // An absent player: roll for them if it's their roll, otherwise pass.
+  skipAction(state, player) {
+    const candidates: QwixxAction[] = [
+      { type: "roll" },
+      { type: "passWhite" },
+      { type: "passColor" },
+    ];
+    return candidates.find((a) => qwixx.validate(state, a, player) === null) ?? null;
+  },
+
   // Qwixx has no hidden information; every sheet is public.
   viewFor(state) {
     return state;

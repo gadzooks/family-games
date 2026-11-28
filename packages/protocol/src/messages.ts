@@ -42,12 +42,16 @@ export const chatSchema = z.object({
 
 export const rematchSchema = z.object({ type: z.literal("rematch") });
 
+/** Host only: act (via the game's skipAction) for active players who are offline. */
+export const skipSchema = z.object({ type: z.literal("skip") });
+
 export const clientMessageSchema = z.discriminatedUnion("type", [
   helloSchema,
   startSchema,
   actionSchema,
   chatSchema,
   rematchSchema,
+  skipSchema,
 ]);
 
 export type HelloMessage = z.infer<typeof helloSchema>;
@@ -55,6 +59,7 @@ export type StartMessage = z.infer<typeof startSchema>;
 export type ActionMessage = z.infer<typeof actionSchema>;
 export type ChatMessage = z.infer<typeof chatSchema>;
 export type RematchMessage = z.infer<typeof rematchSchema>;
+export type SkipMessage = z.infer<typeof skipSchema>;
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
 // ---------------------------------------------------------------------------
@@ -115,7 +120,8 @@ export const ERROR_CODES = [
   "WRONG_PLAYER_COUNT",
   "NOT_PLAYING",
   "ILLEGAL_ACTION",
-  "NOT_IMPLEMENTED",
+  "NOT_OVER",
+  "NOTHING_TO_SKIP",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -127,8 +133,10 @@ export interface ErrorMessage {
 
 export interface ChatBroadcast {
   type: "chat";
+  /** Player id of the sender. */
   from: string;
   text: string;
+  /** Epoch ms (server clock). */
   at: number;
 }
 

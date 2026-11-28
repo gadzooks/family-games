@@ -2,9 +2,12 @@ import { games, getGame } from "@fg/games";
 import { type PublicPlayer, parseRoomCode, type StateMessage } from "@fg/protocol";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import { ChatPanel } from "../components/chat";
+import { ConnectionBanner } from "../components/connection-banner";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
 import { gameComponents } from "../games/registry";
+import { useTurnCue } from "../hooks/use-turn-cue";
 import { savedName, saveName } from "../storage";
 import { useRoom } from "../store/room";
 
@@ -36,6 +39,8 @@ function Connected({ code, name }: { code: string; name: string }) {
     return disconnect;
   }, [code, name, connect, disconnect]);
 
+  useTurnCue(!!me && state?.room.status === "playing" && (state.activePlayers ?? []).includes(me));
+
   if (joinError) {
     return (
       <Centered>
@@ -50,6 +55,7 @@ function Connected({ code, name }: { code: string; name: string }) {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-4 pb-24">
+      <ConnectionBanner />
       <RoomHeader code={code} />
       {!state || !me ? (
         <Centered>Joining…</Centered>
@@ -63,6 +69,7 @@ function Connected({ code, name }: { code: string; name: string }) {
           )}
         </>
       )}
+      {state && me && <ChatPanel players={state.room.players} me={me} />}
       <ErrorToast />
     </main>
   );
@@ -154,6 +161,8 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   }
 
   const fits = def && connected >= def.minPlayers && connected <= def.maxPlayers;
+  // After a game, choosing the same game is a rematch (next player goes first).
+  const isRematch = state.room.status === "over" && gameId === state.gameId;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
@@ -173,8 +182,11 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
           </button>
         ))}
       </div>
-      <Button disabled={!fits || conn !== "open"} onClick={() => send({ type: "start", gameId })}>
-        {label}
+      <Button
+        disabled={!fits || conn !== "open"}
+        onClick={() => send(isRematch ? { type: "rematch" } : { type: "start", gameId })}
+      >
+        {isRematch ? "Play again" : label}
       </Button>
       {def && !fits && (
         <p className="text-center text-sm text-ink/60">
@@ -209,6 +221,7 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
 
   return (
     <section className="flex flex-col gap-8">
+      {state.room.status === "playing" && <AbsentPlayers state={state} me={me} />}
       <Game
         view={state.view}
         me={me}
@@ -218,8 +231,35 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
         canAct={conn === "open"}
         sendAction={(action) => send({ type: "action", action })}
       />
-      {state.room.status === "over" && <GamePicker state={state} me={me} label="Play again" />}
+      {state.room.status === "over" && <GamePicker state={state} me={me} label="Start game" />}
     </section>
+  );
+}
+
+/** Tells everyone who the game is waiting on while offline; the host can skip them. */
+function AbsentPlayers({ state, me }: { state: StateMessage; me: string }) {
+  const send = useRoom((s) => s.send);
+  const absent = state.room.players.filter(
+    (p) => !p.connected && (state.activePlayers ?? []).includes(p.id),
+  );
+  if (absent.length === 0) return null;
+  const canSkip = state.room.hostId === me && !!getGame(state.gameId ?? "")?.skipAction;
+  const names = absent.map((p) => p.name).join(", ");
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-2xl bg-sun/30 px-4 py-3 text-sm">
+      <span>
+        Waiting on <strong>{names}</strong> (offline)
+      </span>
+      {canSkip && (
+        <button
+          type="button"
+          onClick={() => send({ type: "skip" })}
+          className="shrink-0 rounded-xl bg-ink px-3 py-1.5 font-bold text-paper"
+        >
+          Skip
+        </button>
+      )}
+    </div>
   );
 }
 

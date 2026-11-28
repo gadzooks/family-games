@@ -1,6 +1,8 @@
 # Family Games
 
-Online multiplayer board games for family play (Qwixx first). See `docs/PLAN.md` for the full plan
+Online multiplayer board games for family play: **Qwixx** (2–5 players) and tic-tac-toe.
+Create a room, share the 4-letter code or link, and play in any phone or desktop browser —
+with chat, rematches, reconnect-on-refresh, and host controls to skip someone who dropped off. See `docs/PLAN.md` for the full plan
 and `docs/DECISIONS.md` for the decision log.
 
 ## Prerequisites

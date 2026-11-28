@@ -189,6 +189,24 @@ describe("GameRoom over WebSockets", () => {
     const ravisView = await ravi2.state((s) => s.seq === final.seq);
     expect(ravisView.result).toEqual({ over: true, winners: [A] });
 
-    await Promise.all([asha.close(), ravi2.close()]);
+    // --- Chat: live broadcast, and history for someone reconnecting ---
+    asha.send({ type: "chat", text: "  good game!  " });
+    const live = await ravi2.next((m) => m.type === "chat");
+    expect(live).toMatchObject({ from: A, text: "good game!" });
+    await ravi2.close();
+    const ravi3 = await Client.connect(code);
+    ravi3.send({ type: "hello", name: "Ravi", token: rWelcome.token });
+    await ravi3.welcome();
+    expect(await ravi3.next((m) => m.type === "chat")).toMatchObject({ text: "good game!" });
+
+    // --- Rematch: same game, Ravi goes first this time ---
+    ravi3.send({ type: "rematch" });
+    await ravi3.error("NOT_HOST");
+    asha.send({ type: "rematch" });
+    const again = await ravi3.state((s) => s.room.status === "playing");
+    expect(again.activePlayers).toEqual([R]);
+    expect(again.gamePlayers).toEqual([R, A]);
+
+    await Promise.all([asha.close(), ravi3.close()]);
   }, 30_000);
 });
