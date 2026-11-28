@@ -11,6 +11,12 @@
     "not_found_handling": "single-page-application",
     // Make sure /api/* always reaches the Worker, even with SPA fallback on.
     "run_worker_first": ["/api/*"]
-  }
-  // M2 adds the ROOM Durable Object binding + new_sqlite_classes migration.
+  },
+  // One GameRoom Durable Object per room code.
+  "durable_objects": {
+    "bindings": [{ "name": "ROOM", "class_name": "GameRoom" }]
+  },
+  // Durable Object classes are declared via migrations. `new_sqlite_classes`
+  // (SQLite-backed storage) is the only kind available on the Workers Free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }]
 }

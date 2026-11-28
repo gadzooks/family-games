@@ -1,0 +1,144 @@
+import { z } from "zod";
+
+// ---------------------------------------------------------------------------
+// Client → server. Every inbound message is parsed with `clientMessageSchema`.
+// ---------------------------------------------------------------------------
+
+export const MAX_NAME_LENGTH = 24;
+export const MAX_CHAT_LENGTH = 300;
+/** Inbound frames bigger than this are rejected before JSON parsing. */
+export const MAX_MESSAGE_BYTES = 4096;
+
+export const helloSchema = z.object({
+  type: z.literal("hello"),
+  name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
+  /** Seat-reclaim token from a previous `welcome`. */
+  token: z.string().min(1).max(100).optional(),
+});
+
+export const startSchema = z.object({
+  type: z.literal("start"),
+  gameId: z.string().min(1).max(50),
+  options: z.unknown().optional(),
+});
+
+export const actionSchema = z.object({
+  type: z.literal("action"),
+  /** Shape is game-specific; validated by the game's own `actionSchema`. */
+  action: z.unknown(),
+});
+
+export const chatSchema = z.object({
+  type: z.literal("chat"),
+  text: z.string().trim().min(1).max(MAX_CHAT_LENGTH),
+});
+
+export const rematchSchema = z.object({ type: z.literal("rematch") });
+
+export const clientMessageSchema = z.discriminatedUnion("type", [
+  helloSchema,
+  startSchema,
+  actionSchema,
+  chatSchema,
+  rematchSchema,
+]);
+
+export type HelloMessage = z.infer<typeof helloSchema>;
+export type StartMessage = z.infer<typeof startSchema>;
+export type ActionMessage = z.infer<typeof actionSchema>;
+export type ChatMessage = z.infer<typeof chatSchema>;
+export type RematchMessage = z.infer<typeof rematchSchema>;
+export type ClientMessage = z.infer<typeof clientMessageSchema>;
+
+// ---------------------------------------------------------------------------
+// Server → client. Produced only by our own server, so plain types suffice.
+// ---------------------------------------------------------------------------
+
+export type RoomStatus = "lobby" | "playing" | "over";
+
+export interface PublicPlayer {
+  id: string;
+  name: string;
+  connected: boolean;
+}
+
+export interface PublicRoom {
+  code: string;
+  hostId: string | null;
+  players: PublicPlayer[];
+  status: RoomStatus;
+}
+
+export interface WelcomeMessage {
+  type: "welcome";
+  playerId: string;
+  /** Secret; store it (localStorage, keyed by room code) to reclaim this seat. */
+  token: string;
+  roomCode: string;
+}
+
+export interface GameResultPayload {
+  over: boolean;
+  winners?: string[];
+  scores?: Record<string, number>;
+}
+
+export interface StateMessage {
+  type: "state";
+  /** Increases by one on every change to the room. Full snapshot every time. */
+  seq: number;
+  room: PublicRoom;
+  gameId?: string;
+  /** Players seated in the current game, in seat order. */
+  gamePlayers?: string[];
+  /** Game-specific per-player view (from the game's `viewFor`). */
+  view?: unknown;
+  activePlayers?: string[];
+  result?: GameResultPayload;
+}
+
+export const ERROR_CODES = [
+  "BAD_MESSAGE",
+  "NOT_JOINED",
+  "ALREADY_JOINED",
+  "ROOM_FULL",
+  "GAME_IN_PROGRESS",
+  "NOT_HOST",
+  "UNKNOWN_GAME",
+  "WRONG_PLAYER_COUNT",
+  "NOT_PLAYING",
+  "ILLEGAL_ACTION",
+  "NOT_IMPLEMENTED",
+] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export interface ErrorMessage {
+  type: "error";
+  code: ErrorCode;
+  message: string;
+}
+
+export interface ChatBroadcast {
+  type: "chat";
+  from: string;
+  text: string;
+  at: number;
+}
+
+export type ServerMessage = WelcomeMessage | StateMessage | ErrorMessage | ChatBroadcast;
+
+// ---------------------------------------------------------------------------
+// HTTP
+// ---------------------------------------------------------------------------
+
+/** Response body of GET /api/health. */
+export interface HealthResponse {
+  ok: true;
+  service: string;
+  time: string;
+}
+
+/** Response body of POST /api/rooms. */
+export interface CreateRoomResponse {
+  code: string;
+}

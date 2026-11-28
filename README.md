@@ -29,6 +29,9 @@ running under `wrangler dev` on http://localhost:8787. "Server: ok" means everyt
 | `pnpm build`     | build the web app to `apps/web/dist`                      |
 | `pnpm deploy`    | build web, then `wrangler deploy` (needs `wrangler login`) |
 
+`pnpm test` includes an end-to-end test (`apps/server/e2e/`) that boots the Worker locally and
+plays a tic-tac-toe game over two WebSockets.
+
 After editing `apps/server/wrangler.jsonc`, regenerate Worker types with
 `pnpm --filter @fg/server cf-typegen`.
 

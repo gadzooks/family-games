@@ -1,0 +1,10 @@
+{
+  // E2E tests run in Node (they drive the Worker from outside), so they get Node + DOM
+  // types instead of the Workers runtime types used by src/.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"]
+  },
+  "include": ["."]
+}

@@ -18,3 +18,12 @@
 | 2026-11-27 | Registry exposes `getGame(id)` / `isGameId(id)` using `Object.hasOwn`. | Ids come from untrusted client messages; `"toString" in games` would otherwise be true. |
 | 2026-11-27 | Engine adds `createTestCtx(seed, now)` alongside `createSeededRandom` / `rollDie`. | Every game test needs a ctx; one-liner instead of repeating it. |
 | 2026-11-27 | `@fg/games` has a `vitest.config.ts` limiting tests to `*.test.ts` at its root. | Nested game packages live under it and run their own tests; avoids running them twice. |
+| 2026-11-27 | Room codes: 4 letters from A–Z minus I/O (24⁴ ≈ 330k). `POST /api/rooms` claims a code via DO RPC (`claim()`), retrying on collision. | Short enough to read out over the phone; the claim step means a code is never silently shared by two rooms, and sockets to unclaimed codes get 404. |
+| 2026-11-27 | Room logic lives in `apps/server/src/room.ts` as pure functions (`join`, `start`, `act`, `setConnected`, `stateFor`); `game-room.ts` is thin DO glue. | Unit-testable in plain Node without the Workers runtime. |
+| 2026-11-27 | New players may only join in the lobby; a seat is reclaimed by token at any time. `start` seats only currently-connected players. | No spectators in MVP; a player who closed their tab in the lobby shouldn't block starting. |
+| 2026-11-27 | Host is fixed to the first joiner for now. | Simple. Open issue for M7: if the host leaves for good, nobody can start a game. |
+| 2026-11-27 | `start.options` is accepted by the schema but not passed to `setup()` yet. | Unvalidated client input shouldn't reach game code; revisit when a game needs options (add an `optionsSchema`). |
+| 2026-11-27 | `chat` / `rematch` are parsed but answered with `NOT_IMPLEMENTED`. After a game is over, the host can `start` again. | They belong to M7; `start` after `over` already gives a rematch path. |
+| 2026-11-27 | `webSocketClose` explicitly calls `ws.close()`. | With the Hibernation API the DO must answer the client's close frame; otherwise clients wait ~10s for the close handshake. |
+| 2026-11-27 | E2E test (`apps/server/e2e/`) boots the Worker with Wrangler's `unstable_startWorker` and plays tic-tac-toe with two WebSocket clients; it runs as part of `pnpm test` (~1s). | Same local runtime as `wrangler dev` with no extra dependency. Its own tsconfig because it runs in Node, not Workers. |
+| 2026-11-27 | Server message types are plain TS types (no Zod); only client→server messages have schemas. | The server is trusted; CLAUDE.md requires validating inbound messages. |
