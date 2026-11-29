@@ -40,17 +40,42 @@ plays a tic-tac-toe game over two WebSockets.
 
 ## Deploying (Cloudflare Workers Free plan)
 
-One-time: `pnpm --filter @fg/server exec wrangler login` (opens a browser to authorize your
-Cloudflare account). Then:
+**Automatic:** GitHub Actions (`.github/workflows/ci.yml`) runs lint, typecheck, tests and build on
+every PR and push. Every push to `master` that passes is deployed to Cloudflare, then smoke-tested
+against `/api/health`.
+
+One-time setup for CI deploys:
+
+1. Cloudflare dashboard → My Profile → API Tokens → Create token → **Edit Cloudflare Workers**
+   template, limited to your account. Copy the token and your Account ID (Workers & Pages sidebar).
+   Make sure a `workers.dev` subdomain is registered (Workers & Pages prompts on first visit).
+2. GitHub repo → Settings → Environments → New environment `production`, then add:
+   - secret `CLOUDFLARE_API_TOKEN`
+   - variables `CLOUDFLARE_ACCOUNT_ID` and `PRODUCTION_URL` (`https://family-games.<subdomain>.workers.dev`)
+
+   Or from the terminal:
+   ```bash
+   gh secret set CLOUDFLARE_API_TOKEN --env production
+   gh variable set CLOUDFLARE_ACCOUNT_ID --env production --body <account-id>
+   gh variable set PRODUCTION_URL --env production --body https://family-games.<subdomain>.workers.dev
+   ```
+
+**Rollback:** each deploy is labelled with its commit SHA.
+```bash
+pnpm --filter @fg/server exec wrangler deployments list   # find a good version
+pnpm --filter @fg/server exec wrangler rollback <version-id>
+```
+(or Cloudflare dashboard → Workers → family-games → Deployments). Then fix forward on `master`.
+
+**Manual deploy** (from a laptop): `pnpm --filter @fg/server exec wrangler login` once, then
 
 ```bash
 pnpm lint && pnpm typecheck && pnpm test
 pnpm run deploy
 ```
 
-Wrangler prints the public URL (`https://family-games.<your-subdomain>.workers.dev`). The web app,
-API and WebSockets are all served by that one Worker. Logs: Cloudflare dashboard → Workers →
-family-games → Logs.
+The web app, API and WebSockets are all served by one Worker. Logs: Cloudflare dashboard →
+Workers → family-games → Logs.
 
 After editing `apps/server/wrangler.jsonc`, regenerate Worker types with
 `pnpm --filter @fg/server cf-typegen`.

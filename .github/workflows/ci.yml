@@ -1,0 +1,70 @@
+# Checks every PR and push; deploys to Cloudflare on pushes to master once checks pass.
+# Third-party actions are pinned to commit SHAs (tags can be moved); Dependabot bumps them.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch: # manual re-run / redeploy from the Actions tab
+
+# Least privilege: the token can only read the repo.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # A newer push to the same branch/PR cancels the older, now-pointless run.
+    concurrency:
+      group: check-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Reads the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      # Includes the server e2e suite, which runs the Worker locally in workerd.
+      - run: pnpm test
+      - run: pnpm build
+      # Bundles the Worker and validates wrangler.jsonc without needing Cloudflare credentials.
+      - run: pnpm --filter @fg/server exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-dry-run"
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Deploys queue instead of cancelling each other, so one is never cut off half-way.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    # Secrets live on the "production" environment, so only this job can read them.
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@fg/web
+      # The commit SHA is attached to the Cloudflare version, so `wrangler deployments list`
+      # shows which commit is live and `wrangler rollback` can target a known-good one.
+      - run: pnpm --filter @fg/server exec wrangler deploy --message "$GITHUB_SHA"
+      - name: Smoke test
+        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$PRODUCTION_URL/api/health"

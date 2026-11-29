@@ -44,6 +44,7 @@ pnpm run deploy       # build web, then wrangler deploy (serves web as static as
 ```
 
 Before declaring any milestone done: `pnpm lint && pnpm typecheck && pnpm test` must pass.
+CI (`.github/workflows/ci.yml`) runs the same checks on every PR/push and auto-deploys green pushes to `master`.
 
 ## Conventions
 
