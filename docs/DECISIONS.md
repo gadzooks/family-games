@@ -140,3 +140,10 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - CI on pushes to master: `check` → `staging` (deploy, smoke test, Playwright against `STAGING_URL`, traces uploaded on failure) → `deploy` (production). PRs only run `check`.
 - The fast tests (unit tests + the server e2e on local workerd, ~2 s) stay in `check`. The slow multi-device browser tests run only against staging.
 - Browser test fix: over a real network a button can vanish between `isVisible()` and `isEnabled()`, so the polling loop uses a short timeout instead of Playwright's default wait.
+
+## 3D dice + Qwixx screen polish (2026-11-29)
+- **3D dice with CSS transforms, not WebGL.** Each die is a six-face CSS cube (`preserve-3d`). A roll adds whole turns (multiples of 360°) on top of the rotation that shows the server's face, so the dice tumble but always land on the real value. No new dependency (three.js would add hundreds of KB and cost a lot on older phones). Reduced motion snaps to the face.
+- Dice show what they mean once they land: the white total under the white dice, and each color's two possible totals during the color phase.
+- The action box turns yellow with a "Your move" badge when it's on you. Sheet headers show points per row plus penalties. The active player's summary gets a yellow ring.
+- Lock cells show progress toward the 5 marks a lock needs (`2/5`). New crosses draw in.
+- Not done: a sticky action bar. The game screen already fits on a phone, so it would only cover the sheet.

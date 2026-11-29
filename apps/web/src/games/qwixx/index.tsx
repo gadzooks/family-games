@@ -1,5 +1,6 @@
 import {
   activePlayer,
+  COLORS,
   type QwixxAction,
   type QwixxState,
   type Sheet,
@@ -14,6 +15,7 @@ import { DiceRow } from "./dice";
 import { hintFor, legalCells } from "./legal";
 import { FinalScores } from "./scores";
 import { ScoreSheet } from "./sheet";
+import { ROW } from "./styles";
 
 export function QwixxBoard({
   view: state,
@@ -57,6 +59,7 @@ export function QwixxBoard({
         me={me}
         activePlayers={activePlayers}
         canAct={canAct}
+        readOnly={readOnly}
         hasMoves={legal.size > 0}
         nameOf={nameOf}
         sendAction={send}
@@ -93,7 +96,12 @@ export function QwixxBoard({
       {others.length > 0 && (
         <section className="flex flex-col gap-2">
           {others.map((id) => (
-            <details key={id} className="rounded-2xl bg-white/60 p-2 ring-2 ring-ink/5">
+            <details
+              key={id}
+              className={`rounded-2xl bg-white/60 p-2 ring-2 ${
+                activePlayer(state) === id && state.phase !== "over" ? "ring-sun" : "ring-ink/5"
+              }`}
+            >
               <summary className="cursor-pointer list-none">
                 <SheetHeader
                   name={nameOf(id)}
@@ -121,6 +129,7 @@ function isWinner(state: QwixxState, id: string): boolean {
   return scoreSheet(state.sheets[id] as Sheet).total === Math.max(...totals);
 }
 
+/** Name, whose turn it is, and the score split by row so you can see where points come from. */
 function SheetHeader({
   name,
   sheet,
@@ -130,14 +139,33 @@ function SheetHeader({
   sheet: Sheet;
   active?: boolean;
 }) {
+  const score = scoreSheet(sheet);
   return (
-    <div className="flex items-baseline justify-between px-1">
-      <span className="font-display font-bold">
-        {name}
-        {active && <span className="ml-2 text-xs font-semibold text-ink/50">🎲 rolling</span>}
+    <div className="flex items-center justify-between gap-2 px-1">
+      <span className="flex min-w-0 items-center gap-2 font-display font-bold">
+        <span className="truncate">{name}</span>
+        {active && (
+          <span className="shrink-0 rounded-full bg-sun px-2 py-0.5 text-xs font-bold">
+            🎲 turn
+          </span>
+        )}
       </span>
-      <span className="font-display text-sm font-bold tabular-nums text-ink/60">
-        {scoreSheet(sheet).total} pts
+      <span className="flex shrink-0 items-center gap-1 text-xs font-bold tabular-nums">
+        {COLORS.map((c) => (
+          <span
+            key={c}
+            className={`min-w-6 rounded-md px-1 py-0.5 text-center text-white ${ROW[c].bg}`}
+            title={`${c} row`}
+          >
+            {score.rows[c]}
+          </span>
+        ))}
+        {score.penalties < 0 && (
+          <span className="text-berry" title="penalties">
+            {score.penalties}
+          </span>
+        )}
+        <span className="ml-1 font-display text-sm text-ink">{score.total} pts</span>
       </span>
     </div>
   );
@@ -148,6 +176,7 @@ function ActionBar({
   me,
   activePlayers,
   canAct,
+  readOnly,
   hasMoves,
   nameOf,
   sendAction,
@@ -158,6 +187,7 @@ function ActionBar({
   me: string;
   activePlayers: string[];
   canAct: boolean;
+  readOnly: boolean;
   hasMoves: boolean;
   nameOf(id: string): string;
   sendAction(a: QwixxAction): void;
@@ -168,13 +198,22 @@ function ActionBar({
   const active = activePlayer(state);
   const iAmActive = active === me;
   const myTurnToAct = activePlayers.includes(me);
-  const box =
-    "flex min-h-24 flex-col items-center justify-center gap-3 rounded-2xl bg-white p-4 text-center ring-2 ring-ink/10";
+  // When it's on you to do something, the box lights up so you can't miss it.
+  const yourMove = !readOnly && myTurnToAct && state.phase !== "over";
+  const box = `relative flex min-h-24 flex-col items-center justify-center gap-3 rounded-2xl p-4 text-center ring-2 transition ${
+    yourMove ? "bg-sun/15 ring-sun" : "bg-white ring-ink/10"
+  }`;
+  const badge = yourMove && (
+    <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-sun px-3 py-0.5 font-display text-xs font-black uppercase tracking-wide">
+      Your move
+    </span>
+  );
 
   if (pending && (state.phase === "white" || state.phase === "color")) {
     const [color, n] = pending.key.split(":");
     return (
       <div className={box}>
+        {badge}
         <p className="font-display text-xl font-black">
           Cross off {n} in {color}?
         </p>
@@ -198,6 +237,7 @@ function ActionBar({
     case "roll":
       return (
         <div className={box}>
+          {badge}
           {iAmActive ? (
             <Button
               className="w-full"
@@ -217,6 +257,7 @@ function ActionBar({
       if (!myTurnToAct) {
         return (
           <div className={box}>
+            {badge}
             <p className="text-ink/60">
               Waiting for:{" "}
               <strong className="text-ink">{activePlayers.map(nameOf).join(", ")}</strong>
@@ -226,6 +267,7 @@ function ActionBar({
       }
       return (
         <div className={box}>
+          {badge}
           <p>
             <span className="font-display text-xl font-black">White dice: {sum}</span>
             <br />
@@ -252,6 +294,7 @@ function ActionBar({
       if (!iAmActive) {
         return (
           <div className={box}>
+            {badge}
             <p className="text-ink/60">{nameOf(active)} is using the colored dice…</p>
           </div>
         );
@@ -259,6 +302,7 @@ function ActionBar({
       const penalty = !state.activeMarkedThisTurn;
       return (
         <div className={box}>
+          {badge}
           <p>
             <span className="font-display text-xl font-black">Colored dice</span>
             <br />
@@ -283,6 +327,7 @@ function ActionBar({
     case "over":
       return (
         <div className={box}>
+          {badge}
           <p className="font-display text-2xl font-black">Game over</p>
         </div>
       );

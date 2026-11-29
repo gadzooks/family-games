@@ -2,6 +2,7 @@ import {
   COLORS,
   type Color,
   cellIndex,
+  MARKS_TO_LOCK,
   MAX_PENALTIES,
   PENALTY_POINTS,
   type QwixxAction,
@@ -36,7 +37,7 @@ export function ScoreSheet({
   onBlockedTap,
   compact = false,
 }: SheetProps) {
-  const size = compact ? "h-6 text-[10px] rounded" : "h-9 text-sm rounded-md";
+  const size = compact ? "h-6 text-[10px] rounded" : "h-10 text-sm rounded-md";
   return (
     <div
       className={`flex flex-col ${compact ? "gap-0.5" : "gap-1.5"}`}
@@ -87,11 +88,23 @@ export function ScoreSheet({
                 sheet.locks[color] ? "bg-ink text-white" : "bg-white/40 text-white"
               }`}
               title={
-                sheet.locks[color] ? "Locked by this player" : rowClosed ? "Row closed" : "Lock"
+                sheet.locks[color]
+                  ? "Locked by this player"
+                  : rowClosed
+                    ? "Row closed"
+                    : `Cross off ${MARKS_TO_LOCK} in this row, then its last number, to lock it`
               }
               data-locked={sheet.locks[color] ? color : undefined}
             >
-              <LockIcon compact={compact} />
+              <span className="flex flex-col items-center leading-none">
+                <LockIcon compact={compact} />
+                {/* Progress toward the 5 marks needed before this row can be locked. */}
+                {!compact && !sheet.locks[color] && !rowClosed && marked.length > 0 && (
+                  <span className="mt-0.5 text-[9px] font-bold tabular-nums">
+                    {Math.min(marked.length, MARKS_TO_LOCK)}/{MARKS_TO_LOCK}
+                  </span>
+                )}
+              </span>
             </div>
           </div>
         );
@@ -136,7 +149,10 @@ function Cross({ compact, pending = false }: { compact: boolean; pending?: boole
         stroke="currentColor"
         strokeWidth={compact ? 3 : 3.5}
         strokeLinecap="round"
-        strokeDasharray={pending ? "3 3" : undefined}
+        // pathLength=1 lets the dash animation "draw" the cross regardless of size.
+        pathLength={pending ? undefined : 1}
+        strokeDasharray={pending ? "3 3" : 1}
+        className={pending ? undefined : "motion-safe:animate-cross-draw"}
       />
     </svg>
   );

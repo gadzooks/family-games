@@ -24,21 +24,65 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Dice tumble after a roll (see qwixx/dice.tsx). Skipped when reduced motion is on. */
+/* 3D dice (see qwixx/dice.tsx). A die is a cube of six faces in 3D space:
+   `perspective` on the wrapper gives depth, `preserve-3d` keeps the faces in 3D
+   instead of flattening them, and the cube's transform transition does the tumble. */
+.die {
+  --die-half: 22px; /* half of size-11 (44px): how far each face sits from the center */
+  perspective: 240px;
+}
+.die-cube {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+.die-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.4rem;
+  backface-visibility: hidden;
+  /* A darker lower edge and inner rim so each face reads as a solid block. */
+  box-shadow:
+    inset 0 -3px 0 rgb(0 0 0 / 0.14),
+    inset 0 0 0 1.5px rgb(0 0 0 / 0.1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .die-cube {
+    transition: none;
+  }
+}
+
 @theme {
-  --animate-dice-tumble: dice-tumble 650ms cubic-bezier(0.3, 0.7, 0.4, 1);
-  @keyframes dice-tumble {
+  /* A little bounce while the dice tumble, so they feel thrown. */
+  --animate-dice-hop: dice-hop 900ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+  @keyframes dice-hop {
     0% {
-      transform: translateY(-14px) rotate(-40deg) scale(0.85);
+      translate: 0 0;
     }
-    35% {
-      transform: translateY(4px) rotate(25deg) scale(1.05);
+    30% {
+      translate: 0 -18px;
     }
-    65% {
-      transform: translateY(-3px) rotate(-10deg);
+    60% {
+      translate: 0 2px;
+    }
+    80% {
+      translate: 0 -3px;
     }
     100% {
-      transform: none;
+      translate: 0 0;
+    }
+  }
+  /* A newly crossed-off cell: the pen stroke draws in (see qwixx/sheet.tsx). */
+  --animate-cross-draw: cross-draw 260ms ease-out both;
+  @keyframes cross-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
     }
   }
 }
