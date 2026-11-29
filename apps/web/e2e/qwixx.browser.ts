@@ -75,6 +75,7 @@ test("tap selects, Change/re-tap deselects, Confirm crosses off", async ({ brows
 });
 
 test("spectators, view-as and tap hints", async ({ browser }) => {
+  test.setTimeout(120_000); // plays a whole game; slower against a real deployment
   const { pages, url } = await room(browser, ["Asha", "Ravi"]);
   const [asha, ravi] = pages as [Page, Page];
   const sum = await startQwixxAndRoll(asha);
@@ -118,7 +119,8 @@ test("spectators, view-as and tap hints", async ({ browser }) => {
       const pass = p.getByRole("button", { name: /^Pass/ });
       // isVisible() doesn't wait; avoid auto-waiting on buttons that aren't there.
       if (await roll.isVisible()) await roll.click({ timeout: 2000 }).catch(() => {});
-      else if ((await pass.isVisible()) && (await pass.isEnabled()))
+      // Short timeout: over a real network the button can vanish between the two checks.
+      else if ((await pass.isVisible()) && (await pass.isEnabled({ timeout: 500 })))
         await pass.click({ timeout: 2000 }).catch(() => {});
     }
   }

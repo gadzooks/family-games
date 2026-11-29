@@ -134,3 +134,9 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **Faded dice before a roll**: in the roll phase the previous roll is shrunk, greyed and faded, so nobody plays off last turn's numbers. Before the first roll, blank dice are shown.
 - **Undo = tap, then confirm** (chosen over server-side undo or a timed undo). Tapping a highlighted cell selects it: yellow fill and a dashed cross. The action bar then shows "Cross off N in color?" with **Change** and **✓ Cross off N**. Tapping the same cell again, or another cell, changes the choice. This needs no server or rules change. It costs one extra tap per mark, which is worth it for family play.
 - **Playwright** (`@playwright/test`, root dev dependency): multi-device browser tests in `apps/web/e2e/*.browser.ts`, run with `pnpm test:browser`, with iPhone-sized Chromium contexts. Locally it starts or reuses `wrangler dev` + `vite`; setting `BASE_URL` runs it against a deployed URL instead, ready for a future staging environment. Not in CI yet.
+
+## Staging (2026-11-29)
+- `env.staging` in `wrangler.jsonc` makes a separate Worker, `family-games-staging`, with its own Durable Object namespace, so test rooms never touch real games. Bindings and migrations are repeated there because Wrangler environments don't inherit them.
+- CI on pushes to master: `check` → `staging` (deploy, smoke test, Playwright against `STAGING_URL`, traces uploaded on failure) → `deploy` (production). PRs only run `check`.
+- The fast tests (unit tests + the server e2e on local workerd, ~2 s) stay in `check`. The slow multi-device browser tests run only against staging.
+- Browser test fix: over a real network a button can vanish between `isVisible()` and `isEnabled()`, so the polling loop uses a short timeout instead of Playwright's default wait.
