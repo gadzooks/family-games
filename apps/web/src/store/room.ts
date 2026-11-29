@@ -6,6 +6,8 @@ import { savedToken, saveToken } from "../storage";
 export interface Toast {
   id: number;
   message: string;
+  /** "error" (from the server) or a friendly "hint" (e.g. why a tap did nothing). */
+  kind: "error" | "hint";
 }
 
 interface RoomStore {
@@ -23,12 +25,20 @@ interface RoomStore {
   /** Chat messages from others not yet seen with the chat panel open. */
   unread: number;
   chatOpen: boolean;
+  /**
+   * Whose screen we're showing ("view as"), or null for our own seat.
+   * Only used for open-information games, where every player's view is identical.
+   */
+  perspective: string | null;
 
-  connect(code: string, name: string): void;
+  /** `spectate` asks to watch even if a seat is free (mid-game joiners always watch). */
+  connect(code: string, name: string, spectate?: boolean): void;
   disconnect(): void;
   /** Returns false if the socket isn't open (the intent is dropped, not queued). */
   send(msg: ClientMessage): boolean;
   dismissToast(): void;
+  showToast(message: string, kind?: Toast["kind"]): void;
+  setPerspective(playerId: string | null): void;
   setChatOpen(open: boolean): void;
 }
 
@@ -48,10 +58,11 @@ export const useRoom = create<RoomStore>((set, get) => ({
   chat: [],
   unread: 0,
   chatOpen: false,
+  perspective: null,
 
-  connect(code, name) {
+  connect(code, name, spectate = false) {
     socket?.close();
-    set({ code, me: null, state: null, toast: null, joinError: null });
+    set({ code, me: null, state: null, toast: null, joinError: null, perspective: null });
 
     const handle = (msg: ServerMessage) => {
       switch (msg.type) {
@@ -60,16 +71,20 @@ export const useRoom = create<RoomStore>((set, get) => ({
           // History follows every welcome, so start the log fresh.
           set({ me: msg.playerId, joinError: null, chat: [], unread: 0 });
           break;
-        case "state":
-          set({ state: msg });
+        case "state": {
+          // Drop a "view as" target who isn't in the current game (e.g. after a rematch).
+          const { perspective } = get();
+          const stale = perspective !== null && !(msg.gamePlayers ?? []).includes(perspective);
+          set(stale ? { state: msg, perspective: null } : { state: msg });
           break;
+        }
         case "error":
           if (!get().me && (msg.code === "GAME_IN_PROGRESS" || msg.code === "ROOM_FULL")) {
             // We were never seated; retrying won't help.
             set({ joinError: msg.message });
             socket?.close();
           } else {
-            set({ toast: { id: ++toastId, message: msg.message } });
+            get().showToast(msg.message);
           }
           break;
         case "chat": {
@@ -83,7 +98,7 @@ export const useRoom = create<RoomStore>((set, get) => ({
 
     socket = new ReconnectingSocket(roomSocketUrl(code), {
       // Re-read the token each time: after the first welcome it's in storage.
-      greeting: () => ({ type: "hello", name, token: savedToken(code) }),
+      greeting: () => ({ type: "hello", name, token: savedToken(code), spectate }),
       onMessage: handle,
       onStatus: (conn) => set({ conn }),
     });
@@ -92,7 +107,7 @@ export const useRoom = create<RoomStore>((set, get) => ({
   disconnect() {
     socket?.close();
     socket = null;
-    set({ code: null, me: null, state: null, conn: "closed" });
+    set({ code: null, me: null, state: null, conn: "closed", perspective: null });
   },
 
   send(msg) {
@@ -101,6 +116,14 @@ export const useRoom = create<RoomStore>((set, get) => ({
 
   dismissToast() {
     set({ toast: null });
+  },
+
+  showToast(message, kind = "error") {
+    set({ toast: { id: ++toastId, message, kind } });
+  },
+
+  setPerspective(playerId) {
+    set({ perspective: playerId });
   },
 
   setChatOpen(open) {

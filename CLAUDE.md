@@ -37,6 +37,7 @@ Full spec and milestones: **`docs/PLAN.md`** — read it before starting any wor
 pnpm install          # install everything
 pnpm dev              # run server (wrangler dev) + web (vite) together
 pnpm test             # vitest across all packages
+pnpm test:browser     # Playwright multi-device browser tests (starts/reuses dev servers; BASE_URL=… to target a deploy)
 pnpm lint             # biome check
 pnpm typecheck        # tsc --noEmit across all packages
 pnpm build            # build all

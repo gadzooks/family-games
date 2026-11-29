@@ -1,0 +1,132 @@
+// Multi-device Qwixx checks: each player is a separate browser context (own storage,
+// like a separate phone). Run with `pnpm test:browser`.
+import { type Browser, expect, type Page, test } from "@playwright/test";
+
+async function phone(browser: Browser): Promise<Page> {
+  const ctx = await browser.newContext(test.info().project.use);
+  return ctx.newPage();
+}
+
+/** Asha creates a room; the others join by link. Returns pages in the same order as names. */
+async function room(browser: Browser, names: string[]): Promise<{ pages: Page[]; url: string }> {
+  const pages = await Promise.all(names.map(() => phone(browser)));
+  const [host, ...rest] = pages as [Page, ...Page[]];
+  await host.goto("/");
+  await host.getByRole("textbox", { name: "Your name" }).fill(names[0] as string);
+  await host.getByRole("button", { name: "Create a room" }).click();
+  await host.waitForURL(/\/room\/[A-Z]{4}$/);
+  const url = host.url();
+  for (const [i, p] of rest.entries()) {
+    await p.goto(url);
+    await p.getByRole("textbox").fill(names[i + 1] as string);
+    await p.getByRole("button", { name: "Join room" }).click();
+    await expect(p.getByText(`Waiting for ${names[0]} to start`)).toBeVisible();
+  }
+  return { pages, url };
+}
+
+async function startQwixxAndRoll(host: Page): Promise<number> {
+  await host.getByRole("button", { name: /^Qwixx/ }).click();
+  await host.getByRole("button", { name: "Start game" }).click();
+  await host.getByRole("button", { name: /Roll the dice/ }).click();
+  const text = await host.getByText(/White dice: \d+/).textContent();
+  return Number(text?.match(/\d+/)?.[0]);
+}
+
+const mySheet = (p: Page) => p.locator('[data-sheet="mine"]');
+const legalCells = (p: Page) => mySheet(p).locator('button[aria-label$="available"]');
+
+test("dice fade before a roll and tumble when rolled", async ({ browser }) => {
+  const { pages } = await room(browser, ["Asha", "Ravi"]);
+  const [asha, ravi] = pages as [Page, Page];
+  await asha.getByRole("button", { name: /^Qwixx/ }).click();
+  await asha.getByRole("button", { name: "Start game" }).click();
+
+  const dice = ravi.locator("[data-dice]");
+  await expect(dice).toHaveAttribute("data-dice", "stale");
+  await asha.getByRole("button", { name: /Roll the dice/ }).click();
+  // Everyone sees the tumble, then the dice settle.
+  await expect(dice).toHaveAttribute("data-dice", "rolling");
+  await expect(dice).toHaveAttribute("data-dice", "rolled");
+});
+
+test("tap selects, Change/re-tap deselects, Confirm crosses off", async ({ browser }) => {
+  const { pages } = await room(browser, ["Asha", "Ravi"]);
+  const [asha] = pages as [Page, Page];
+  const sum = await startQwixxAndRoll(asha);
+
+  const red = mySheet(asha).getByRole("button", { name: `red ${sum}, available` });
+  await red.click();
+  await expect(red).toHaveAttribute("aria-pressed", "true");
+  await expect(asha.getByText(`Cross off ${sum} in red?`)).toBeVisible();
+
+  await red.click(); // tap again: deselect
+  await expect(red).toHaveAttribute("aria-pressed", "false");
+  await expect(asha.getByRole("button", { name: /^Pass/ })).toBeVisible();
+
+  await red.click();
+  await asha.getByRole("button", { name: "Change" }).click();
+  await expect(asha.getByRole("button", { name: /^Pass/ })).toBeVisible();
+
+  const yellow = mySheet(asha).getByRole("button", { name: `yellow ${sum}, available` });
+  await yellow.click();
+  await asha.getByRole("button", { name: `✓ Cross off ${sum}` }).click();
+  await expect(mySheet(asha).getByRole("button", { name: `yellow ${sum}, crossed` })).toBeVisible();
+});
+
+test("spectators, view-as and tap hints", async ({ browser }) => {
+  test.setTimeout(120_000); // plays a whole game; slower against a real deployment
+  const { pages, url } = await room(browser, ["Asha", "Ravi"]);
+  const [asha, ravi] = pages as [Page, Page];
+  const sum = await startQwixxAndRoll(asha);
+
+  // Mid-game joiner becomes a spectator, sees highlights but can't act.
+  const kiran = await phone(browser);
+  await kiran.goto(url);
+  await kiran.getByRole("textbox").fill("Kiran");
+  await kiran.getByRole("button", { name: "Join room" }).click();
+  await expect(kiran.getByText("👀 Spectating")).toBeVisible();
+  await expect(kiran.getByText(/Watching:.*Kiran \(you\)/)).toBeVisible();
+  await expect(legalCells(kiran)).toHaveCount(4);
+  await expect(legalCells(kiran).first()).toBeDisabled();
+  await kiran.getByRole("button", { name: /Ravi/ }).click();
+  await expect(kiran.getByText("Ravi's sheet")).toBeVisible();
+
+  // A player views another's screen read-only, then goes back.
+  await asha.getByRole("button", { name: /Ravi/ }).click();
+  await expect(asha.getByText("Ravi's sheet")).toBeVisible();
+  await expect(asha.getByRole("button", { name: /^Pass/ })).toBeDisabled();
+  await asha.getByRole("button", { name: "Back to my sheet" }).click();
+  await expect(asha.getByText("Your sheet")).toBeVisible();
+
+  // Tapping a number that isn't the sum explains why. (aria-disabled, but still tappable.)
+  const wrong = sum === 7 ? 8 : 7;
+  await mySheet(asha)
+    .getByRole("button", { name: `red ${wrong}`, exact: true })
+    .click({ force: true });
+  await expect(asha.getByRole("alert")).toHaveText(
+    `White dice show ${sum} — tap a highlighted ${sum}, or Pass`,
+  );
+
+  // Reload keeps the spectator role.
+  await kiran.reload();
+  await expect(kiran.getByText("👀 Spectating")).toBeVisible();
+
+  // Pass until the game ends (4 penalties), then Kiran takes a seat for the rematch.
+  for (let i = 0; i < 100 && !(await asha.getByText("Game over").isVisible()); i++) {
+    for (const p of [asha, ravi]) {
+      const roll = p.getByRole("button", { name: /Roll the dice/ });
+      const pass = p.getByRole("button", { name: /^Pass/ });
+      // isVisible() doesn't wait; avoid auto-waiting on buttons that aren't there.
+      if (await roll.isVisible()) await roll.click({ timeout: 2000 }).catch(() => {});
+      // Short timeout: over a real network the button can vanish between the two checks.
+      else if ((await pass.isVisible()) && (await pass.isEnabled({ timeout: 500 })))
+        await pass.click({ timeout: 2000 }).catch(() => {});
+    }
+  }
+  await expect(kiran.getByText("Game over")).toBeVisible();
+  await kiran.getByRole("button", { name: "Take a seat" }).click();
+  await expect(kiran.getByText("👀 Spectating")).toHaveCount(0);
+  await asha.getByRole("button", { name: "Play again" }).click();
+  await expect(kiran.getByText("Your sheet")).toBeVisible();
+});

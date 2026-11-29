@@ -9,10 +9,12 @@ import {
   isError,
   join,
   MAX_ROOM_PLAYERS,
+  MAX_SPECTATORS,
   type Outcome,
   type RoomState,
   rematch,
   setConnected,
+  sit,
   skip,
   start,
   stateFor,
@@ -94,17 +96,51 @@ describe("join", () => {
     expect(isError(join(r, "Kiran", undefined, ident))).toBe(false);
   });
 
-  it("refuses new players once a game has started", () => {
+  it("makes new joiners spectators once a game has started", () => {
     const { room, ids } = roomWith(["Asha", "Ravi"]);
     const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
     const out = join(r, "Kiran", undefined, ident);
-    expect(isError(out) && out.error).toBe("GAME_IN_PROGRESS");
+    if (isError(out)) throw new Error(out.message);
+    expect(out.role).toBe("spectator");
+    expect(out.room.players).toHaveLength(2);
+    expect(out.room.spectators?.map((p) => p.name)).toEqual(["Kiran"]);
   });
 
-  it("refuses players past the room cap", () => {
-    const { room } = roomWith(Array.from({ length: MAX_ROOM_PLAYERS }, (_, i) => `P${i}`));
+  it("makes joiners past the seat cap spectators, and refuses past the spectator cap", () => {
+    let { room } = roomWith(Array.from({ length: MAX_ROOM_PLAYERS }, (_, i) => `P${i}`));
+    for (let i = 0; i < MAX_SPECTATORS; i++) {
+      const out = join(room, `S${i}`, undefined, ident);
+      if (isError(out)) throw new Error(out.message);
+      expect(out.role).toBe("spectator");
+      room = out.room;
+    }
     const out = join(room, "One too many", undefined, ident);
     expect(isError(out) && out.error).toBe("ROOM_FULL");
+  });
+
+  it("spectates on request even in the lobby, and the first seated player is host", () => {
+    const out = join(createRoom("ABCD", 0), "Watcher", undefined, ident, true);
+    if (isError(out)) throw new Error(out.message);
+    expect(out.role).toBe("spectator");
+    expect(out.room.hostId).toBeNull();
+    const seated = join(out.room, "Asha", undefined, ident);
+    if (isError(seated)) throw new Error(seated.message);
+    expect(seated.room.hostId).toBe(seated.player.id);
+  });
+
+  it("reconnects a spectator by token as a spectator", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    const first = join(r, "Kiran", undefined, ident);
+    if (isError(first)) throw new Error(first.message);
+    const gone = setConnected(first.room, first.player.id, false);
+    expect(gone.spectators?.[0]?.connected).toBe(false);
+    const again = join(gone, "Kiran", first.player.token, ident);
+    if (isError(again)) throw new Error(again.message);
+    expect(again.role).toBe("spectator");
+    expect(again.player.id).toBe(first.player.id);
+    expect(again.room.spectators).toHaveLength(1);
+    expect(again.room.spectators?.[0]?.connected).toBe(true);
   });
 
   it("does not mutate the input room", () => {
@@ -112,6 +148,65 @@ describe("join", () => {
     const before = structuredClone(room);
     join(room, "Ravi", undefined, ident);
     expect(room).toEqual(before);
+  });
+});
+
+describe("spectators", () => {
+  function withSpectator() {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    const out = join(r, "Kiran", undefined, ident);
+    if (isError(out)) throw new Error(out.message);
+    return { room: out.room, ids: ids as [string, string], spec: out.player.id };
+  }
+
+  it("can't act, start, skip or rematch", () => {
+    const { room, ids, spec } = withSpectator();
+    const a = act(room, spec, { type: "place", cell: 0 }, ctx);
+    expect(isError(a) && a.error).toBe("ILLEGAL_ACTION");
+    const sk = skip(room, spec, ctx);
+    expect(isError(sk) && sk.error).toBe("NOT_HOST");
+    const over = playTopRowWin(room, ids[0], ids[1]);
+    const s = start(over, spec, "tictactoe", ctx);
+    expect(isError(s) && s.error).toBe("NOT_HOST");
+    const re = rematch(over, spec, ctx);
+    expect(isError(re) && re.error).toBe("NOT_HOST");
+  });
+
+  it("never become host, even when every player is offline", () => {
+    const { room, ids, spec } = withSpectator();
+    let r = setConnected(room, ids[0], false);
+    r = setConnected(r, ids[1], false);
+    expect(effectiveHost(r)).not.toBe(spec);
+  });
+
+  it("get the room and a game view in stateFor", () => {
+    const { room, spec } = withSpectator();
+    const msg = stateFor(room, spec);
+    expect(msg.room.spectators.map((p) => p.id)).toEqual([spec]);
+    expect(msg.view).toBeDefined();
+    expect(msg.activePlayers).not.toContain(spec);
+  });
+
+  it("can take a seat between games, and rematch includes them", () => {
+    const { room, ids, spec } = withSpectator();
+    const midGame = sit(room, spec);
+    expect(isError(midGame) && midGame.error).toBe("GAME_IN_PROGRESS");
+    const over = playTopRowWin(room, ids[0], ids[1]);
+    const seated = ok(sit(over, spec));
+    expect(seated.players.map((p) => p.id)).toEqual([...ids, spec]);
+    expect(seated.spectators).toEqual([]);
+    expect(isError(sit(seated, spec))).toBe(true);
+    // 3 online players: tic-tac-toe refuses, which proves the spectator is now counted.
+    const re = rematch(seated, ids[0], ctx);
+    expect(isError(re) && re.error).toBe("WRONG_PLAYER_COUNT");
+  });
+
+  it("rematch leaves remaining spectators out", () => {
+    const { room, ids, spec } = withSpectator();
+    const over = playTopRowWin(room, ids[0], ids[1]);
+    const r = ok(rematch(over, ids[0], ctx));
+    expect(r.game?.players).not.toContain(spec);
   });
 });
 

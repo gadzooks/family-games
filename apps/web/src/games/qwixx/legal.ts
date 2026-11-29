@@ -1,7 +1,9 @@
 import {
   activePlayer,
   COLORS,
+  type Color,
   colorSum,
+  markProblem,
   type QwixxAction,
   type QwixxState,
   qwixx,
@@ -35,4 +37,45 @@ export function legalCells(state: QwixxState, me: string): Map<string, QwixxActi
     }
   }
   return cells;
+}
+
+/**
+ * Why tapping (`color`, `n`) does nothing for `me` right now — shown when someone taps a
+ * cell that isn't highlighted. Only the exact dice sums are tappable, which isn't obvious.
+ */
+export function hintFor(
+  state: QwixxState,
+  me: string,
+  color: Color,
+  n: number,
+  nameOf: (id: string) => string,
+): string {
+  const active = activePlayer(state);
+  const dice = state.dice;
+  if (state.phase === "over") return "The game is over";
+  if (state.phase === "roll" || !dice) {
+    return active === me ? "Roll the dice first" : `Waiting for ${nameOf(active)} to roll`;
+  }
+  if (state.sheets[me]?.rows[color].includes(n)) return "Already crossed off";
+
+  if (state.phase === "white") {
+    if (!qwixx.activePlayers(state).includes(me)) {
+      return "You've used the white dice this roll — waiting for the others";
+    }
+    const sum = whiteSum(dice);
+    if (n !== sum) return `White dice show ${sum} — tap a highlighted ${sum}, or Pass`;
+    return markProblem(state, me, color, n) ?? `Tap a highlighted ${sum}, or Pass`;
+  }
+
+  // Color phase.
+  if (active !== me) return `Only ${nameOf(active)} uses the colored dice now`;
+  const sums = ([0, 1] as const)
+    .map((w) => colorSum(dice, color, w))
+    .filter((x): x is number => x !== null);
+  if (sums.length === 0) return `The ${color} row is locked`;
+  if (!sums.includes(n)) {
+    const options = [...new Set(sums)].join(" or ");
+    return `In ${color}, a white die + the ${color} die makes ${options} — or Pass`;
+  }
+  return markProblem(state, me, color, n) ?? "Tap a highlighted number, or Pass";
 }

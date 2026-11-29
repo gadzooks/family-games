@@ -26,6 +26,11 @@ export interface GameDefinition<State, Action, View = State, Options = unknown> 
   name: string;
   minPlayers: number;
   maxPlayers: number;
+  /**
+   * True when viewFor() returns the same thing for every player (nothing hidden).
+   * Clients may then show the game from any player's perspective ("view as").
+   */
+  openInformation?: boolean;
 
   setup(players: PlayerId[], ctx: GameCtx, options?: Options): State;
 

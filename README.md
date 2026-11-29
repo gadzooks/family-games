@@ -41,8 +41,13 @@ plays a tic-tac-toe game over two WebSockets.
 ## Deploying (Cloudflare Workers Free plan)
 
 **Automatic:** GitHub Actions (`.github/workflows/ci.yml`) runs lint, typecheck, tests and build on
-every PR and push. Every push to `master` that passes is deployed to Cloudflare, then smoke-tested
-against `/api/health`.
+every PR and push. Every push to `master` that passes then goes:
+
+1. **staging**: deployed to a separate Worker, `family-games-staging` (own rooms, never touches
+   real games), smoke-tested, then the Playwright multi-device browser tests run against it.
+2. **production**: deployed only if staging passed, then smoke-tested against `/api/health`.
+
+Staging: https://family-games-staging.karwande.workers.dev
 
 One-time setup for CI deploys:
 
@@ -59,6 +64,17 @@ One-time setup for CI deploys:
    gh variable set CLOUDFLARE_ACCOUNT_ID --env production --body <account-id>
    gh variable set PRODUCTION_URL --env production --body https://family-games.<subdomain>.workers.dev
    ```
+
+The `staging` GitHub environment needs the same secret and account-ID variable, plus `STAGING_URL`:
+```bash
+gh secret set CLOUDFLARE_API_TOKEN --env staging
+gh variable set CLOUDFLARE_ACCOUNT_ID --env staging --body <account-id>
+gh variable set STAGING_URL --env staging --body https://family-games-staging.<subdomain>.workers.dev
+```
+
+**Browser tests:** `pnpm test:browser` runs locally (starts or reuses the dev servers). To test a
+deployment: `BASE_URL=https://family-games-staging.<subdomain>.workers.dev pnpm test:browser`.
+Manual staging deploy: `pnpm deploy:staging`.
 
 **Rollback:** each deploy is labelled with its commit SHA.
 ```bash

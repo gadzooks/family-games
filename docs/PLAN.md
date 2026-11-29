@@ -7,7 +7,7 @@
 - Stay on free tiers (Cloudflare Workers Free plan).
 - Design a small, reusable **game framework** so new games are just a rules module + a UI component.
 
-Non-goals for MVP: accounts/login, matchmaking, spectators, persistence of finished games, AI players.
+Non-goals for MVP: accounts/login, matchmaking, persistence of finished games, AI players.
 
 ## 2. Architecture overview
 

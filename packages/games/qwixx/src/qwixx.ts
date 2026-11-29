@@ -207,6 +207,7 @@ function rollDice(state: QwixxState, ctx: GameCtx): Dice {
 export const qwixx: GameDefinition<QwixxState, QwixxAction> = {
   id: "qwixx",
   name: "Qwixx",
+  openInformation: true,
   minPlayers: 2,
   maxPlayers: 5,
   actionSchema: qwixxActionSchema,

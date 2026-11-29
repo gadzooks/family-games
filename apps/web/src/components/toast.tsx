@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useRoom } from "../store/room";
 
-/** Shows server errors (e.g. "It's not your turn") briefly at the bottom. */
+/** Shows server errors (e.g. "It's not your turn") and tap hints briefly at the top. */
 export function ErrorToast() {
   const toast = useRoom((s) => s.toast);
   const dismiss = useRoom((s) => s.dismissToast);
@@ -21,7 +21,9 @@ export function ErrorToast() {
       <button
         type="button"
         onClick={dismiss}
-        className="rounded-2xl bg-berry px-5 py-3 font-medium text-white shadow-lg"
+        className={`rounded-2xl px-5 py-3 font-medium text-white shadow-lg ${
+          toast.kind === "hint" ? "bg-ink" : "bg-berry"
+        }`}
       >
         {toast.message}
       </button>

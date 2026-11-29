@@ -209,4 +209,55 @@ describe("GameRoom over WebSockets", () => {
 
     await Promise.all([asha.close(), ravi3.close()]);
   }, 30_000);
+
+  it("seats a mid-game joiner as a spectator who watches, chats and can sit afterwards", async () => {
+    const code = await createRoom();
+    const asha = await Client.connect(code);
+    asha.send({ type: "hello", name: "Asha" });
+    const A = (await asha.welcome()).playerId;
+    const ravi = await Client.connect(code);
+    ravi.send({ type: "hello", name: "Ravi" });
+    const R = (await ravi.welcome()).playerId;
+    await asha.state((s) => s.room.players.length === 2);
+    asha.send({ type: "start", gameId: "tictactoe" });
+    await asha.state((s) => s.room.status === "playing");
+
+    const kiran = await Client.connect(code);
+    kiran.send({ type: "hello", name: "Kiran" });
+    const kWelcome = await kiran.welcome();
+    expect(kWelcome.role).toBe("spectator");
+    const K = kWelcome.playerId;
+    const seen = await kiran.state();
+    expect(seen.room.spectators.map((p) => p.id)).toEqual([K]);
+    expect(seen.room.players.map((p) => p.id)).toEqual([A, R]);
+
+    // Watches moves, can't make them, can chat.
+    kiran.send({ type: "action", action: { type: "place", cell: 0 } });
+    await kiran.error("ILLEGAL_ACTION");
+    kiran.send({ type: "sit" });
+    await kiran.error("GAME_IN_PROGRESS");
+    for (const [who, cell] of [
+      [asha, 0],
+      [ravi, 3],
+      [asha, 1],
+      [ravi, 4],
+      [asha, 2],
+    ] as const) {
+      who.send({ type: "action", action: { type: "place", cell } });
+      await kiran.state((s) => (s.view as Board).board[cell] !== null);
+    }
+    kiran.send({ type: "chat", text: "nice!" });
+    expect(await asha.next((m) => m.type === "chat")).toMatchObject({ from: K, text: "nice!" });
+
+    // Refresh keeps the spectator role; after the game they can take a seat.
+    await kiran.close();
+    const kiran2 = await Client.connect(code);
+    kiran2.send({ type: "hello", name: "Kiran", token: kWelcome.token });
+    expect(await kiran2.welcome()).toMatchObject({ playerId: K, role: "spectator" });
+    kiran2.send({ type: "sit" });
+    const sat = await kiran2.state((s) => s.room.players.some((p) => p.id === K));
+    expect(sat.room.spectators).toEqual([]);
+
+    await Promise.all([asha.close(), ravi.close(), kiran2.close()]);
+  }, 30_000);
 });

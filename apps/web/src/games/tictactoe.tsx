@@ -29,17 +29,20 @@ export function TicTacToeBoard({
   me,
   players,
   canAct,
+  readOnly,
   sendAction,
 }: GameProps<TicTacToeState, TicTacToeAction>) {
   const [x] = view.players;
+  // When viewing someone else's screen, "You" would be confusing: use real names.
   const nameOf = (id: string) =>
-    id === me ? "You" : (players.find((p) => p.id === id)?.name ?? "?");
+    id === me && !readOnly ? "You" : (players.find((p) => p.id === id)?.name ?? "?");
   const line = winningLine(view.board);
 
   let status: string;
-  if (view.winner) status = view.winner === me ? "You win! 🎉" : `${nameOf(view.winner)} wins`;
-  else if (view.draw) status = "It's a draw";
-  else if (view.turn === me) status = "Your turn";
+  if (view.winner) {
+    status = view.winner === me && !readOnly ? "You win! 🎉" : `${nameOf(view.winner)} wins`;
+  } else if (view.draw) status = "It's a draw";
+  else if (view.turn === me) status = readOnly ? `${nameOf(me)}'s turn` : "Your turn";
   else status = `Waiting for ${nameOf(view.turn)}…`;
 
   return (

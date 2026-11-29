@@ -35,9 +35,13 @@ export interface RoomState {
     players: PlayerId[];
     state: unknown;
   };
+  /** Watching, not seated (mid-game joiners, or by choice). Optional for older saved rooms. */
+  spectators?: Player[];
   /** Recent chat, oldest first. Optional so rooms saved before chat existed still load. */
   chat?: ChatBroadcast[];
 }
+
+export type Role = "player" | "spectator";
 
 export type RoomError = { error: ErrorCode; message: string };
 export type Outcome<T = object> = ({ room: RoomState } & T) | RoomError;
@@ -66,40 +70,76 @@ export function effectiveHost(room: RoomState): PlayerId | null {
   return room.players.find((p) => p.connected)?.id ?? room.hostId;
 }
 
+/** Spectator cap, separate from seats. */
+export const MAX_SPECTATORS = 8;
+
 /**
- * Handle `hello`. A known token re-binds the existing seat (any time);
- * otherwise a new player is seated, which is not allowed mid-game.
- * The first player to join becomes host.
+ * Handle `hello`. A known token re-binds the existing seat or spectator entry (any time).
+ * Otherwise a new player is seated — unless they asked to watch, a game is in progress,
+ * or every seat is taken, in which case they join as a spectator.
+ * The first seated player becomes host.
  */
 export function join(
   room: RoomState,
   name: string,
   token: string | undefined,
   newIdentity: () => { id: PlayerId; token: string },
-): Outcome<{ player: Player }> {
-  const existing = token ? room.players.find((p) => p.token === token) : undefined;
-  if (existing) {
-    const player = { ...existing, name, connected: true };
+  wantSpectate = false,
+): Outcome<{ player: Player; role: Role }> {
+  const spectators = room.spectators ?? [];
+  const seated = token ? room.players.find((p) => p.token === token) : undefined;
+  if (seated) {
+    const player = { ...seated, name, connected: true };
     const players = room.players.map((p) => (p.id === player.id ? player : p));
-    return { room: bump(room, { players }), player };
+    return { room: bump(room, { players }), player, role: "player" };
   }
-  if (room.status === "playing") return fail("GAME_IN_PROGRESS", "A game is already in progress");
-  if (room.players.length >= MAX_ROOM_PLAYERS) return fail("ROOM_FULL", "This room is full");
+  const watching = token ? spectators.find((p) => p.token === token) : undefined;
+  if (watching) {
+    const player = { ...watching, name, connected: true };
+    const next = spectators.map((p) => (p.id === player.id ? player : p));
+    return { room: bump(room, { spectators: next }), player, role: "spectator" };
+  }
 
   const player: Player = { ...newIdentity(), name, connected: true };
+  if (wantSpectate || room.status === "playing" || room.players.length >= MAX_ROOM_PLAYERS) {
+    if (spectators.length >= MAX_SPECTATORS) return fail("ROOM_FULL", "This room is full");
+    return { room: bump(room, { spectators: [...spectators, player] }), player, role: "spectator" };
+  }
   return {
     room: bump(room, { players: [...room.players, player], hostId: room.hostId ?? player.id }),
     player,
+    role: "player",
   };
 }
 
-/** Mark a player's connection status. Returns the same object if nothing changed. */
+/**
+ * Handle `sit` (spectators, between games): move to the end of the seat list so the
+ * next start/rematch includes them.
+ */
+export function sit(room: RoomState, by: PlayerId): Outcome {
+  const spectators = room.spectators ?? [];
+  const me = spectators.find((p) => p.id === by);
+  if (!me) return fail("BAD_MESSAGE", "You already have a seat");
+  if (room.status === "playing") return fail("GAME_IN_PROGRESS", "Wait for this game to finish");
+  if (room.players.length >= MAX_ROOM_PLAYERS) return fail("ROOM_FULL", "Every seat is taken");
+  return {
+    room: bump(room, {
+      players: [...room.players, me],
+      spectators: spectators.filter((p) => p.id !== by),
+      hostId: room.hostId ?? me.id,
+    }),
+  };
+}
+
+/** Mark a player's (or spectator's) connection status. Returns the same object if nothing changed. */
 export function setConnected(room: RoomState, playerId: PlayerId, connected: boolean): RoomState {
+  const flip = (list: Player[]) => list.map((x) => (x.id === playerId ? { ...x, connected } : x));
   const p = room.players.find((x) => x.id === playerId);
-  if (!p || p.connected === connected) return room;
-  return bump(room, {
-    players: room.players.map((x) => (x.id === playerId ? { ...x, connected } : x)),
-  });
+  if (p) return p.connected === connected ? room : bump(room, { players: flip(room.players) });
+  const spectators = room.spectators ?? [];
+  const s = spectators.find((x) => x.id === playerId);
+  if (s && s.connected !== connected) return bump(room, { spectators: flip(spectators) });
+  return room;
 }
 
 /** Handle `start` (host only). Seats every currently-connected player, in seat order. */
@@ -212,6 +252,7 @@ export function publicRoom(room: RoomState): PublicRoom {
     code: room.code,
     hostId: effectiveHost(room),
     players: room.players.map(({ id, name, connected }) => ({ id, name, connected })),
+    spectators: (room.spectators ?? []).map(({ id, name, connected }) => ({ id, name, connected })),
     status: room.status,
   };
 }
