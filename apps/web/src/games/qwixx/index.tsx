@@ -6,7 +6,7 @@ import {
   scoreSheet,
   whiteSum,
 } from "@fg/game-qwixx";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "../../components/ui";
 import { useRoom } from "../../store/room";
 import type { GameProps } from "../types";
@@ -36,9 +36,22 @@ export function QwixxBoard({
   );
   const others = state.seats.filter((id) => id !== me);
 
+  // Tap-then-confirm: tapping a highlighted cell only selects it; the action bar's
+  // Confirm button sends it. That makes a mis-tap harmless (tap it again, or another
+  // cell). The selection belongs to one phase, and is ignored once no longer legal.
+  const [selection, setSelection] = useState<{ key: string; phase: string } | null>(null);
+  const selectedKey = selection?.phase === state.phase ? selection.key : null;
+  const pending = selectedKey ? legal.get(selectedKey) : undefined;
+  const select = (key: string) =>
+    setSelection(selectedKey === key ? null : { key, phase: state.phase });
+  const send = (action: QwixxAction) => {
+    setSelection(null);
+    sendAction(action);
+  };
+
   return (
     <div className="flex flex-col gap-4">
-      <DiceRow dice={state.dice} lockedRows={state.lockedRows} />
+      <DiceRow dice={state.dice} lockedRows={state.lockedRows} phase={state.phase} />
       <ActionBar
         state={state}
         me={me}
@@ -46,7 +59,9 @@ export function QwixxBoard({
         canAct={canAct}
         hasMoves={legal.size > 0}
         nameOf={nameOf}
-        sendAction={sendAction}
+        sendAction={send}
+        pending={pending && selectedKey ? { action: pending, key: selectedKey } : undefined}
+        onCancel={() => setSelection(null)}
       />
 
       {state.phase === "over" && (
@@ -64,7 +79,8 @@ export function QwixxBoard({
             sheet={mySheet}
             lockedRows={state.lockedRows}
             legal={legal}
-            onMark={readOnly ? undefined : sendAction}
+            selected={pending ? selectedKey : null}
+            onMark={readOnly ? undefined : select}
             onBlockedTap={
               readOnly || !canAct
                 ? undefined
@@ -135,6 +151,8 @@ function ActionBar({
   hasMoves,
   nameOf,
   sendAction,
+  pending,
+  onCancel,
 }: {
   state: QwixxState;
   me: string;
@@ -143,12 +161,38 @@ function ActionBar({
   hasMoves: boolean;
   nameOf(id: string): string;
   sendAction(a: QwixxAction): void;
+  /** A selected cell waiting for Confirm. */
+  pending?: { action: QwixxAction; key: string };
+  onCancel(): void;
 }) {
   const active = activePlayer(state);
   const iAmActive = active === me;
   const myTurnToAct = activePlayers.includes(me);
   const box =
     "flex min-h-24 flex-col items-center justify-center gap-3 rounded-2xl bg-white p-4 text-center ring-2 ring-ink/10";
+
+  if (pending && (state.phase === "white" || state.phase === "color")) {
+    const [color, n] = pending.key.split(":");
+    return (
+      <div className={box}>
+        <p className="font-display text-xl font-black">
+          Cross off {n} in {color}?
+        </p>
+        <div className="flex w-full gap-2">
+          <Button variant="secondary" className="flex-1" onClick={onCancel}>
+            Change
+          </Button>
+          <Button
+            className="flex-[2]"
+            disabled={!canAct}
+            onClick={() => sendAction(pending.action)}
+          >
+            ✓ Cross off {n}
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   switch (state.phase) {
     case "roll":

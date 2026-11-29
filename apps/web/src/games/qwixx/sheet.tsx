@@ -15,7 +15,10 @@ export interface SheetProps {
   lockedRows: Color[];
   /** Legal action per "color:number" cell, if tapping it does something now. */
   legal?: Map<string, QwixxAction>;
-  onMark?(action: QwixxAction): void;
+  /** The cell chosen but not yet confirmed ("color:number"), drawn with a dashed cross. */
+  selected?: string | null;
+  /** Tap on a legal cell (selects it; the board confirms before sending). */
+  onMark?(key: string): void;
   /** Called when a cell that isn't playable right now is tapped (to explain why). */
   onBlockedTap?(color: Color, n: number): void;
   compact?: boolean;
@@ -28,6 +31,7 @@ export function ScoreSheet({
   sheet,
   lockedRows,
   legal,
+  selected = null,
   onMark,
   onBlockedTap,
   compact = false,
@@ -51,7 +55,9 @@ export function ScoreSheet({
           >
             {ROW_NUMBERS[color].map((n, i) => {
               const isMarked = marked.includes(n);
-              const action = legal?.get(cellKey(color, n));
+              const key = cellKey(color, n);
+              const action = legal?.get(key);
+              const isSelected = selected === key;
               const dead = !isMarked && (i < lastIdx || rowClosed);
               const playable = !!action && !!onMark;
               return (
@@ -61,16 +67,18 @@ export function ScoreSheet({
                   // Non-playable cells stay tappable when there's a hint to show.
                   disabled={!playable && !onBlockedTap}
                   aria-disabled={!playable}
-                  onClick={() => (action && onMark ? onMark(action) : onBlockedTap?.(color, n))}
+                  onClick={() => (action && onMark ? onMark(key) : onBlockedTap?.(color, n))}
+                  aria-pressed={action && onMark ? isSelected : undefined}
                   aria-label={`${color} ${n}${isMarked ? ", crossed" : ""}${action ? ", available" : ""}`}
                   className={`relative flex items-center justify-center font-bold tabular-nums transition ${size} ${
                     action
-                      ? "z-10 scale-110 bg-white text-ink shadow-md ring-2 ring-ink"
+                      ? `z-10 scale-110 text-ink shadow-md ring-2 ring-ink ${isSelected ? "bg-sun" : "bg-white"}`
                       : `bg-white/90 ${ROW[color].text}`
                   } ${dead ? "opacity-35" : ""}`}
                 >
                   {n}
                   {isMarked && <Cross compact={compact} />}
+                  {isSelected && <Cross compact={compact} pending />}
                 </button>
               );
             })}
@@ -116,11 +124,11 @@ function Penalties({ count, compact }: { count: number; compact: boolean }) {
   );
 }
 
-function Cross({ compact }: { compact: boolean }) {
+function Cross({ compact, pending = false }: { compact: boolean; pending?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="absolute inset-0 m-auto size-full p-0.5 text-ink"
+      className={`absolute inset-0 m-auto size-full p-0.5 ${pending ? "text-ink/50" : "text-ink"}`}
       aria-hidden="true"
     >
       <path
@@ -128,6 +136,7 @@ function Cross({ compact }: { compact: boolean }) {
         stroke="currentColor"
         strokeWidth={compact ? 3 : 3.5}
         strokeLinecap="round"
+        strokeDasharray={pending ? "3 3" : undefined}
       />
     </svg>
   );
