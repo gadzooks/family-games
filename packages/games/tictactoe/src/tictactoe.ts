@@ -41,6 +41,7 @@ const isOver = (s: TicTacToeState) => s.winner !== null || s.draw;
 export const tictactoe: GameDefinition<TicTacToeState, TicTacToeAction> = {
   id: "tictactoe",
   name: "Tic-tac-toe",
+  openInformation: true,
   minPlayers: 2,
   maxPlayers: 2,
   actionSchema: ticTacToeActionSchema,

@@ -16,6 +16,7 @@ import {
   type RoomState,
   rematch,
   setConnected,
+  sit,
   skip,
   start,
   stateFor,
@@ -30,7 +31,7 @@ const ROOM_IDLE_MS = 24 * 60 * 60 * 1000;
  * message a fresh instance is constructed — instance fields are gone, attachments aren't.
  */
 interface Attachment {
-  playerId: string | null; // null until the socket sends `hello`
+  playerId: string | null; // null until the socket sends `hello` (players and spectators alike)
 }
 
 /**
@@ -98,7 +99,7 @@ export class GameRoom extends DurableObject<Env> {
 
     if (msg.type === "hello") {
       if (playerId) return send(ws, error("ALREADY_JOINED", "Already joined"));
-      const out = join(room, msg.name, msg.token, newIdentity);
+      const out = join(room, msg.name, msg.token, newIdentity, msg.spectate);
       if (isError(out)) return send(ws, error(out.error, out.message));
       ws.serializeAttachment({ playerId: out.player.id } satisfies Attachment);
       send(ws, {
@@ -106,6 +107,7 @@ export class GameRoom extends DurableObject<Env> {
         playerId: out.player.id,
         token: out.player.token,
         roomCode: room.code,
+        role: out.role,
       });
       await this.commit(out.room);
       // Catch the (re)joining player up on recent chat.
@@ -126,6 +128,10 @@ export class GameRoom extends DurableObject<Env> {
       }
       case "rematch": {
         const out = rematch(room, playerId, serverCtx());
+        return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
+      }
+      case "sit": {
+        const out = sit(room, playerId);
         return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
       }
       case "skip": {

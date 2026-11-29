@@ -21,6 +21,8 @@ export const helloSchema = z.object({
   name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
   /** Seat-reclaim token from a previous `welcome`. */
   token: z.string().min(1).max(100).optional(),
+  /** Join as a spectator even if a seat is free. (Mid-game joiners always spectate.) */
+  spectate: z.boolean().optional(),
 });
 
 export const startSchema = z.object({
@@ -45,6 +47,9 @@ export const rematchSchema = z.object({ type: z.literal("rematch") });
 /** Host only: act (via the game's skipAction) for active players who are offline. */
 export const skipSchema = z.object({ type: z.literal("skip") });
 
+/** Spectator only, between games: take a seat for the next game. */
+export const sitSchema = z.object({ type: z.literal("sit") });
+
 export const clientMessageSchema = z.discriminatedUnion("type", [
   helloSchema,
   startSchema,
@@ -52,6 +57,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   chatSchema,
   rematchSchema,
   skipSchema,
+  sitSchema,
 ]);
 
 export type HelloMessage = z.infer<typeof helloSchema>;
@@ -60,6 +66,7 @@ export type ActionMessage = z.infer<typeof actionSchema>;
 export type ChatMessage = z.infer<typeof chatSchema>;
 export type RematchMessage = z.infer<typeof rematchSchema>;
 export type SkipMessage = z.infer<typeof skipSchema>;
+export type SitMessage = z.infer<typeof sitSchema>;
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
 // ---------------------------------------------------------------------------
@@ -78,6 +85,8 @@ export interface PublicRoom {
   code: string;
   hostId: string | null;
   players: PublicPlayer[];
+  /** Watching, not seated. They get state and chat but can't act. */
+  spectators: PublicPlayer[];
   status: RoomStatus;
 }
 
@@ -87,6 +96,8 @@ export interface WelcomeMessage {
   /** Secret; store it (localStorage, keyed by room code) to reclaim this seat. */
   token: string;
   roomCode: string;
+  /** "spectator" when watching instead of seated. */
+  role: "player" | "spectator";
 }
 
 export interface GameResultPayload {

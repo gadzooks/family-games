@@ -8,9 +8,10 @@ import {
 } from "@fg/game-qwixx";
 import { useMemo } from "react";
 import { Button } from "../../components/ui";
+import { useRoom } from "../../store/room";
 import type { GameProps } from "../types";
 import { DiceRow } from "./dice";
-import { legalCells } from "./legal";
+import { hintFor, legalCells } from "./legal";
 import { FinalScores } from "./scores";
 import { ScoreSheet } from "./sheet";
 
@@ -20,12 +21,19 @@ export function QwixxBoard({
   activePlayers,
   players,
   canAct,
+  readOnly,
   sendAction,
 }: GameProps<QwixxState, QwixxAction>) {
-  const nameOf = (id: string) =>
-    id === me ? "You" : (players.find((p) => p.id === id)?.name ?? "?");
+  const showToast = useRoom((s) => s.showToast);
+  const realName = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
+  // When viewing someone else's screen, "You" would be confusing: use real names.
+  const nameOf = (id: string) => (id === me && !readOnly ? "You" : realName(id));
   const mySheet = state.sheets[me];
-  const legal = useMemo(() => (canAct ? legalCells(state, me) : new Map()), [state, me, canAct]);
+  // Read-only viewers still see what `me` could tap (that's the point of "view as").
+  const legal = useMemo(
+    () => (canAct || readOnly ? legalCells(state, me) : new Map()),
+    [state, me, canAct, readOnly],
+  );
   const others = state.seats.filter((id) => id !== me);
 
   return (
@@ -51,12 +59,17 @@ export function QwixxBoard({
 
       {mySheet && (
         <section className="flex flex-col gap-2">
-          <SheetHeader name="Your sheet" sheet={mySheet} />
+          <SheetHeader name={readOnly ? `${realName(me)}'s sheet` : "Your sheet"} sheet={mySheet} />
           <ScoreSheet
             sheet={mySheet}
             lockedRows={state.lockedRows}
             legal={legal}
-            onMark={sendAction}
+            onMark={readOnly ? undefined : sendAction}
+            onBlockedTap={
+              readOnly || !canAct
+                ? undefined
+                : (color, n) => showToast(hintFor(state, me, color, n, nameOf), "hint")
+            }
           />
         </section>
       )}

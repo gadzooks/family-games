@@ -121,3 +121,10 @@
 - `.github/dependabot.yml`: weekly grouped npm and GitHub Actions updates.
 - One-time setup (README → Deploying): Cloudflare API token + account ID + production URL in the GitHub `production` environment.
 - Not included: Playwright browser tests in CI (new dependency) and branch protection requiring `check` (needs GitHub Pro on a private repo).
+
+## Spectate, view-as, tap hints (2026-11-29)
+Prompted by a real game: a player couldn't cross off a number, and nobody could see her screen.
+- **Spectators** live in a separate `RoomState.spectators` list (not a flag on `Player`), so `effectiveHost`, `start`, `rematch` and `skip` can't seat or promote one by accident. A new joiner becomes a spectator when a game is in progress (this replaces the old `GAME_IN_PROGRESS` refusal), when every seat is taken, or on request ("Just watch" on the name screen, or `/room/CODE?watch`). Spectators reconnect by token, can chat, and send `{type:"sit"}` between games to take a seat. Cap: 8.
+- **View as player** is client-side: tap a seated player's name to render the game with `me = them` and `readOnly`. This only works because `viewFor` returns the same thing for everyone. Games declare that with `GameDefinition.openInformation`, and the UI offers view-as only then. A game with hidden information would need the server to send a perspective view instead.
+- A red banner is always shown while spectating or viewing as someone ("Back to my sheet" / "Take a seat").
+- **Tap hints** (Qwixx): only the exact dice sums can be tapped, which wasn't obvious. Tapping any other cell on your own sheet now shows why (`hintFor` in `apps/web/src/games/qwixx/legal.ts`, reusing the rules' `markProblem`). Those cells are `aria-disabled` but still receive taps.

@@ -1,7 +1,7 @@
 import { createTestCtx } from "@fg/engine";
-import { type QwixxState, qwixx } from "@fg/game-qwixx";
+import { type QwixxState, qwixx, type Sheet } from "@fg/game-qwixx";
 import { describe, expect, it } from "vitest";
-import { legalCells } from "./legal";
+import { hintFor, legalCells } from "./legal";
 
 const ctx = createTestCtx(3);
 const [A, B] = ["asha", "ravi"];
@@ -32,5 +32,49 @@ describe("legalCells", () => {
     expect([...legalCells(s, A).keys()].sort()).toEqual(
       ["blue:8", "blue:9", "green:7", "green:8", "red:5", "red:6", "yellow:6", "yellow:7"].sort(),
     );
+  });
+});
+
+describe("hintFor", () => {
+  const nameOf = (id: string) => (id === A ? "Asha" : "Ravi");
+
+  it("explains the roll phase", () => {
+    const s = qwixx.setup([A, B], ctx);
+    expect(hintFor(s, A, "red", 5, nameOf)).toBe("Roll the dice first");
+    expect(hintFor(s, B, "red", 5, nameOf)).toBe("Waiting for Asha to roll");
+  });
+
+  it("names the white sum when a different number is tapped", () => {
+    expect(hintFor(rolledWith(4, 5), B, "red", 7, nameOf)).toBe(
+      "White dice show 9 — tap a highlighted 9, or Pass",
+    );
+  });
+
+  it("explains numbers behind the last cross", () => {
+    const s = rolledWith(4, 5);
+    const sheet = s.sheets[B] as Sheet;
+    s.sheets[B] = { ...sheet, rows: { ...sheet.rows, red: [10] } };
+    expect(hintFor(s, B, "red", 9, nameOf)).toMatch(/left to right/);
+  });
+
+  it("says when the player has already used the white dice", () => {
+    const s = qwixx.apply(rolledWith(4, 5), { type: "passWhite" }, B, ctx);
+    expect(hintFor(s, B, "red", 9, nameOf)).toMatch(/waiting for the others/);
+  });
+
+  it("explains the color phase for active and other players", () => {
+    let s = rolledWith(4, 5);
+    s = qwixx.apply(s, { type: "passWhite" }, A, ctx);
+    s = qwixx.apply(s, { type: "passWhite" }, B, ctx);
+    expect(hintFor(s, B, "red", 5, nameOf)).toBe("Only Asha uses the colored dice now");
+    // red die is 1: 4+1=5 or 5+1=6
+    expect(hintFor(s, A, "red", 9, nameOf)).toBe(
+      "In red, a white die + the red die makes 5 or 6 — or Pass",
+    );
+  });
+
+  it("explains a locked row", () => {
+    const s = { ...rolledWith(4, 5), lockedRows: ["red" as const] };
+    expect(hintFor(s, B, "red", 9, nameOf)).toBe("The red row is locked");
   });
 });

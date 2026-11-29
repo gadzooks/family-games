@@ -1,7 +1,7 @@
 import { games, getGame } from "@fg/games";
 import { type PublicPlayer, parseRoomCode, type StateMessage } from "@fg/protocol";
 import { type FormEvent, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
 import { ErrorToast } from "../components/toast";
@@ -16,6 +16,9 @@ type Exists = "checking" | "yes" | "no";
 export default function Room() {
   const code = parseRoomCode(useParams().code ?? "");
   const [name, setName] = useState(savedName);
+  // `/room/CODE?watch` (or "Just watch" on the name screen) joins as a spectator.
+  const [params] = useSearchParams();
+  const [spectate, setSpectate] = useState(params.has("watch"));
   const [exists, setExists] = useState<Exists>("checking");
 
   useEffect(() => {
@@ -26,18 +29,35 @@ export default function Room() {
   }, [code]);
 
   if (!code || exists === "no") return <NotFound />;
-  if (!name) return <NamePrompt onDone={setName} />;
+  if (!name) {
+    return (
+      <NamePrompt
+        onDone={(n, watch) => {
+          setSpectate(watch);
+          setName(n);
+        }}
+      />
+    );
+  }
   if (exists === "checking") return <Centered>Finding room…</Centered>;
-  return <Connected code={code} name={name} />;
+  return <Connected code={code} name={name} spectate={spectate} />;
 }
 
-function Connected({ code, name }: { code: string; name: string }) {
+/** Is `me` watching rather than seated? */
+const isSpectator = (state: StateMessage, me: string) =>
+  state.room.spectators.some((p) => p.id === me);
+
+/** Can the client show this game from another player's seat? (Nothing hidden.) */
+const canViewAs = (state: StateMessage) =>
+  state.room.status !== "lobby" && !!getGame(state.gameId ?? "")?.openInformation;
+
+function Connected({ code, name, spectate }: { code: string; name: string; spectate: boolean }) {
   const { connect, disconnect, state, me, joinError } = useRoom();
 
   useEffect(() => {
-    connect(code, name);
+    connect(code, name, spectate);
     return disconnect;
-  }, [code, name, connect, disconnect]);
+  }, [code, name, spectate, connect, disconnect]);
 
   useTurnCue(!!me && state?.room.status === "playing" && (state.activePlayers ?? []).includes(me));
 
@@ -61,6 +81,7 @@ function Connected({ code, name }: { code: string; name: string }) {
         <Centered>Joining…</Centered>
       ) : (
         <>
+          <ViewingBanner state={state} me={me} />
           <Players state={state} me={me} />
           {state.room.status === "lobby" ? (
             <Lobby state={state} me={me} />
@@ -69,7 +90,9 @@ function Connected({ code, name }: { code: string; name: string }) {
           )}
         </>
       )}
-      {state && me && <ChatPanel players={state.room.players} me={me} />}
+      {state && me && (
+        <ChatPanel players={[...state.room.players, ...state.room.spectators]} me={me} />
+      )}
       <ErrorToast />
     </main>
   );
@@ -116,28 +139,125 @@ function RoomHeader({ code }: { code: string }) {
 }
 
 function Players({ state, me }: { state: StateMessage; me: string }) {
+  const perspective = useRoom((s) => s.perspective);
+  const setPerspective = useRoom((s) => s.setPerspective);
   const active = new Set(state.activePlayers ?? []);
+  const seated = new Set(state.gamePlayers ?? []);
+  const viewAs = canViewAs(state);
+  const shown = shownSeat(state, me, perspective);
+  const spectators = state.room.spectators;
   return (
-    <ul className="flex flex-wrap gap-2">
-      {state.room.players.map((p: PublicPlayer) => (
-        <li
-          key={p.id}
-          className={`flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ring-2 ${
-            active.has(p.id) && state.room.status === "playing"
-              ? "ring-sun bg-sun/20"
-              : "ring-ink/10"
-          }`}
+    <div className="flex flex-col gap-2">
+      <ul className="flex flex-wrap gap-2">
+        {state.room.players.map((p: PublicPlayer) => {
+          // Tap a seated player's chip to see the game as they see it; tap yourself to go back.
+          const tappable = viewAs && seated.has(p.id);
+          const viewing = tappable && shown === p.id && p.id !== me;
+          const chip = (
+            <>
+              <span
+                className={`size-2 rounded-full ${p.connected ? "bg-leaf" : "bg-ink/20"}`}
+                title={p.connected ? "online" : "offline"}
+              />
+              {p.name}
+              {p.id === me && <span className="text-ink/40">(you)</span>}
+              {p.id === state.room.hostId && <span title="host">👑</span>}
+              {viewing && <span title="viewing their screen">👀</span>}
+            </>
+          );
+          const cls = `flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ring-2 ${
+            viewing
+              ? "ring-berry bg-berry/10"
+              : active.has(p.id) && state.room.status === "playing"
+                ? "ring-sun bg-sun/20"
+                : "ring-ink/10"
+          }`;
+          return (
+            <li key={p.id}>
+              {tappable ? (
+                <button
+                  type="button"
+                  className={cls}
+                  onClick={() => setPerspective(p.id === me ? null : p.id)}
+                  title={p.id === me ? "Your sheet" : `See ${p.name}'s screen`}
+                >
+                  {chip}
+                </button>
+              ) : (
+                <span className={cls}>{chip}</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {spectators.length > 0 && (
+        <p className="px-1 text-xs text-ink/50">
+          👀 Watching:{" "}
+          {spectators.map((p) => (p.id === me ? `${p.name} (you)` : p.name)).join(", ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Which seat the game area shows: the chosen perspective, else our own seat. A spectator
+ * who hasn't picked anyone follows whoever the game is waiting on (or the first seat).
+ */
+function shownSeat(state: StateMessage, me: string, perspective: string | null): string {
+  if (perspective && canViewAs(state)) return perspective;
+  if (!isSpectator(state, me) || !canViewAs(state)) return me;
+  return state.activePlayers?.[0] ?? state.gamePlayers?.[0] ?? me;
+}
+
+/** Always-visible reminder that what you see isn't your own, playable screen. */
+function ViewingBanner({ state, me }: { state: StateMessage; me: string }) {
+  const perspective = useRoom((s) => s.perspective);
+  const setPerspective = useRoom((s) => s.setPerspective);
+  const send = useRoom((s) => s.send);
+  const spectator = isSpectator(state, me);
+  const shown = shownSeat(state, me, perspective);
+  if (!spectator && shown === me) return null;
+
+  const nameOf = (id: string) => state.room.players.find((p) => p.id === id)?.name ?? "?";
+  const between = state.room.status !== "playing";
+  return (
+    <div
+      className="sticky top-2 z-10 flex items-center justify-between gap-3 rounded-2xl bg-berry px-4 py-3 text-sm text-white shadow-lg"
+      data-viewing={shown === me ? "spectator" : shown}
+    >
+      <span>
+        {spectator ? "👀 Spectating" : "👀 Read-only"}
+        {shown !== me && (
+          <>
+            {" — viewing as "}
+            <strong>{nameOf(shown)}</strong>
+          </>
+        )}
+        {spectator && state.room.status === "playing" && (
+          <span className="block text-xs text-white/70">Tap a name to switch.</span>
+        )}
+      </span>
+      {spectator ? (
+        between && (
+          <button
+            type="button"
+            onClick={() => send({ type: "sit" })}
+            className="shrink-0 rounded-xl bg-white px-3 py-1.5 font-bold text-berry"
+          >
+            Take a seat
+          </button>
+        )
+      ) : (
+        <button
+          type="button"
+          onClick={() => setPerspective(null)}
+          className="shrink-0 rounded-xl bg-white px-3 py-1.5 font-bold text-berry"
         >
-          <span
-            className={`size-2 rounded-full ${p.connected ? "bg-leaf" : "bg-ink/20"}`}
-            title={p.connected ? "online" : "offline"}
-          />
-          {p.name}
-          {p.id === me && <span className="text-ink/40">(you)</span>}
-          {p.id === state.room.hostId && <span title="host">👑</span>}
-        </li>
-      ))}
-    </ul>
+          Back to my sheet
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -216,19 +336,23 @@ function Lobby({ state, me }: { state: StateMessage; me: string }) {
 function GameArea({ state, me }: { state: StateMessage; me: string }) {
   const send = useRoom((s) => s.send);
   const conn = useRoom((s) => s.conn);
+  const perspective = useRoom((s) => s.perspective);
   const Game = state.gameId ? gameComponents[state.gameId] : undefined;
   if (!Game || state.view === undefined) return <Centered>Unknown game</Centered>;
+  const shown = shownSeat(state, me, perspective);
+  const readOnly = shown !== me || isSpectator(state, me);
 
   return (
     <section className="flex flex-col gap-8">
       {state.room.status === "playing" && <AbsentPlayers state={state} me={me} />}
       <Game
         view={state.view}
-        me={me}
+        me={shown}
+        readOnly={readOnly}
         activePlayers={state.activePlayers ?? []}
         gamePlayers={state.gamePlayers ?? []}
         players={state.room.players}
-        canAct={conn === "open"}
+        canAct={conn === "open" && !readOnly}
         sendAction={(action) => send({ type: "action", action })}
       />
       {state.room.status === "over" && <GamePicker state={state} me={me} label="Start game" />}
@@ -263,13 +387,16 @@ function AbsentPlayers({ state, me }: { state: StateMessage; me: string }) {
   );
 }
 
-function NamePrompt({ onDone }: { onDone(name: string): void }) {
+function NamePrompt({ onDone }: { onDone(name: string, watch: boolean): void }) {
   const [name, setName] = useState("");
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  function finish(watch: boolean) {
     if (!name.trim()) return;
     saveName(name);
-    onDone(name.trim());
+    onDone(name.trim(), watch);
+  }
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    finish(false);
   }
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-6">
@@ -286,6 +413,14 @@ function NamePrompt({ onDone }: { onDone(name: string): void }) {
         />
         <Button type="submit" disabled={!name.trim()}>
           Join room
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={!name.trim()}
+          onClick={() => finish(true)}
+        >
+          👀 Just watch
         </Button>
       </form>
     </main>

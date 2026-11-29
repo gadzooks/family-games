@@ -12,6 +12,9 @@ describe("clientMessageSchema", () => {
     expect(ok({ type: "action", action: { type: "place", cell: 4 } })).toBe(true);
     expect(ok({ type: "chat", text: "hi" })).toBe(true);
     expect(ok({ type: "rematch" })).toBe(true);
+    expect(ok({ type: "sit" })).toBe(true);
+    expect(ok({ type: "hello", name: "Asha", spectate: true })).toBe(true);
+    expect(ok({ type: "hello", name: "Asha", spectate: "yes" })).toBe(false);
     expect(ok({ type: "skip" })).toBe(true);
   });
 

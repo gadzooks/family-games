@@ -16,13 +16,22 @@ export interface SheetProps {
   /** Legal action per "color:number" cell, if tapping it does something now. */
   legal?: Map<string, QwixxAction>;
   onMark?(action: QwixxAction): void;
+  /** Called when a cell that isn't playable right now is tapped (to explain why). */
+  onBlockedTap?(color: Color, n: number): void;
   compact?: boolean;
 }
 
 export const cellKey = (color: Color, n: number) => `${color}:${n}`;
 
 /** One player's score sheet. Interactive when `legal` + `onMark` are given. */
-export function ScoreSheet({ sheet, lockedRows, legal, onMark, compact = false }: SheetProps) {
+export function ScoreSheet({
+  sheet,
+  lockedRows,
+  legal,
+  onMark,
+  onBlockedTap,
+  compact = false,
+}: SheetProps) {
   const size = compact ? "h-6 text-[10px] rounded" : "h-9 text-sm rounded-md";
   return (
     <div
@@ -44,12 +53,15 @@ export function ScoreSheet({ sheet, lockedRows, legal, onMark, compact = false }
               const isMarked = marked.includes(n);
               const action = legal?.get(cellKey(color, n));
               const dead = !isMarked && (i < lastIdx || rowClosed);
+              const playable = !!action && !!onMark;
               return (
                 <button
                   key={n}
                   type="button"
-                  disabled={!action}
-                  onClick={() => action && onMark?.(action)}
+                  // Non-playable cells stay tappable when there's a hint to show.
+                  disabled={!playable && !onBlockedTap}
+                  aria-disabled={!playable}
+                  onClick={() => (action && onMark ? onMark(action) : onBlockedTap?.(color, n))}
                   aria-label={`${color} ${n}${isMarked ? ", crossed" : ""}${action ? ", available" : ""}`}
                   className={`relative flex items-center justify-center font-bold tabular-nums transition ${size} ${
                     action
