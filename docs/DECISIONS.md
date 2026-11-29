@@ -57,6 +57,10 @@
 | 2026-11-27 | Your-turn cue: `navigator.vibrate` on the transition to my turn (Android only; iOS Safari has no vibration API) and a flashing tab title while the tab is hidden. | No permissions or sounds needed. Not covered by automated browser tests (headless tabs are never "hidden"). |
 | 2026-11-27 | Socket closes immediately on the browser `offline` event; a "Connection lost — reconnecting…" banner shows whenever the socket isn't open. | Found in testing: without it the drop was only noticed by the 60s silence timeout. |
 | 2026-11-27 | Error toast moved to the top of the screen. | The chat button now occupies the bottom-right corner. |
+| 2026-11-28 | CI/CD: one GitHub Actions workflow, `check` (lint, typecheck, test incl. e2e, build, `wrangler deploy --dry-run`) on every PR/push, then `deploy` on master pushes only. | Same commands as local, so CI can't drift from CLAUDE.md; deploy only ever ships commits that passed. |
+| 2026-11-28 | Auto-deploy on every green push to master; no staging. | Family project, low risk; Cloudflare preview URLs don't support Workers with Durable Objects, and the e2e suite runs the real Worker in CI. |
+| 2026-11-28 | Cloudflare token is a GitHub `production` environment secret (Workers-edit template, one account); actions pinned to commit SHAs; Dependabot weekly for npm + actions. | Secret only visible to the deploy job; pinned SHAs can't be swapped under us; Dependabot PRs go through the same checks. |
+| 2026-11-28 | Deploy tags the Cloudflare version with the commit SHA and smoke-tests `/api/health`; rollback stays manual (`wrangler rollback`). | Makes the live commit visible and rollback targetable without automating a risky step. |
 
 # Milestone summaries
 
@@ -110,4 +114,10 @@
 
 ## Status after M7
 - All milestones implemented except the **live deploy** (M4): run `pnpm --filter @fg/server exec wrangler login` once, then `pnpm run deploy`, and play laptop ↔ phone on the printed URL.
-- Ideas for later (not started): Expo iOS app reusing `packages/*`, Playwright multi-player e2e in CI, GitHub Actions deploy, bundle-size trim (currently ~134 KB gzipped JS).
+- Ideas for later (not started): Expo iOS app reusing `packages/*`, Playwright multi-player e2e in CI, bundle-size trim (currently ~134 KB gzipped JS).
+
+## CI/CD (2026-11-28)
+- `.github/workflows/ci.yml`: `check` job on every PR and push; `deploy` job (needs `check`) on pushes to master, using the `production` GitHub environment. Deploys queue rather than cancel; superseded check runs are cancelled.
+- `.github/dependabot.yml`: weekly grouped npm and GitHub Actions updates.
+- One-time setup (README → Deploying): Cloudflare API token + account ID + production URL in the GitHub `production` environment.
+- Not included: Playwright browser tests in CI (new dependency) and branch protection requiring `check` (needs GitHub Pro on a private repo).
