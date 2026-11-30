@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type DieTiming, rollLength, rollTimings } from "./roll";
+import { type DieTiming, rollEasing, rollLength, rollTimings } from "./roll";
 import { ROW } from "./styles";
 
 // Pip positions on a 3×3 grid (0..8, row-major) for each face.
@@ -67,26 +67,31 @@ function Face({ n, value, look }: { n: number; value: number | null; look: strin
 
 /**
  * Whole turns (multiples of 360°) don't change which face ends up in front, they just
- * make the cube tumble on the way. They accumulate, so each roll spins forward from
- * where the last one ended. A straggler gets more of them to fill its longer spin.
- * UI-only randomness: the face shown always comes from the server.
+ * make the cube tumble on the way. They accumulate, so each roll spins on from where the
+ * last one ended. The face shown always comes from the server.
  */
-function useSpin(rollId: number, straggler: boolean): { x: number; y: number; z: number } {
+function useSpin(rollId: number, timing: DieTiming): { x: number; y: number; z: number } {
   const total = useRef({ x: 0, y: 0 });
   // biome-ignore lint/correctness/useExhaustiveDependencies: spin once per roll.
   return useMemo(() => {
     if (rollId === 0) return { x: 0, y: 0, z: 0 };
-    const extra = () => (Math.random() < 0.5 ? 360 : 0);
-    const turns = straggler ? 3 : 1;
     total.current = {
-      x: total.current.x + turns * 720 + extra(),
-      y: total.current.y + turns * 360 + extra(),
+      x: total.current.x + timing.turnsX * 360,
+      y: total.current.y + timing.turnsY * 360,
     };
-    return { ...total.current, z: Math.random() * 12 - 6 };
+    return { ...total.current, z: timing.tilt };
   }, [rollId]);
 }
 
-const SETTLED: DieTiming = { delayMs: 0, durationMs: 0, straggler: false };
+const SETTLED: DieTiming = {
+  delayMs: 0,
+  durationMs: 0,
+  straggler: false,
+  turnsX: 0,
+  turnsY: 0,
+  tilt: 0,
+  lift: 0,
+};
 
 export function Die({
   value,
@@ -103,25 +108,27 @@ export function Die({
   rolling?: boolean;
   timing?: DieTiming;
 }) {
-  const spin = useSpin(rollId, timing.straggler);
+  const spin = useSpin(rollId, timing);
   const look = color ? `${ROW[color].bg} text-white` : "bg-white text-ink";
   const base = value === null ? RESTING : (SHOW_FACE[value] ?? RESTING);
   const cube: CSSProperties = {
     transform: `rotateX(${base.x + spin.x}deg) rotateY(${base.y + spin.y}deg)`,
     transitionDuration: `${timing.durationMs}ms`,
     transitionDelay: `${timing.delayMs}ms`,
-    // A gentler slow-down keeps a straggler visibly rolling instead of crawling early.
-    transitionTimingFunction: timing.straggler ? "cubic-bezier(0.3, 0.4, 0.35, 1)" : undefined,
+    transitionTimingFunction: timing === SETTLED ? undefined : rollEasing(timing),
   };
   const hop = timing.straggler ? "animate-dice-teeter" : "animate-dice-hop";
   return (
     <div
       className={`die size-11 ${rolling ? hop : ""}`}
-      style={{
-        rotate: `${spin.z}deg`,
-        animationDelay: `${timing.delayMs}ms`,
-        animationDuration: `${timing.durationMs}ms`,
-      }}
+      style={
+        {
+          rotate: `${spin.z}deg`,
+          animationDelay: `${timing.delayMs}ms`,
+          animationDuration: `${timing.durationMs}ms`,
+          "--lift": `${timing.lift}px`,
+        } as CSSProperties
+      }
       data-straggler={rolling && timing.straggler ? "" : undefined}
       role="img"
       aria-label={value === null ? `${color ?? "white"} die` : `${color ?? "white"} ${value}`}
