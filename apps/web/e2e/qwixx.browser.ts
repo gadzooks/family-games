@@ -47,7 +47,21 @@ test("dice fade before a roll and tumble when rolled", async ({ browser }) => {
   await asha.getByRole("button", { name: /Roll the dice/ }).click();
   // Everyone sees the tumble, then the dice settle.
   await expect(dice).toHaveAttribute("data-dice", "rolling");
+  await expect(dice.locator("[data-straggler]").first()).toBeAttached();
+  // The result stays hidden until the last die lands.
+  await expect(ravi.getByText("Rolling…")).toBeVisible();
+  await expect(legalCells(ravi)).toHaveCount(0);
   await expect(dice).toHaveAttribute("data-dice", "rolled");
+  await expect(legalCells(ravi)).toHaveCount(4);
+});
+
+test("emoji reactions show on everyone's screen, then disappear", async ({ browser }) => {
+  const { pages } = await room(browser, ["Asha", "Ravi"]);
+  const [asha, ravi] = pages as [Page, Page];
+  await asha.getByRole("button", { name: "Reactions" }).click();
+  await asha.getByRole("button", { name: "React 🎉" }).click();
+  await expect(ravi.locator('[data-reaction="🎉"]')).toContainText("Asha");
+  await expect(ravi.locator("[data-reaction]")).toHaveCount(0);
 });
 
 test("tap selects, Change/re-tap deselects, Confirm crosses off", async ({ browser }) => {
@@ -78,6 +92,8 @@ test("spectators, view-as and tap hints", async ({ browser }) => {
   test.setTimeout(120_000); // plays a whole game; slower against a real deployment
   const { pages, url } = await room(browser, ["Asha", "Ravi"]);
   const [asha, ravi] = pages as [Page, Page];
+  // This test is about game flow: skip the dice animation so a whole game plays quickly.
+  for (const p of [asha, ravi]) await p.emulateMedia({ reducedMotion: "reduce" });
   const sum = await startQwixxAndRoll(asha);
 
   // Mid-game joiner becomes a spectator, sees highlights but can't act.
@@ -125,6 +141,7 @@ test("spectators, view-as and tap hints", async ({ browser }) => {
     }
   }
   await expect(kiran.getByText("Game over")).toBeVisible();
+  await expect(kiran.getByRole("status").filter({ hasText: "🏆" })).toBeVisible();
   await kiran.getByRole("button", { name: "Take a seat" }).click();
   await expect(kiran.getByText("👀 Spectating")).toHaveCount(0);
   await asha.getByRole("button", { name: "Play again" }).click();

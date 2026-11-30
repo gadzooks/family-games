@@ -1,5 +1,15 @@
-import { COLORS, type Color, colorSum, type Dice, type Phase, whiteSum } from "@fg/game-qwixx";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+// dice.tsx
+
+import { COLORS, type Color, colorSum, type Dice, type Phase } from "@fg/game-qwixx";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { type DieTiming, rollLength, rollTimings } from "./roll";
 import { ROW } from "./styles";
 
 // Pip positions on a 3×3 grid (0..8, row-major) for each face.
@@ -37,24 +47,6 @@ const SHOW_FACE: Record<number, { x: number; y: number }> = {
 /** A slight 3/4 view for a die that hasn't been rolled yet, so it reads as a cube. */
 const RESTING = { x: -16, y: 22 };
 
-/** Spin time per die; dice start a little staggered (see DiceRow). */
-const SPIN_MS = 1000;
-const STAGGER_MS = 60;
-/** How long until the last die has landed on the server's roll. */
-export const ROLL_ANIMATION_MS = SPIN_MS + STAGGER_MS * 5;
-
-/**
- * Extra whole turns to add for roll number `rollId`. Whole turns (multiples of 360°)
- * don't change which face ends up in front, they just make the cube tumble on the way.
- * Always growing with rollId, so each roll spins forward from where the last one ended.
- * UI-only randomness: the face shown always comes from the server.
- */
-function spinFor(rollId: number): { x: number; y: number; z: number } {
-  if (rollId === 0) return { x: 0, y: 0, z: 0 };
-  const extra = () => (Math.random() < 0.5 ? 360 : 0);
-  return { x: rollId * 720 + extra(), y: rollId * 360 + extra(), z: Math.random() * 12 - 6 };
-}
-
 function Face({ n, value, look }: { n: number; value: number | null; look: string }) {
   const pips = value === null ? [] : (PIPS[n] ?? []);
   return (
@@ -73,12 +65,35 @@ function Face({ n, value, look }: { n: number; value: number | null; look: strin
   );
 }
 
+/**
+ * Whole turns (multiples of 360°) don't change which face ends up in front, they just
+ * make the cube tumble on the way. They accumulate, so each roll spins forward from
+ * where the last one ended. A straggler gets more of them to fill its longer spin.
+ * UI-only randomness: the face shown always comes from the server.
+ */
+function useSpin(rollId: number, straggler: boolean): { x: number; y: number; z: number } {
+  const total = useRef({ x: 0, y: 0 });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: spin once per roll.
+  return useMemo(() => {
+    if (rollId === 0) return { x: 0, y: 0, z: 0 };
+    const extra = () => (Math.random() < 0.5 ? 360 : 0);
+    const turns = straggler ? 3 : 1;
+    total.current = {
+      x: total.current.x + turns * 720 + extra(),
+      y: total.current.y + turns * 360 + extra(),
+    };
+    return { ...total.current, z: Math.random() * 12 - 6 };
+  }, [rollId]);
+}
+
+const SETTLED: DieTiming = { delayMs: 0, durationMs: 0, straggler: false };
+
 export function Die({
   value,
   color,
   rollId = 0,
   rolling = false,
-  delayMs = 0,
+  timing = SETTLED,
 }: {
   /** null = blank faces (no roll yet). */
   value: number | null;
@@ -86,20 +101,28 @@ export function Die({
   /** Bumps once per roll; drives the tumble. */
   rollId?: number;
   rolling?: boolean;
-  delayMs?: number;
+  timing?: DieTiming;
 }) {
-  const spin = useMemo(() => spinFor(rollId), [rollId]);
+  const spin = useSpin(rollId, timing.straggler);
   const look = color ? `${ROW[color].bg} text-white` : "bg-white text-ink";
   const base = value === null ? RESTING : (SHOW_FACE[value] ?? RESTING);
   const cube: CSSProperties = {
     transform: `rotateX(${base.x + spin.x}deg) rotateY(${base.y + spin.y}deg)`,
-    transitionDuration: `${SPIN_MS}ms`,
-    transitionDelay: `${delayMs}ms`,
+    transitionDuration: `${timing.durationMs}ms`,
+    transitionDelay: `${timing.delayMs}ms`,
+    // A gentler slow-down keeps a straggler visibly rolling instead of crawling early.
+    transitionTimingFunction: timing.straggler ? "cubic-bezier(0.3, 0.4, 0.35, 1)" : undefined,
   };
+  const hop = timing.straggler ? "animate-dice-teeter" : "animate-dice-hop";
   return (
     <div
-      className={`die size-11 ${rolling ? "animate-dice-hop" : ""}`}
-      style={{ rotate: `${spin.z}deg`, animationDelay: `${delayMs}ms` }}
+      className={`die size-11 ${rolling ? hop : ""}`}
+      style={{
+        rotate: `${spin.z}deg`,
+        animationDelay: `${timing.delayMs}ms`,
+        animationDuration: `${timing.durationMs}ms`,
+      }}
+      data-straggler={rolling && timing.straggler ? "" : undefined}
       role="img"
       aria-label={value === null ? `${color ?? "white"} die` : `${color ?? "white"} ${value}`}
     >
@@ -114,23 +137,34 @@ export function Die({
 
 /**
  * Detects a fresh roll (phase goes roll → white). Returns a counter that bumps once per
- * roll (the dice spin when it changes) and `rolling`, true until they've landed.
+ * roll (the dice spin when it changes) and `rolling`, true until the last die lands.
  * Purely cosmetic: the real numbers always come from the server.
  */
-function useRollAnimation(phase: Phase): { rollId: number; rolling: boolean } {
+export function useRollAnimation(
+  phase: Phase,
+  dice: Dice | null,
+): { rollId: number; rolling: boolean; timings: DieTiming[] } {
   const prev = useRef(phase);
   const [rollId, setRollId] = useState(0);
   const [rolling, setRolling] = useState(false);
-  useEffect(() => {
+  const timings = useMemo(() => rollTimings(dice), [dice]);
+  const length = rollLength(timings);
+  const lengthRef = useRef(length);
+  lengthRef.current = length;
+  // Layout effect: start before the browser paints, so the result never flashes first.
+  useLayoutEffect(() => {
     const justRolled = prev.current === "roll" && phase === "white";
     prev.current = phase;
-    if (!justRolled || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!justRolled || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setRolling(false);
+      return;
+    }
     setRollId((n) => n + 1);
     setRolling(true);
-    const t = setTimeout(() => setRolling(false), ROLL_ANIMATION_MS);
+    const t = setTimeout(() => setRolling(false), lengthRef.current);
     return () => clearTimeout(t);
   }, [phase]);
-  return { rollId, rolling };
+  return { rollId, rolling, timings };
 }
 
 /** Small caption under a die (fixed height so dice don't jump when it appears). */
@@ -146,16 +180,18 @@ export function DiceRow({
   dice,
   lockedRows,
   phase,
+  roll,
 }: {
   dice: Dice | null;
   lockedRows: Color[];
   phase: Phase;
+  roll: ReturnType<typeof useRollAnimation>;
 }) {
-  const { rollId, rolling } = useRollAnimation(phase);
+  const { rollId, rolling, timings } = roll;
   // Before a roll, last turn's dice are stale: show them faded so nobody plays off them.
   const stale = phase === "roll" || !dice;
-  // Spell out what the dice mean, once they've landed: the white total in the white
-  // phase, and each color's two possible totals (white + color) in the color phase.
+  // Once they've landed, show each color's two possible totals (white + color) in the
+  // color phase. (The white total is in the action box.)
   const landed = !stale && !rolling;
   const colorOptions = (c: Color) => {
     if (!dice) return "";
@@ -171,12 +207,9 @@ export function DiceRow({
       data-dice={stale ? "stale" : rolling ? "rolling" : "rolled"}
       title={stale ? "Waiting for the next roll" : undefined}
     >
-      <div className="flex flex-col items-center gap-1">
-        <div className="flex gap-2">
-          <Die value={dice?.w1 ?? null} rollId={rollId} rolling={rolling} />
-          <Die value={dice?.w2 ?? null} rollId={rollId} rolling={rolling} delayMs={STAGGER_MS} />
-        </div>
-        <Caption>{landed && dice && phase === "white" ? `= ${whiteSum(dice)}` : null}</Caption>
+      <div className="flex gap-2">
+        <Die value={dice?.w1 ?? null} rollId={rollId} rolling={rolling} timing={timings[0]} />
+        <Die value={dice?.w2 ?? null} rollId={rollId} rolling={rolling} timing={timings[1]} />
       </div>
       <span className="mx-1 mt-1.5 h-8 w-px bg-ink/15" />
       {COLORS.map((c, i) => {
@@ -198,7 +231,7 @@ export function DiceRow({
               color={c}
               rollId={rollId}
               rolling={rolling}
-              delayMs={STAGGER_MS * (i + 2)}
+              timing={timings[i + 2]}
             />
             <Caption>{landed && phase === "color" ? colorOptions(c) : null}</Caption>
           </div>

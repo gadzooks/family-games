@@ -24,6 +24,8 @@ import {
 
 /** A room with nobody connected for this long is deleted (and its code can be reused). */
 const ROOM_IDLE_MS = 24 * 60 * 60 * 1000;
+/** Minimum gap between one player's emoji reactions; faster ones are dropped. */
+const REACTION_GAP_MS = 500;
 
 /**
  * Data attached to each WebSocket. Stored with serializeAttachment() so it survives
@@ -41,6 +43,8 @@ interface Attachment {
  */
 export class GameRoom extends DurableObject<Env> {
   private room: RoomState | null = null;
+  /** In memory only: forgetting this on hibernation is harmless. */
+  private lastReaction = new Map<string, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -137,6 +141,13 @@ export class GameRoom extends DurableObject<Env> {
       case "skip": {
         const out = skip(room, playerId, serverCtx());
         return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
+      }
+      case "react": {
+        // Fire-and-forget: nothing is saved and seq doesn't move.
+        const now = Date.now();
+        if (now - (this.lastReaction.get(playerId) ?? 0) < REACTION_GAP_MS) return;
+        this.lastReaction.set(playerId, now);
+        return this.broadcast({ type: "reaction", from: playerId, emoji: msg.emoji });
       }
       case "chat": {
         const out = chat(room, playerId, msg.text, Date.now());

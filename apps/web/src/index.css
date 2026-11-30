@@ -75,6 +75,83 @@ body {
       translate: 0 0;
     }
   }
+  /* A straggler die bounces and wobbles for as long as it keeps rolling. */
+  --animate-dice-teeter: dice-teeter 2000ms ease-in-out both;
+  @keyframes dice-teeter {
+    0%,
+    100% {
+      translate: 0 0;
+      scale: 1;
+    }
+    15% {
+      translate: 0 -20px;
+      scale: 1.2;
+    }
+    32% {
+      translate: -3px 2px;
+      scale: 1.15;
+    }
+    48% {
+      translate: 3px -11px;
+      scale: 1.18;
+    }
+    64% {
+      translate: -3px 1px;
+      scale: 1.15;
+    }
+    78% {
+      translate: 2px -5px;
+      scale: 1.15;
+    }
+    90% {
+      translate: -1px 0;
+      scale: 1.1;
+    }
+  }
+  /* Celebrations (qwixx/celebrate.tsx) and emoji reactions (components/reactions.tsx). */
+  --animate-confetti: confetti 2200ms linear both;
+  @keyframes confetti {
+    to {
+      transform: translate(var(--drift, 0), 105dvh) rotate(720deg);
+    }
+  }
+  --animate-banner-pop: banner-pop 350ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  @keyframes banner-pop {
+    from {
+      scale: 0.4;
+      opacity: 0;
+    }
+  }
+  --animate-shake: shake 500ms ease-in-out;
+  @keyframes shake {
+    20%,
+    60% {
+      translate: -8px 0;
+    }
+    40%,
+    80% {
+      translate: 8px 0;
+    }
+  }
+  --animate-float-up: float-up 2500ms ease-out both;
+  @keyframes float-up {
+    0% {
+      translate: 0 0;
+      opacity: 0;
+      scale: 0.5;
+    }
+    15% {
+      opacity: 1;
+      scale: 1.2;
+    }
+    75% {
+      opacity: 1;
+    }
+    100% {
+      translate: 0 -55dvh;
+      opacity: 0;
+    }
+  }
   /* A newly crossed-off cell: the pen stroke draws in (see qwixx/sheet.tsx). */
   --animate-cross-draw: cross-draw 260ms ease-out both;
   @keyframes cross-draw {

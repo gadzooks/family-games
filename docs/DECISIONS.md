@@ -147,3 +147,8 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - The action box turns yellow with a "Your move" badge when it's on you. Sheet headers show points per row plus penalties. The active player's summary gets a yellow ring.
 - Lock cells show progress toward the 5 marks a lock needs (`2/5`). New crosses draw in.
 - Not done: a sticky action bar. The game screen already fits on a phone, so it would only cover the sheet.
+
+## Livelier dice, celebrations, reactions (2026-11-30)
+- **Straggler dice**: one or two dice keep rolling (up to ~2.9 s) after the rest settle. Which ones is derived from the rolled numbers, so every device sees the same drama. Highlights, totals and action buttons stay hidden until the last die lands, so nothing gives the roll away. Reduced motion skips all of it.
+- **Celebrations** are client-side only, from comparing consecutive snapshots (`qwixx/events.ts`): row locked (confetti in that color), penalty (banner, and your board shakes), game won (confetti). No rules or protocol change.
+- **Emoji reactions**: `{type:"react"}` with a fixed emoji list, broadcast as `reaction`. Not stored and `seq` doesn't move. The server drops reactions less than 500 ms apart from the same player. Game-agnostic, so spectators and the lobby get them too.
