@@ -42,6 +42,13 @@ export const chatSchema = z.object({
   text: z.string().trim().min(1).max(MAX_CHAT_LENGTH),
 });
 
+/** The only emoji that can be sent as reactions. */
+export const REACTIONS = ["🎉", "😂", "😱", "👏", "😭", "🔥"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
+/** A quick emoji that floats over everyone's screen. Not stored. */
+export const reactSchema = z.object({ type: z.literal("react"), emoji: z.enum(REACTIONS) });
+
 export const rematchSchema = z.object({ type: z.literal("rematch") });
 
 /** Host only: act (via the game's skipAction) for active players who are offline. */
@@ -55,6 +62,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   startSchema,
   actionSchema,
   chatSchema,
+  reactSchema,
   rematchSchema,
   skipSchema,
   sitSchema,
@@ -64,6 +72,7 @@ export type HelloMessage = z.infer<typeof helloSchema>;
 export type StartMessage = z.infer<typeof startSchema>;
 export type ActionMessage = z.infer<typeof actionSchema>;
 export type ChatMessage = z.infer<typeof chatSchema>;
+export type ReactMessage = z.infer<typeof reactSchema>;
 export type RematchMessage = z.infer<typeof rematchSchema>;
 export type SkipMessage = z.infer<typeof skipSchema>;
 export type SitMessage = z.infer<typeof sitSchema>;
@@ -151,7 +160,19 @@ export interface ChatBroadcast {
   at: number;
 }
 
-export type ServerMessage = WelcomeMessage | StateMessage | ErrorMessage | ChatBroadcast;
+export interface ReactionBroadcast {
+  type: "reaction";
+  /** Player id of the sender. */
+  from: string;
+  emoji: Reaction;
+}
+
+export type ServerMessage =
+  | WelcomeMessage
+  | StateMessage
+  | ErrorMessage
+  | ChatBroadcast
+  | ReactionBroadcast;
 
 // ---------------------------------------------------------------------------
 // HTTP

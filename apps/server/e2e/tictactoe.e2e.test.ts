@@ -261,3 +261,26 @@ describe("GameRoom over WebSockets", () => {
     await Promise.all([asha.close(), ravi.close(), kiran2.close()]);
   }, 30_000);
 });
+
+describe("reactions", () => {
+  it("broadcasts an allowed emoji to everyone and rejects anything else", async () => {
+    const res = await fetch(new URL("/api/rooms", base), { method: "POST" });
+    const { code } = (await res.json()) as CreateRoomResponse;
+    const asha = await Client.connect(code);
+    asha.send({ type: "hello", name: "Asha" });
+    const { playerId } = await asha.welcome();
+    const ravi = await Client.connect(code);
+    ravi.send({ type: "hello", name: "Ravi" });
+    await ravi.welcome();
+
+    asha.send({ type: "react", emoji: "🎉" });
+    expect(await ravi.next((m) => m.type === "reaction")).toEqual({
+      type: "reaction",
+      from: playerId,
+      emoji: "🎉",
+    });
+    asha.send({ type: "react", emoji: "<b>" });
+    await asha.error("BAD_MESSAGE");
+    await Promise.all([asha.close(), ravi.close()]);
+  });
+});

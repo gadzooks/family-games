@@ -1,4 +1,10 @@
-import type { ChatBroadcast, ClientMessage, ServerMessage, StateMessage } from "@fg/protocol";
+import type {
+  ChatBroadcast,
+  ClientMessage,
+  ReactionBroadcast,
+  ServerMessage,
+  StateMessage,
+} from "@fg/protocol";
 import { create } from "zustand";
 import { type ConnStatus, ReconnectingSocket, roomSocketUrl } from "../net/socket";
 import { savedToken, saveToken } from "../storage";
@@ -25,6 +31,8 @@ interface RoomStore {
   /** Chat messages from others not yet seen with the chat panel open. */
   unread: number;
   chatOpen: boolean;
+  /** Emoji currently floating on screen. */
+  reactions: (ReactionBroadcast & { id: number })[];
   /**
    * Whose screen we're showing ("view as"), or null for our own seat.
    * Only used for open-information games, where every player's view is identical.
@@ -43,6 +51,9 @@ interface RoomStore {
 }
 
 const MAX_CHAT = 100;
+/** Matches the float-up animation in index.css. */
+const REACTION_MS = 2500;
+let reactionId = 0;
 
 // The socket lives outside the store: it isn't render state, just a handle.
 let socket: ReconnectingSocket | null = null;
@@ -58,11 +69,20 @@ export const useRoom = create<RoomStore>((set, get) => ({
   chat: [],
   unread: 0,
   chatOpen: false,
+  reactions: [],
   perspective: null,
 
   connect(code, name, spectate = false) {
     socket?.close();
-    set({ code, me: null, state: null, toast: null, joinError: null, perspective: null });
+    set({
+      code,
+      me: null,
+      state: null,
+      toast: null,
+      joinError: null,
+      perspective: null,
+      reactions: [],
+    });
 
     const handle = (msg: ServerMessage) => {
       switch (msg.type) {
@@ -87,6 +107,15 @@ export const useRoom = create<RoomStore>((set, get) => ({
             get().showToast(msg.message);
           }
           break;
+        case "reaction": {
+          const id = ++reactionId;
+          set({ reactions: [...get().reactions, { ...msg, id }].slice(-12) });
+          setTimeout(
+            () => set({ reactions: get().reactions.filter((r) => r.id !== id) }),
+            REACTION_MS,
+          );
+          break;
+        }
         case "chat": {
           const { chat, unread, chatOpen, me } = get();
           const isNew = msg.at > (chat.at(-1)?.at ?? 0) && msg.from !== me && !chatOpen;

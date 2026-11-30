@@ -11,7 +11,9 @@ import { useMemo, useState } from "react";
 import { Button } from "../../components/ui";
 import { useRoom } from "../../store/room";
 import type { GameProps } from "../types";
-import { DiceRow } from "./dice";
+import { CelebrationOverlay, useCelebration } from "./celebrate";
+import { DiceRow, useRollAnimation } from "./dice";
+import { winnersOf } from "./events";
 import { hintFor, legalCells } from "./legal";
 import { FinalScores } from "./scores";
 import { ScoreSheet } from "./sheet";
@@ -31,10 +33,15 @@ export function QwixxBoard({
   // When viewing someone else's screen, "You" would be confusing: use real names.
   const nameOf = (id: string) => (id === me && !readOnly ? "You" : realName(id));
   const mySheet = state.sheets[me];
+  const roll = useRollAnimation(state.phase, state.dice);
+  const { rolling } = roll;
+  const celebration = useCelebration(state);
+  const penalized = celebration?.events.some((e) => e.type === "penalty" && e.player === me);
   // Read-only viewers still see what `me` could tap (that's the point of "view as").
+  // Nothing is highlighted while dice are still rolling: that would give the roll away.
   const legal = useMemo(
-    () => (canAct || readOnly ? legalCells(state, me) : new Map()),
-    [state, me, canAct, readOnly],
+    () => (!rolling && (canAct || readOnly) ? legalCells(state, me) : new Map()),
+    [state, me, canAct, readOnly, rolling],
   );
   const others = state.seats.filter((id) => id !== me);
 
@@ -52,9 +59,13 @@ export function QwixxBoard({
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <DiceRow dice={state.dice} lockedRows={state.lockedRows} phase={state.phase} />
+    <div className={`flex flex-col gap-4 ${penalized ? "motion-safe:animate-shake" : ""}`}>
+      {celebration && (
+        <CelebrationOverlay key={celebration.id} celebration={celebration} nameOf={nameOf} />
+      )}
+      <DiceRow dice={state.dice} lockedRows={state.lockedRows} phase={state.phase} roll={roll} />
       <ActionBar
+        rolling={rolling}
         state={state}
         me={me}
         activePlayers={activePlayers}
@@ -68,11 +79,7 @@ export function QwixxBoard({
       />
 
       {state.phase === "over" && (
-        <FinalScores
-          state={state}
-          winners={state.seats.filter((id) => isWinner(state, id))}
-          nameOf={nameOf}
-        />
+        <FinalScores state={state} winners={winnersOf(state)} nameOf={nameOf} />
       )}
 
       {mySheet && (
@@ -85,7 +92,7 @@ export function QwixxBoard({
             selected={pending ? selectedKey : null}
             onMark={readOnly ? undefined : select}
             onBlockedTap={
-              readOnly || !canAct
+              readOnly || !canAct || rolling
                 ? undefined
                 : (color, n) => showToast(hintFor(state, me, color, n, nameOf), "hint")
             }
@@ -122,11 +129,6 @@ export function QwixxBoard({
       )}
     </div>
   );
-}
-
-function isWinner(state: QwixxState, id: string): boolean {
-  const totals = state.seats.map((p) => scoreSheet(state.sheets[p] as Sheet).total);
-  return scoreSheet(state.sheets[id] as Sheet).total === Math.max(...totals);
 }
 
 /** Name, whose turn it is, and the score split by row so you can see where points come from. */
@@ -172,6 +174,7 @@ function SheetHeader({
 }
 
 function ActionBar({
+  rolling,
   state,
   me,
   activePlayers,
@@ -183,6 +186,7 @@ function ActionBar({
   pending,
   onCancel,
 }: {
+  rolling: boolean;
   state: QwixxState;
   me: string;
   activePlayers: string[];
@@ -208,6 +212,14 @@ function ActionBar({
       Your move
     </span>
   );
+
+  if (rolling) {
+    return (
+      <div className="flex min-h-24 items-center justify-center rounded-2xl bg-white p-4 ring-2 ring-ink/10">
+        <p className="font-display text-xl font-black motion-safe:animate-pulse">Rolling…</p>
+      </div>
+    );
+  }
 
   if (pending && (state.phase === "white" || state.phase === "color")) {
     const [color, n] = pending.key.split(":");

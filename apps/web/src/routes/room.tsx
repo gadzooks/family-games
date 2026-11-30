@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
+import { Reactions } from "../components/reactions";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
 import { gameComponents } from "../games/registry";
@@ -92,6 +93,9 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
       )}
       {state && me && (
         <ChatPanel players={[...state.room.players, ...state.room.spectators]} me={me} />
+      )}
+      {state && me && (
+        <Reactions players={[...state.room.players, ...state.room.spectators]} me={me} />
       )}
       <ErrorToast />
     </main>

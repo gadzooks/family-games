@@ -37,7 +37,8 @@ body {
   height: 100%;
   transform-style: preserve-3d;
   transition-property: transform;
-  transition-timing-function: cubic-bezier(0.2, 0.75, 0.25, 1);
+  /* Plain slow-down; rolls override it with a richer curve (qwixx/roll.ts). */
+  transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .die-face {
   position: absolute;
@@ -56,23 +57,103 @@ body {
 }
 
 @theme {
-  /* A little bounce while the dice tumble, so they feel thrown. */
-  --animate-dice-hop: dice-hop 900ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+  /* Dice bounce while they tumble, each bounce lower than the last. The height (--lift)
+     differs per die. */
+  --animate-dice-hop: dice-hop 900ms ease-in-out both;
   @keyframes dice-hop {
-    0% {
+    0%,
+    100% {
       translate: 0 0;
     }
     30% {
-      translate: 0 -18px;
+      translate: 0 calc(var(--lift) * -1);
     }
-    60% {
+    55% {
       translate: 0 2px;
     }
-    80% {
-      translate: 0 -3px;
+    75% {
+      translate: 0 calc(var(--lift) * -0.25);
     }
+  }
+  /* A straggler lifts off the table, bounces lower and lower, then thuds down. */
+  --animate-dice-teeter: dice-teeter 2000ms ease-in-out both;
+  @keyframes dice-teeter {
+    0%,
     100% {
       translate: 0 0;
+      scale: 1;
+    }
+    14% {
+      translate: 0 calc(var(--lift) * -1);
+      scale: 1.15;
+    }
+    30% {
+      translate: -3px 2px;
+      scale: 1.08;
+    }
+    45% {
+      translate: 3px calc(var(--lift) * -0.55);
+      scale: 1.12;
+    }
+    60% {
+      translate: -2px 1px;
+      scale: 1.08;
+    }
+    72% {
+      translate: 2px calc(var(--lift) * -0.25);
+      scale: 1.1;
+    }
+    84% {
+      translate: -1px 0;
+      scale: 1.1;
+    }
+    94% {
+      translate: 0 1px;
+      scale: 0.94;
+    }
+  }
+  /* Celebrations (qwixx/celebrate.tsx) and emoji reactions (components/reactions.tsx). */
+  --animate-confetti: confetti 2200ms linear both;
+  @keyframes confetti {
+    to {
+      transform: translate(var(--drift, 0), 105dvh) rotate(720deg);
+    }
+  }
+  --animate-banner-pop: banner-pop 350ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  @keyframes banner-pop {
+    from {
+      scale: 0.4;
+      opacity: 0;
+    }
+  }
+  --animate-shake: shake 500ms ease-in-out;
+  @keyframes shake {
+    20%,
+    60% {
+      translate: -8px 0;
+    }
+    40%,
+    80% {
+      translate: 8px 0;
+    }
+  }
+  --animate-float-up: float-up 2500ms ease-out both;
+  @keyframes float-up {
+    0% {
+      translate: 0 0;
+      opacity: 0;
+      scale: 0.5;
+    }
+    15% {
+      opacity: 1;
+      scale: 1.2;
+    }
+    75% {
+      opacity: 1;
+    }
+    100% {
+      translate: 0 -55dvh;
+      opacity: 0;
     }
   }
   /* A newly crossed-off cell: the pen stroke draws in (see qwixx/sheet.tsx). */
