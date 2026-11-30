@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Skip releases younger than a week, so a bad or compromised one has time to be caught.
+    # (Security updates ignore this.)
+    cooldown:
+      default-days: 7
     groups:
       # One PR for all minor/patch bumps; majors arrive one at a time.
       minor-and-patch:
@@ -12,6 +16,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Skip releases younger than a week, so a bad or compromised one has time to be caught.
+    # (Security updates ignore this.)
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]

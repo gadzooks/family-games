@@ -153,3 +153,8 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **Celebrations** are client-side only, from comparing consecutive snapshots (`qwixx/events.ts`): row locked (confetti in that color), penalty (banner, and your board shakes), game won (confetti). No rules or protocol change.
 - **Emoji reactions**: `{type:"react"}` with a fixed emoji list, broadcast as `reaction`. Not stored and `seq` doesn't move. The server drops reactions less than 500 ms apart from the same player. Game-agnostic, so spectators and the lobby get them too.
 - **More realistic roll** (same day, supersedes the straggler timing above): 1–4 dice linger, and each die has its own duration (under 4 s including its start delay), turns, direction and bounce height. A `linear()` easing curve slows the spin, tips just past the face and rocks back. All of it comes from a generator seeded by the rolled numbers, so devices still match.
+
+## Dependabot auto-merge (2026-11-30)
+- npm **patch and minor** updates merge themselves after `check` and the browser tests pass, then go through staging to production. Majors, `0.x` minor bumps and GitHub Actions updates are merged by hand (the workflow token also isn't allowed to merge workflow-file changes).
+- 7-day Dependabot cooldown, so brand-new releases aren't shipped unattended. Security updates skip the cooldown.
+- Done in `ci.yml` because built-in auto-merge and required checks need GitHub Pro on a private repo. It uses one new action, `dependabot/fetch-metadata` (GitHub's own, pinned).

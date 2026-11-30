@@ -1,5 +1,6 @@
 # Checks every PR and push. On pushes to master, once checks pass:
 #   staging (deploy + browser tests against it)  →  production.
+# Dependabot PRs also run the browser tests and merge themselves if small (see `automerge`).
 # Third-party actions are pinned to commit SHAs (tags can be moved); Dependabot bumps them.
 name: CI
 
@@ -38,6 +39,71 @@ jobs:
       # Bundles the Worker and validates wrangler.jsonc without needing Cloudflare credentials.
       - run: pnpm --filter @fg/server exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-dry-run"
       - run: pnpm --filter @fg/server exec wrangler deploy --dry-run --env staging --outdir "$RUNNER_TEMP/worker-dry-run-staging"
+
+  # Dependabot PRs can merge without anyone looking, so they also run the browser tests
+  # before merging (against local dev servers; no Cloudflare secrets needed).
+  browser:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # `wrangler dev` serves the built web app as assets, so it must exist.
+      - run: pnpm turbo run build --filter=@fg/web
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:browser
+
+  # Merges Dependabot's npm minor and patch updates once the tests pass. Majors, minor
+  # bumps of 0.x packages (often breaking) and GitHub Actions updates wait for a person.
+  # (This private repo has no GitHub Pro, so built-in auto-merge isn't available.)
+  automerge:
+    needs: [check, browser]
+    # `actor` too: if a person pushes to the Dependabot branch, don't merge it for them.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # merge
+      pull-requests: write
+      actions: write # start the deploy run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Decide
+        id: decide
+        env:
+          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
+          UPDATES: ${{ steps.meta.outputs.updated-dependencies-json }}
+        # Every package in the PR must qualify; anything unrecognized is left for a person.
+        run: |
+          safe=$(jq 'length > 0 and all(.[];
+            .updateType == "version-update:semver-patch" or
+            (.updateType == "version-update:semver-minor"
+              and ((.newVersion // "") | test("^v?[1-9]"))))' <<<"$UPDATES")
+          [ "$ECOSYSTEM" = npm_and_yarn ] || safe=false
+          echo "safe=$safe" >>"$GITHUB_OUTPUT"
+          echo "Auto-merge: $safe" >>"$GITHUB_STEP_SUMMARY"
+      - name: Merge
+        if: steps.decide.outputs.safe == 'true'
+        # --match-head-commit: only merge the exact commit that was tested.
+        run: gh pr merge "${{ github.event.pull_request.number }}" --merge --match-head-commit "${{ github.event.pull_request.head.sha }}"
+      # A merge made with the workflow's own token doesn't trigger the `push` event, so
+      # start the staging → production pipeline explicitly.
+      - name: Deploy
+        if: steps.decide.outputs.safe == 'true'
+        run: gh workflow run ci.yml --ref master
 
   # Deploys to a separate staging Worker (own rooms) and runs the slower multi-device
   # Playwright tests against the real deployment. Production only deploys if this passes.

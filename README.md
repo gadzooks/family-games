@@ -41,7 +41,13 @@ plays a tic-tac-toe game over two WebSockets.
 ## Deploying (Cloudflare Workers Free plan)
 
 **Automatic:** GitHub Actions (`.github/workflows/ci.yml`) runs lint, typecheck, tests and build on
-every PR and push. Every push to `master` that passes then goes:
+every PR and push.
+
+**Dependabot:** weekly, with a 7-day cooldown. npm patch and minor updates run the browser tests too,
+then merge and deploy by themselves. Majors, `0.x` minor bumps and GitHub Actions updates wait for
+you to merge them. To pause auto-merge, delete the `automerge` job from `ci.yml`.
+
+Every push to `master` that passes then goes:
 
 1. **staging**: deployed to a separate Worker, `family-games-staging` (own rooms, never touches
    real games), smoke-tested, then the Playwright multi-device browser tests run against it.
