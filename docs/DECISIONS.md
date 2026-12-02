@@ -158,3 +158,9 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - npm **patch and minor** updates merge themselves after `check` and the browser tests pass, then go through staging to production. Majors, `0.x` minor bumps and GitHub Actions updates are merged by hand (the workflow token also isn't allowed to merge workflow-file changes).
 - 7-day Dependabot cooldown, so brand-new releases aren't shipped unattended. Security updates skip the cooldown.
 - Done in `ci.yml` because built-in auto-merge and required checks need GitHub Pro on a private repo. It uses one new action, `dependabot/fetch-metadata` (GitHub's own, pinned).
+
+## "How to play" walkthrough (2026-12-01)
+- 7 short cards for Qwixx, each with a tiny looping demo built from the real board pieces (mini rows, pen-stroke crosses, 3D dice). Scripted frames, no game state. Reduced motion shows each demo's final frame.
+- Opens by itself the first time a device sees a game being played (`fg:rules-seen:<gameId>` in localStorage). It comes back from the header's **?** button or the lobby's "How to play" link. Skip closes it at any point.
+- The walkthroughs live in the web app's registry (`gameRules`), not in `packages/games`: they are presentation, and the native app will want its own.
+- Native `<dialog>` + `showModal()` provides the backdrop, focus trap and Esc, so no modal library is needed.

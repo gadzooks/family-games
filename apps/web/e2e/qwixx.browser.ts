@@ -2,8 +2,10 @@
 // like a separate phone). Run with `pnpm test:browser`.
 import { type Browser, expect, type Page, test } from "@playwright/test";
 
-async function phone(browser: Browser): Promise<Page> {
+async function phone(browser: Browser, seenRules = true): Promise<Page> {
   const ctx = await browser.newContext(test.info().project.use);
+  // Most tests skip the first-time "How to play" walkthrough, as a returning player would.
+  if (seenRules) await ctx.addInitScript(() => localStorage.setItem("fg:rules-seen:qwixx", "1"));
   return ctx.newPage();
 }
 
@@ -146,4 +148,30 @@ test("spectators, view-as and tap hints", async ({ browser }) => {
   await expect(kiran.getByText("👀 Spectating")).toHaveCount(0);
   await asha.getByRole("button", { name: "Play again" }).click();
   await expect(kiran.getByText("Your sheet")).toBeVisible();
+});
+
+test("first-time players get the walkthrough once; ? brings it back", async ({ browser }) => {
+  const { pages } = await room(browser, ["Asha"]);
+  const [asha] = pages as [Page];
+  const newbie = await phone(browser, false);
+  await newbie.goto(asha.url());
+  await newbie.getByRole("textbox").fill("Ravi");
+  await newbie.getByRole("button", { name: "Join room" }).click();
+  await asha.getByRole("button", { name: /^Qwixx/ }).click();
+  await asha.getByRole("button", { name: "Start game" }).click();
+
+  const rules = newbie.getByRole("dialog", { name: "How to play Qwixx" });
+  await expect(rules).toBeVisible();
+  await expect(asha.getByRole("dialog")).toHaveCount(0); // Asha has seen it before
+  await expect(rules.getByRole("heading", { name: "Qwixx in 30 seconds" })).toBeVisible();
+  await rules.getByRole("button", { name: "Next" }).click();
+  await expect(rules.getByRole("heading", { name: "Cross off numbers" })).toBeVisible();
+  await rules.getByRole("button", { name: "Skip" }).click();
+  await expect(rules).toBeHidden();
+
+  await newbie.reload();
+  await expect(newbie.locator('[data-sheet="mine"]')).toBeVisible();
+  await expect(rules).toBeHidden();
+  await newbie.getByRole("button", { name: "How to play" }).click();
+  await expect(rules).toBeVisible();
 });

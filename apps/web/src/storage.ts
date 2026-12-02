@@ -24,3 +24,8 @@ export const saveName = (name: string) => set(NAME_KEY, name.trim());
 /** Seat token for a room: lets a refreshed tab reclaim the same seat. */
 export const savedToken = (code: string) => get(tokenKey(code)) ?? undefined;
 export const saveToken = (code: string, token: string) => set(tokenKey(code), token);
+
+const rulesKey = (gameId: string) => `fg:rules-seen:${gameId}`;
+/** Has this device already seen (or skipped) the "How to play" walkthrough for a game? */
+export const hasSeenRules = (gameId: string) => get(rulesKey(gameId)) !== null;
+export const markRulesSeen = (gameId: string) => set(rulesKey(gameId), "1");
