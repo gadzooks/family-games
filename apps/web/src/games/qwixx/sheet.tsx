@@ -137,7 +137,7 @@ function Penalties({ count, compact }: { count: number; compact: boolean }) {
   );
 }
 
-function Cross({ compact, pending = false }: { compact: boolean; pending?: boolean }) {
+export function Cross({ compact, pending = false }: { compact: boolean; pending?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -158,7 +158,7 @@ function Cross({ compact, pending = false }: { compact: boolean; pending?: boole
   );
 }
 
-function LockIcon({ compact }: { compact: boolean }) {
+export function LockIcon({ compact }: { compact: boolean }) {
   return (
     <svg viewBox="0 0 24 24" className={compact ? "size-3" : "size-4"} aria-hidden="true">
       <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />

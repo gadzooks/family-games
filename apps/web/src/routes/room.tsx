@@ -5,11 +5,12 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
 import { Reactions } from "../components/reactions";
+import { RulesDialog } from "../components/rules-dialog";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
-import { gameComponents } from "../games/registry";
+import { gameComponents, gameRules } from "../games/registry";
 import { useTurnCue } from "../hooks/use-turn-cue";
-import { savedName, saveName } from "../storage";
+import { hasSeenRules, markRulesSeen, savedName, saveName } from "../storage";
 import { useRoom } from "../store/room";
 
 type Exists = "checking" | "yes" | "no";
@@ -62,6 +63,19 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
 
   useTurnCue(!!me && state?.room.status === "playing" && (state.activePlayers ?? []).includes(me));
 
+  // "How to play": opens by itself the first time this device sees a game being played,
+  // and from the header's ? button (or the lobby link) any time after.
+  const [rulesFor, setRulesFor] = useState<string | null>(null);
+  const playingId = state && state.room.status !== "lobby" ? state.gameId : undefined;
+  useEffect(() => {
+    if (playingId && gameRules[playingId] && !hasSeenRules(playingId)) setRulesFor(playingId);
+  }, [playingId]);
+  const closeRules = () => {
+    if (rulesFor) markRulesSeen(rulesFor);
+    setRulesFor(null);
+  };
+  const rulesSteps = rulesFor ? gameRules[rulesFor] : undefined;
+
   if (joinError) {
     return (
       <Centered>
@@ -77,7 +91,10 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-4 pb-24">
       <ConnectionBanner />
-      <RoomHeader code={code} />
+      <RoomHeader
+        code={code}
+        onHelp={playingId && gameRules[playingId] ? () => setRulesFor(playingId) : undefined}
+      />
       {!state || !me ? (
         <Centered>Joining…</Centered>
       ) : (
@@ -85,7 +102,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
           <ViewingBanner state={state} me={me} />
           <Players state={state} me={me} />
           {state.room.status === "lobby" ? (
-            <Lobby state={state} me={me} />
+            <Lobby state={state} me={me} onRules={setRulesFor} />
           ) : (
             <GameArea state={state} me={me} />
           )}
@@ -98,11 +115,18 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
         <Reactions players={[...state.room.players, ...state.room.spectators]} me={me} />
       )}
       <ErrorToast />
+      {rulesFor && rulesSteps && (
+        <RulesDialog
+          gameName={getGame(rulesFor)?.name ?? rulesFor}
+          steps={rulesSteps}
+          onClose={closeRules}
+        />
+      )}
     </main>
   );
 }
 
-function RoomHeader({ code }: { code: string }) {
+function RoomHeader({ code, onHelp }: { code: string; onHelp?: () => void }) {
   const conn = useRoom((s) => s.conn);
   const [copied, setCopied] = useState(false);
 
@@ -125,19 +149,32 @@ function RoomHeader({ code }: { code: string }) {
       <Link to="/" className="font-display text-lg font-bold text-ink/50">
         ← Games
       </Link>
-      <button
-        type="button"
-        onClick={share}
-        className="flex items-center gap-2 rounded-full bg-white px-4 py-1.5 ring-2 ring-ink/10"
-        title="Share room link"
-      >
-        <span
-          className={`size-2.5 rounded-full ${conn === "open" ? "bg-leaf" : "animate-pulse bg-sun"}`}
-          title={conn}
-        />
-        <span className="font-mono text-lg font-bold tracking-[0.25em]">{code}</span>
-        <span className="text-xs font-semibold text-ink/50">{copied ? "Copied!" : "Share"}</span>
-      </button>
+      <div className="flex items-center gap-2">
+        {onHelp && (
+          <button
+            type="button"
+            onClick={onHelp}
+            className="flex size-9 items-center justify-center rounded-full bg-white font-display text-lg font-black ring-2 ring-ink/10"
+            title="How to play"
+            aria-label="How to play"
+          >
+            ?
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={share}
+          className="flex items-center gap-2 rounded-full bg-white px-4 py-1.5 ring-2 ring-ink/10"
+          title="Share room link"
+        >
+          <span
+            className={`size-2.5 rounded-full ${conn === "open" ? "bg-leaf" : "animate-pulse bg-sun"}`}
+            title={conn}
+          />
+          <span className="font-mono text-lg font-bold tracking-[0.25em]">{code}</span>
+          <span className="text-xs font-semibold text-ink/50">{copied ? "Copied!" : "Share"}</span>
+        </button>
+      </div>
     </header>
   );
 }
@@ -325,7 +362,15 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   );
 }
 
-function Lobby({ state, me }: { state: StateMessage; me: string }) {
+function Lobby({
+  state,
+  me,
+  onRules,
+}: {
+  state: StateMessage;
+  me: string;
+  onRules(gameId: string): void;
+}) {
   return (
     <section className="flex flex-col gap-6">
       <p className="text-center text-ink/60">
@@ -333,6 +378,20 @@ function Lobby({ state, me }: { state: StateMessage; me: string }) {
         can join.
       </p>
       <GamePicker state={state} me={me} label="Start game" />
+      <div className="flex justify-center gap-4">
+        {Object.values(games)
+          .filter((g) => gameRules[g.id])
+          .map((g) => (
+            <button
+              type="button"
+              key={g.id}
+              onClick={() => onRules(g.id)}
+              className="text-sm font-semibold text-ink/60 underline underline-offset-4"
+            >
+              How to play {g.name}
+            </button>
+          ))}
+      </div>
     </section>
   );
 }

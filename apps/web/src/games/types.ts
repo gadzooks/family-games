@@ -1,5 +1,5 @@
 import type { PublicPlayer } from "@fg/protocol";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 /** Props every game UI receives. Game components never touch the socket directly. */
 export interface GameProps<View = unknown, Action = unknown> {
@@ -26,3 +26,11 @@ export interface GameProps<View = unknown, Action = unknown> {
 
 // biome-ignore lint/suspicious/noExplicitAny: heterogeneous map of game components.
 export type AnyGameComponent = ComponentType<GameProps<any, any>>;
+
+/** One card of a game's "How to play" walkthrough (shown by components/rules-dialog.tsx). */
+export interface RuleStep {
+  title: string;
+  body: ReactNode;
+  /** A small looping animation that shows the rule in action (none for a text-only card). */
+  Demo?: ComponentType;
+}
