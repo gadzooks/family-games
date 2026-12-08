@@ -118,8 +118,8 @@ describe("badam saat bot choices", () => {
   });
 
   it("doesn't count it as proof if an unseen gift reached the player in between", () => {
-    // Asha holds back both 8♥ and 7♠. Kiran calls the 7♠ (right), so the bot and Kiran
-    // each give Asha a card. The bot can't see Kiran's gift — it might have been 8♥.
+    // Asha holds back both 8♥ and 7♠, then plays the 7♠. Kiran calls it (right), so the bot
+    // and Kiran each give Asha a card. The bot can't see Kiran's gift — it might be 8♥.
     let s = position(
       [
         ["H7", "H8", "S7", "C2", "C3"],
@@ -133,6 +133,9 @@ describe("badam saat bot choices", () => {
     s = step(s, B, { type: "pass" });
     s = step(s, C, { type: "pass" });
     s = step(s, A, { type: "pass" });
+    s = step(s, B, { type: "pass" });
+    s = step(s, C, { type: "pass" });
+    s = step(s, A, { type: "play", card: "S7" });
     s = step(s, C, { type: "call", target: A, card: "S7" });
     s = step(s, B, { type: "give", card: "D2" });
     s = step(s, C, { type: "give", card: "D3" });
@@ -176,7 +179,9 @@ describe("badam saat bot choices", () => {
       {},
       0,
     );
-    s = step(step(s, A, { type: "pass" }), C, { type: "call", target: A, card: "H8" });
+    for (const by of [A, B, C]) s = step(s, by, { type: "pass" });
+    s = step(s, A, { type: "play", card: "H8" });
+    s = step(s, C, { type: "call", target: A, card: "H8" });
     expect(badamBot(s, B, "medium", ctx)).toEqual({ type: "give", card: "HK" });
     const over = step(position([["H8"], ["HK"], ["CK"]], {}, 0), A, { type: "play", card: "H8" });
     expect(badamBot(over, B, "easy", ctx)).toEqual({ type: "ready" });

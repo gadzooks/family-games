@@ -124,7 +124,10 @@ export function join(
   const player: Player = { ...newIdentity(), name, connected: true };
   if (wantSpectate || room.status === "playing" || room.players.length >= MAX_ROOM_PLAYERS) {
     if (watchingBlocked(room)) {
-      return fail("NO_SPECTATORS", "This game can't be watched — join when it's over");
+      return fail(
+        "NO_SPECTATORS",
+        "This game can't be watched — open the link again once it's over",
+      );
     }
     if (spectators.length >= MAX_SPECTATORS) return fail("ROOM_FULL", "This room is full");
     return { room: bump(room, { spectators: [...spectators, player] }), player, role: "spectator" };

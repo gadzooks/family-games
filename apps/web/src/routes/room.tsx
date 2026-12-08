@@ -340,10 +340,11 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
     state.gameId ?? (hasBots ? options.find((g) => g.bot) : options[0])?.id ?? "",
   );
   const def = getGame(gameId);
-  // Adding a computer switches the pick to a game that can seat it.
+  // Adding a computer switches the pick to a game that can seat it, so "is the table
+  // full?" is asked of that game, not of one (like tic-tac-toe) that can't seat bots.
+  const botGame = def?.bot ? def : options.find((g) => g.bot);
   const onAddBot = () => {
-    const botGame = options.find((g) => g.bot)?.id;
-    if (!def?.bot && botGame) setGameId(botGame);
+    if (!def?.bot && botGame) setGameId(botGame.id);
   };
 
   if (!isHost) {
@@ -386,7 +387,11 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
           </button>
         ))}
       </div>
-      <Computers state={state} onAdd={onAddBot} full={!!def && connected >= def.maxPlayers} />
+      <Computers
+        state={state}
+        onAdd={onAddBot}
+        full={!!botGame && connected >= botGame.maxPlayers}
+      />
       <Button
         disabled={!fits || conn !== "open"}
         onClick={() => send(isRematch ? { type: "rematch" } : { type: "start", gameId })}

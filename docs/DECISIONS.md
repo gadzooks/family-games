@@ -217,3 +217,9 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **Bots call only on their own turn.** The server moves only bots that are in `activePlayers`. Letting them call off-turn would need a room-layer change, which isn't worth it.
 - **The lobby's "Add computer" button turns off when the chosen game's table is full.** That keeps Badam Saat to 3–4 seats (1–3 bots beside at least one human). The server still enforces player counts at `start`.
 
+## Review fixes (2026-12-07)
+- **A call must name a card the target has already put on the table.** Free calls on any card would let a modified client probe which cards someone is still holding, because the answer reveals a hold-back. This matches the family's own example (call after they finally play it) and what the UI already offered.
+- **Skipping an absent player plays their costliest playable card and passes only when nothing fits.** Always passing recorded hold-backs against someone who wasn't there and could stall a round on their cards. Bots use the same fallback.
+- **A bot's hold-back allowance counts every card a pass would record**, since one pass records all playable cards at once.
+- **"Add computer" checks whether the table is full against the game the computer would join**, not tic-tac-toe, which is selected by default and has only 2 seats.
+

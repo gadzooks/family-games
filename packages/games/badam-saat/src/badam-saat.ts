@@ -321,6 +321,11 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
         if (s.phase !== "play") return "You can only call during play";
         if (action.target === by) return "You can't call yourself";
         if (!s.seats.includes(action.target)) return "That player isn't in this game";
+        // Only a card the target has put on the table can be called. Otherwise a free call
+        // would let anyone probe which cards somebody is still sitting on.
+        if (s.playedBy[action.card] !== action.target) {
+          return "You can only call a card they've played";
+        }
         if (alreadyCalled(s.log, action.target, action.card)) {
           return "Someone already called that card";
         }
@@ -438,9 +443,14 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
 
   skipAction(s, player) {
     switch (s.phase) {
-      case "play":
+      case "play": {
         if (currentPlayer(s) !== player) return null;
-        return s.lanes.H ? { type: "pass" } : { type: "play", card: OPENER };
+        // Play the costliest card that fits (7♥ first of all). Passing for an absent player
+        // would record hold-backs against them and could stall the round on their cards.
+        const legal = legalCards(s.lanes, s.hands[player] ?? []);
+        const best = [...legal].sort((a, b) => cardPoints(b) - cardPoints(a))[0];
+        return best ? { type: "play", card: best } : { type: "pass" };
+      }
       case "give": {
         // Hand over the most expensive card — the kindest choice for the absent player.
         const hand = s.hands[player] ?? [];

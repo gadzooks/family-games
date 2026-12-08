@@ -159,7 +159,9 @@ function choosePlay(view: BadamView, level: BotLevel, ctx: GameCtx): BadamAction
   // Hold back when every option only helps the others: none leads to my own cards,
   // and even the least generous one would open several doors for everyone else.
   const hold = HOLD[level];
-  if (hold && view.hand.length >= hold.minHand && view.myHoldbacks.length < hold.maxHeld) {
+  // One pass records every playable card, so all of them count against the allowance.
+  const allowance = hold ? hold.maxHeld - view.myHoldbacks.length : 0;
+  if (hold && view.hand.length >= hold.minHand && legal.length <= allowance) {
     const reaches = legal.map((c) => reach(view, c));
     const allSelfless = reaches.every((r) => r.mine === 0);
     const leastHelp = Math.min(...reaches.map((r) => r.theirs));

@@ -254,7 +254,7 @@ Sevens with house rules. The game has hidden hands and **no spectators**, and al
 - **You may pass even if you hold a legal card.** The server secretly records each card that was playable at that moment as a **hold-back** `(player, card)`.
 
 **Calling**
-- At any time during play, not just on your turn, any player may call `(target, card)`, meaning "you held this card back".
+- At any time during play, not just on your turn, any player may call `(target, card)` on a card the target has played, meaning "you held this card back".
 - **True:** every other player, the caller included, picks 1 card from their own hand and gives it to the target. Play pauses (`give` phase) until all gifts are in. Only the giver and the receiver see which card was given.
 - **False:** no penalty for now. The `call` branch in `apply` is where a penalty would go.
 - Each `(target, card)` pair can be called once. Results are public.

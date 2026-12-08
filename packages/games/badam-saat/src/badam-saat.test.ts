@@ -29,6 +29,12 @@ function act(s: BadamState, by: PlayerId, action: BadamAction): BadamState {
 }
 const why = (s: BadamState, by: PlayerId, action: BadamAction) => badamSaat.validate(s, action, by);
 
+/** Three-player hold-back: A passes on 8♥, B and C pass, then A plays 8♥ (now callable). */
+function heldBackThenPlayed(s: BadamState): BadamState {
+  for (const by of [A, B, C]) s = act(s, by, { type: "pass" });
+  return act(s, A, { type: "play", card: "H8" });
+}
+
 /**
  * A hand-built play-phase position: given hands, given lanes, `turn` = seat index.
  * Hands are listed seat by seat.
@@ -133,7 +139,7 @@ describe("passing and calling", () => {
       ["H6", "D4", "DK"],
       ["S3", "CQ", "C5"],
     ]);
-    s = act(s, A, { type: "pass" }); // A held back H8
+    s = heldBackThenPlayed(s);
     // C calls out of turn (it is B's turn).
     s = act(s, C, { type: "call", target: A, card: "H8" });
     expect(s.phase).toBe("give");
@@ -147,7 +153,7 @@ describe("passing and calling", () => {
     s = act(s, C, { type: "give", card: "CQ" });
     expect(s.phase).toBe("play");
     expect(s.give).toBeNull();
-    expect(s.hands[A]).toHaveLength(5);
+    expect(s.hands[A]).toHaveLength(4);
     expect(s.hands[A]).toEqual(expect.arrayContaining(["DK", "CQ"]));
     expect(s.hands[B]).not.toContain("DK");
     expect(s.turn).toBe(1); // still B's turn
@@ -160,12 +166,12 @@ describe("passing and calling", () => {
       ["H6", "D4"],
       ["S3", "C5"],
     ]);
-    s = act(s, A, { type: "pass" });
-    const wrong = act(s, B, { type: "call", target: A, card: "C9" });
+    s = act(s, A, { type: "play", card: "H8" }); // played at once: nothing held back
+    const wrong = act(s, B, { type: "call", target: A, card: "H8" });
     expect(wrong.phase).toBe("play");
     expect(wrong.hands).toEqual(s.hands);
     expect(wrong.log.at(-1)).toMatchObject({ t: "call", correct: false });
-    expect(why(wrong, C, { type: "call", target: A, card: "C9" })).toMatch(/already/);
+    expect(why(wrong, C, { type: "call", target: A, card: "H8" })).toMatch(/already/);
     expect(why(wrong, B, { type: "call", target: B, card: "H6" })).toMatch(/yourself/);
     expect(why(wrong, B, { type: "call", target: "nobody", card: "H6" })).not.toBeNull();
   });
@@ -185,8 +191,8 @@ describe("passing and calling", () => {
   });
 
   it("players down to their last card don't give", () => {
-    let s = position([["H8", "C9"], ["D4"], ["S3", "C5"]]);
-    s = act(s, A, { type: "pass" });
+    let s = position([["H8", "C9", "S2"], ["D4"], ["S3", "C5"]]);
+    s = heldBackThenPlayed(s);
     s = act(s, C, { type: "call", target: A, card: "H8" });
     expect(s.give?.waiting).toEqual([C]);
   });
@@ -197,9 +203,20 @@ describe("passing and calling", () => {
       ["D4", "D5"],
       ["S3", "C5"],
     ]);
-    s = act(s, A, { type: "pass" });
+    s = heldBackThenPlayed({ ...s, hands: { ...s.hands, [A]: ["H8", "C9", "S2"] } });
     s = act(s, B, { type: "call", target: A, card: "H8" });
     expect(why(s, C, { type: "call", target: B, card: "D4" })).toMatch(/during play/);
+  });
+
+  it("only cards the target has put on the table can be called", () => {
+    let s = position([
+      ["H8", "C9", "S2"],
+      ["D4", "D5"],
+      ["S3", "C5"],
+    ]);
+    s = act(s, A, { type: "pass" }); // A is sitting on 8♥, but hasn't played it
+    expect(why(s, B, { type: "call", target: A, card: "H8" })).toMatch(/played/);
+    expect(why(s, B, { type: "call", target: C, card: "H7" })).toMatch(/played/);
   });
 });
 
@@ -283,7 +300,7 @@ describe("viewFor", () => {
       ["H6", "D4", "DK"],
       ["S3", "CQ", "C5"],
     ]);
-    s = act(s, A, { type: "pass" });
+    s = heldBackThenPlayed({ ...s, hands: { ...s.hands, [A]: ["H8", "C9", "S2"] } });
     s = act(s, C, { type: "call", target: A, card: "H8" });
     s = act(s, B, { type: "give", card: "DK" });
     const gift = (p: PlayerId) => badamSaat.viewFor(s, p).log.find((e) => e.t === "give");
@@ -305,7 +322,7 @@ describe("viewFor", () => {
 });
 
 describe("skipAction", () => {
-  it("opens with 7♥, otherwise passes; gives the costliest card; readies up", () => {
+  it("plays the costliest card that fits, else passes; gives the costliest card", () => {
     const opening = position([["H7", "C9"], ["H6"], ["S3"]], { H: null });
     expect(badamSaat.skipAction?.(opening, A)).toEqual({ type: "play", card: "H7" });
     expect(badamSaat.skipAction?.(opening, B)).toBeNull();
@@ -314,8 +331,10 @@ describe("skipAction", () => {
       ["H6", "D7", "DK"],
       ["S3", "CQ"],
     ]);
-    expect(badamSaat.skipAction?.(s, A)).toEqual({ type: "pass" });
-    s = act(act(s, A, { type: "pass" }), C, { type: "call", target: A, card: "H8" });
+    expect(badamSaat.skipAction?.(s, A)).toEqual({ type: "play", card: "H8" });
+    expect(badamSaat.skipAction?.({ ...s, turn: 2 }, C)).toEqual({ type: "pass" });
+    s = heldBackThenPlayed({ ...s, hands: { ...s.hands, [A]: ["H8", "C9", "S2"] } });
+    s = act(s, C, { type: "call", target: A, card: "H8" });
     expect(badamSaat.skipAction?.(s, B)).toEqual({ type: "give", card: "DK" });
   });
 });
