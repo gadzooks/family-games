@@ -95,7 +95,7 @@ test("tapping a game offers solo with computers or a room to wait in", async ({ 
 
   // Solo: the room fills with computers and the game starts on its own.
   await asha.locator("[data-game-tile=fivethreetwo]").click();
-  await asha.getByRole("button", { name: /Play now with computers/ }).click();
+  await asha.getByRole("button", { name: /^Play now/ }).click();
   await asha.waitForURL(/\/room\/[A-Z]{4}$/);
   await expect(asha.locator("[data-hand] button").first()).toBeVisible({ timeout: 10_000 });
   await expect(asha.locator("[data-game-panel]")).toHaveCount(0);
@@ -104,7 +104,7 @@ test("tapping a game offers solo with computers or a room to wait in", async ({ 
   // With family: lobby with the game already picked, and computers can still be added.
   await asha.goto("/");
   await asha.locator("[data-game-tile=qwixx]").click();
-  await asha.getByRole("button", { name: /invite family/ }).click();
+  await asha.getByRole("button", { name: /^Wait for family/ }).click();
   await asha.waitForURL(/\/room\/[A-Z]{4}$/);
   await expect(asha.locator("[data-game-panel=qwixx]")).toHaveAttribute("aria-pressed", "true");
   await asha.getByRole("button", { name: /Add computer/ }).click();
@@ -113,6 +113,6 @@ test("tapping a game offers solo with computers or a room to wait in", async ({ 
   // Tic-tac-toe has no computer players, so only the room option shows.
   await asha.goto("/");
   await asha.locator("[data-game-tile=tictactoe]").click();
-  await expect(asha.getByRole("button", { name: /Play now with computers/ })).toHaveCount(0);
-  await expect(asha.getByRole("button", { name: /invite family/ })).toBeVisible();
+  await expect(asha.getByRole("button", { name: /^Play now/ })).toHaveCount(0);
+  await expect(asha.getByRole("button", { name: /^Wait for family/ })).toBeVisible();
 });

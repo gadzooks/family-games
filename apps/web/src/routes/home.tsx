@@ -4,8 +4,8 @@ import { parseRoomCode } from "@fg/protocol";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button, inputClass } from "../components/ui";
-import { GAME_BLURB, GameArt } from "../games/art";
-import type { PlayIntent } from "../play-intent";
+import { GAME_BG, GAME_BLURB, GameArt } from "../games/art";
+import { type PlayIntent, soloSeats } from "../play-intent";
 import { forgetEverything, savedLastRoom, savedName, saveName } from "../storage";
 
 /** Where each collage tile sits: a tilt, and a nudge so the grid looks tossed down. */
@@ -204,7 +204,13 @@ function Collage({ onPick }: { onPick(gameId: string): void }) {
   );
 }
 
-/** Bottom sheet after tapping a game: play now against computers, or open a room for family. */
+/** Games drawn on a light background need dark text on the sheet's coloured header. */
+const LIGHT_ART = new Set(["qwixx", "tictactoe"]);
+
+/**
+ * Bottom sheet after tapping a game: the tile is "picked up" into a header in the game's
+ * own colours, and below it two ways to sit down, each showing who'll be at the table.
+ */
 function PlaySheet({
   gameId,
   name,
@@ -233,71 +239,153 @@ function PlaySheet({
   if (!def) return null;
   const count =
     def.minPlayers === def.maxPlayers ? `${def.minPlayers}` : `${def.minPlayers}–${def.maxPlayers}`;
+  const computers = soloSeats(def.id) - 1;
+  const light = LIGHT_ART.has(def.id);
+  const me = name.trim() || "You";
   return (
     // Native <dialog>: showModal() gives the backdrop, focus trap and Esc for free.
-    // A tap on the backdrop lands on the <dialog> itself (the panel inside stops it).
+    // A tap on the backdrop lands on the <dialog> itself, so close only then.
     <dialog
       ref={ref}
       aria-label={`Play ${def.name}`}
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={() => {}}
-      className="mx-auto mt-auto mb-0 w-full max-w-sm rounded-t-3xl bg-paper p-0 text-ink shadow-2xl backdrop:bg-ink/40"
+      className="mx-auto mt-auto mb-0 w-full max-w-sm overflow-visible bg-transparent p-0 text-ink backdrop:bg-ink/45 motion-safe:animate-sheet-up"
     >
-      <div className="flex flex-col gap-4 p-5 pb-8">
-        <div className="flex items-center gap-3">
-          <GameArt gameId={def.id} small className="h-16 w-20 shrink-0 rounded-xl" />
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="font-display text-2xl font-black">{def.name}</p>
-            <p className="truncate text-sm text-ink/60">
-              {GAME_BLURB[def.id]} · {count} players
+      <div className="overflow-hidden rounded-t-[2rem] bg-paper shadow-2xl">
+        {/* The picked-up photo: the game's colours, its art tilted as on the table. */}
+        <header
+          className={`relative flex items-end gap-4 px-5 pt-5 pb-4 ${GAME_BG[def.id] ?? ""} ${
+            light ? "text-ink" : "text-paper"
+          }`}
+        >
+          <div
+            className="-mb-9 w-32 shrink-0 rounded-2xl bg-paper p-1 shadow-xl ring-1 ring-ink/10 motion-safe:animate-photo-drop"
+            style={{ rotate: "-5deg" }}
+          >
+            <GameArt gameId={def.id} small className="h-24 rounded-xl" />
+          </div>
+          <div className="min-w-0 flex-1 pr-8 pb-1">
+            <h2 className="font-display text-[1.75rem] font-black leading-[0.95] tracking-tight text-balance">
+              {def.name}
+            </h2>
+            <p className={`mt-1.5 text-sm leading-snug ${light ? "text-ink/70" : "text-paper/80"}`}>
+              {GAME_BLURB[def.id]}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="self-start text-2xl leading-none text-ink/40"
+            className={`absolute top-3 right-3 flex size-9 items-center justify-center rounded-full text-lg font-bold ${
+              light ? "bg-ink/10 text-ink" : "bg-paper/15 text-paper"
+            }`}
           >
             ✕
           </button>
-        </div>
+        </header>
 
-        {askName && (
-          <input
-            className={inputClass}
-            value={name}
-            onChange={(e) => onName(e.target.value)}
-            maxLength={24}
-            autoComplete="nickname"
-            placeholder="Your name"
-            aria-label="Your name for this game"
-          />
-        )}
-
-        {def.bot && (
-          <Button onClick={() => onPlay(true)} disabled={busy}>
-            🤖 Play now with computers
-          </Button>
-        )}
-        <Button
-          variant={def.bot ? "secondary" : "primary"}
-          onClick={() => onPlay(false)}
-          disabled={busy}
-        >
-          👪 Create a room &amp; invite family
-        </Button>
-        <p className="text-center text-xs text-ink/50">
-          {def.bot
-            ? "In a room you can still add computers while you wait."
-            : `${def.name} is for people only — share the room code.`}
-        </p>
-        {error && (
-          <p role="alert" className="font-medium text-berry">
-            {error}
+        <div className="flex flex-col gap-3 px-5 pt-11 pb-8">
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-ink/45">
+            {count} players
           </p>
-        )}
+
+          {askName && (
+            <input
+              className={inputClass}
+              value={name}
+              onChange={(e) => onName(e.target.value)}
+              maxLength={24}
+              autoComplete="nickname"
+              placeholder="Your name"
+              aria-label="Your name for this game"
+            />
+          )}
+
+          {def.bot && (
+            <Choice
+              primary
+              title="Play now"
+              note={`${computers} computer${computers === 1 ? "" : "s"}, dealt now`}
+              seats={[me, ...Array<string>(computers).fill("🤖")]}
+              disabled={busy}
+              onClick={() => onPlay(true)}
+            />
+          )}
+          <Choice
+            primary={!def.bot}
+            title="Wait for family"
+            note={def.bot ? "Share a code; add computers later" : "Share a room code"}
+            seats={[me, ...Array<string>(def.minPlayers - 1).fill("")]}
+            disabled={busy}
+            onClick={() => onPlay(false)}
+          />
+
+          {error && (
+            <p role="alert" className="font-medium text-berry">
+              {error}
+            </p>
+          )}
+        </div>
       </div>
     </dialog>
+  );
+}
+
+/**
+ * One way to sit down. The row of seats shows the table you'll get: your initial, a 🤖
+ * per computer, or a dashed empty chair waiting for family.
+ */
+function Choice({
+  primary = false,
+  title,
+  note,
+  seats,
+  disabled,
+  onClick,
+}: {
+  primary?: boolean;
+  title: string;
+  note: string;
+  seats: string[];
+  disabled: boolean;
+  onClick(): void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`group flex items-center gap-3 rounded-3xl px-4 py-3.5 text-left transition active:scale-[0.98] disabled:opacity-50 ${
+        primary ? "bg-ink text-paper shadow-lg" : "text-ink ring-2 ring-ink/12 hover:ring-ink/30"
+      }`}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block font-display text-xl font-black leading-tight">{title}</span>
+        <span className={`block text-sm leading-snug ${primary ? "text-paper/65" : "text-ink/55"}`}>
+          {note}
+        </span>
+      </span>
+      <span className="flex shrink-0 gap-1" aria-hidden="true">
+        {seats.map((s, i) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: seats are positional.
+            key={i}
+            className={`flex size-7 items-center justify-center rounded-full text-[0.8rem] font-black ${
+              s === ""
+                ? `border-2 border-dashed ${primary ? "border-paper/40" : "border-ink/25 bg-paper"}`
+                : i === 0
+                  ? "bg-sun text-ink"
+                  : primary
+                    ? "bg-paper/15"
+                    : "bg-ink/8"
+            }`}
+          >
+            {i === 0 ? s.slice(0, 1).toUpperCase() : s}
+          </span>
+        ))}
+      </span>
+    </button>
   );
 }

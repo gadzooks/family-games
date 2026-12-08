@@ -290,6 +290,23 @@ body {
       scale: 0.6;
     }
   }
+  /* Home "play" sheet: rises from the bottom and settles (ease-out-expo, no overshoot);
+     the game's photo inside drops in a beat later, tilted as on the collage. */
+  --animate-sheet-up: sheet-up 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  @keyframes sheet-up {
+    from {
+      translate: 0 100%;
+    }
+  }
+  --animate-photo-drop: photo-drop 520ms 80ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  @keyframes photo-drop {
+    from {
+      opacity: 0;
+      translate: 0 1.5rem;
+      rotate: 0deg;
+      scale: 0.85;
+    }
+  }
   /* Undo bar: slides up, then its timer strip runs down (duration set inline). */
   --animate-undo-in: undo-in 220ms ease-out both;
   @keyframes undo-in {
