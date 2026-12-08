@@ -2,6 +2,10 @@ import type { ZodType } from "zod";
 
 export type PlayerId = string;
 
+/** How well computer players play. One level applies to every bot in a room. */
+export const BOT_LEVELS = ["easy", "medium", "hard"] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];
+
 /**
  * Everything impure a game may need, passed in by the caller.
  * Game code must never call Math.random / Date.now itself — that keeps rules
@@ -54,6 +58,13 @@ export interface GameDefinition<State, Action, View = State, Options = unknown> 
    * Games without it can't be unblocked this way.
    */
   skipAction?(state: State, player: PlayerId): Action | null;
+
+  /**
+   * Optional. The move a computer player makes right now, or null if it has nothing to do.
+   * Must be pure; any randomness comes from `ctx.random`. Games without it can't seat bots.
+   * The returned action still goes through validate() like any human's.
+   */
+  bot?(state: State, player: PlayerId, level: BotLevel, ctx: GameCtx): Action | null;
 
   /** Zod schema for this game's actions — server validates the shape before calling validate(). */
   actionSchema: ZodType<Action>;

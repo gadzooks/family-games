@@ -77,8 +77,8 @@ class Client {
   error(code: string) {
     return this.next((m) => m.type === "error" && m.code === code);
   }
-  state(pred: (s: StateMessage) => boolean = () => true) {
-    return this.next((m): m is StateMessage => m.type === "state" && pred(m));
+  state(pred: (s: StateMessage) => boolean = () => true, ms?: number) {
+    return this.next((m): m is StateMessage => m.type === "state" && pred(m), ms);
   }
 
   close(): Promise<void> {
@@ -283,4 +283,36 @@ describe("reactions", () => {
     await asha.error("BAD_MESSAGE");
     await Promise.all([asha.close(), ravi.close()]);
   });
+});
+
+describe("computer players", () => {
+  it("a bot added by the host plays its Qwixx moves on its own (via the DO alarm)", async () => {
+    const asha = await Client.connect(await createRoom());
+    asha.send({ type: "hello", name: "Asha" });
+    const A = (await asha.welcome()).playerId;
+    await asha.state();
+
+    asha.send({ type: "addBot" });
+    asha.send({ type: "setBotLevel", level: "hard" });
+    const lobby = await asha.state((s) => s.room.botLevel === "hard");
+    const bot = lobby.room.players.find((p) => p.bot);
+    expect(bot).toMatchObject({ connected: true, bot: true });
+    const B = bot?.id as string;
+
+    asha.send({ type: "start", gameId: "tictactoe" });
+    await asha.error("BOTS_UNSUPPORTED");
+    asha.send({ type: "start", gameId: "qwixx" });
+    await asha.state((s) => s.room.status === "playing");
+
+    // Asha rolls and passes; the bot answers the white dice by itself, after a pause
+    // for the dice animation, without any message from us.
+    asha.send({ type: "action", action: { type: "roll" } });
+    asha.send({ type: "action", action: { type: "passWhite" } });
+    type Q = { whiteSubmitted: string[]; phase: string };
+    const after = await asha.state((s) => (s.view as Q).whiteSubmitted.includes(B), 20_000);
+    expect((after.view as Q).phase).toBe("color");
+    expect(after.activePlayers).toEqual([A]);
+
+    await asha.close();
+  }, 30_000);
 });

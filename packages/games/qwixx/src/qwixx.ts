@@ -1,5 +1,8 @@
 import { type GameCtx, type GameDefinition, type PlayerId, rollDie } from "@fg/engine";
 import { z } from "zod";
+// Circular import (bot.ts uses helpers from here). Safe: qwixxBot is only called
+// at play time, long after both modules have finished loading.
+import { qwixxBot } from "./bot";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -321,6 +324,11 @@ export const qwixx: GameDefinition<QwixxState, QwixxAction> = {
       { type: "passColor" },
     ];
     return candidates.find((a) => qwixx.validate(state, a, player) === null) ?? null;
+  },
+
+  // Computer players (see bot.ts).
+  bot(state, player, level, ctx) {
+    return qwixxBot(state, player, level, ctx);
   },
 
   // Qwixx has no hidden information; every sheet is public.

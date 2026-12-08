@@ -9,12 +9,17 @@ import {
 import { newIdentity, serverCtx } from "./ids";
 import {
   act,
+  addBot,
+  botStep,
   chat,
   createRoom,
+  dueBots,
   isError,
   join,
   type RoomState,
   rematch,
+  removeBot,
+  setBotLevel,
   setConnected,
   sit,
   skip,
@@ -24,6 +29,14 @@ import {
 
 /** A room with nobody connected for this long is deleted (and its code can be reused). */
 const ROOM_IDLE_MS = 24 * 60 * 60 * 1000;
+/** How long a computer player "thinks" before moving, so humans can follow along. */
+const BOT_THINK_MS = { min: 900, max: 1800 };
+/**
+ * Extra wait when a bot acts on fresh dice: the web app's roll animation takes up to
+ * ~4 s, and a bot shouldn't cross a number before the dice have landed on screen.
+ * Kept here (not in the game) because it's about pacing for viewers, not the rules.
+ */
+const AFTER_ROLL_MS = 4000;
 /** Minimum gap between one player's emoji reactions; faster ones are dropped. */
 const REACTION_GAP_MS = 500;
 
@@ -43,6 +56,8 @@ interface Attachment {
  */
 export class GameRoom extends DurableObject<Env> {
   private room: RoomState | null = null;
+  /** When the pending bot move is due (epoch ms), or null. Mirrored in storage. */
+  private botDueAt: number | null = null;
   /** In memory only: forgetting this on hibernation is harmless. */
   private lastReaction = new Map<string, number>();
 
@@ -51,6 +66,7 @@ export class GameRoom extends DurableObject<Env> {
     // Holds back all events until the room is loaded (also after waking from hibernation).
     ctx.blockConcurrencyWhile(async () => {
       this.room = (await ctx.storage.get<RoomState>("room")) ?? null;
+      this.botDueAt = (await ctx.storage.get<number>("botDueAt")) ?? null;
     });
     // Keep-alive: the runtime answers the literal text "ping" with "pong" itself,
     // without waking this object from hibernation or calling webSocketMessage.
@@ -138,6 +154,18 @@ export class GameRoom extends DurableObject<Env> {
         const out = sit(room, playerId);
         return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
       }
+      case "addBot": {
+        const out = addBot(room, playerId, newIdentity);
+        return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
+      }
+      case "removeBot": {
+        const out = removeBot(room, playerId, msg.playerId);
+        return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
+      }
+      case "setBotLevel": {
+        const out = setBotLevel(room, playerId, msg.level);
+        return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
+      }
       case "skip": {
         const out = skip(room, playerId, serverCtx());
         return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
@@ -196,6 +224,17 @@ export class GameRoom extends DurableObject<Env> {
    * so it only fires after a full idle day.
    */
   override async alarm(): Promise<void> {
+    // One alarm, two jobs: a pending bot move, or the idle-room cleanup.
+    // The alarm is only ever set for the bot's due time while one is pending, so just
+    // move. (Don't compare with Date.now(): the Workers clock is coarse, and re-setting
+    // the alarm for the moment that just fired can leave no alarm at all.)
+    if (this.botDueAt !== null && this.room) {
+      await this.setBotDue(null);
+      const out = botStep(this.room, serverCtx());
+      if (out && !isError(out)) await this.commit(out.room);
+      else await this.scheduleNext(this.room);
+      return;
+    }
     const anyoneHere = this.ctx
       .getWebSockets()
       .some((ws) => (ws.deserializeAttachment() as Attachment).playerId !== null);
@@ -208,13 +247,44 @@ export class GameRoom extends DurableObject<Env> {
     this.room = null;
   }
 
-  /** Persist, then send every joined socket its own view. */
+  /** Persist, send every joined socket its own view, then wake any bot that's up next. */
   private async commit(room: RoomState): Promise<void> {
+    const prev = this.room;
     await this.save(room);
     for (const ws of this.ctx.getWebSockets()) {
       const { playerId } = ws.deserializeAttachment() as Attachment;
       if (playerId) send(ws, stateFor(room, playerId));
     }
+    await this.scheduleNext(room, prev);
+  }
+
+  /**
+   * Computer players move from the alarm, not setTimeout: an alarm is stored with the
+   * object, so it fires (waking the DO from hibernation, or after an eviction) even if
+   * nothing else happens. A timer would be lost whenever the instance is.
+   *
+   * A bot move that's already scheduled is left alone, so a human acting in the
+   * meantime doesn't keep pushing the bots back.
+   */
+  private async scheduleNext(room: RoomState, prev?: RoomState | null): Promise<void> {
+    if (dueBots(room).length === 0) {
+      if (this.botDueAt !== null) {
+        await this.setBotDue(null);
+        await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS);
+      }
+      return;
+    }
+    if (this.botDueAt !== null) return;
+    const think = BOT_THINK_MS.min + Math.random() * (BOT_THINK_MS.max - BOT_THINK_MS.min);
+    const due = Math.round(Date.now() + think + (freshRoll(prev, room) ? AFTER_ROLL_MS : 0));
+    await this.setBotDue(due);
+    await this.ctx.storage.setAlarm(due);
+  }
+
+  private async setBotDue(at: number | null): Promise<void> {
+    this.botDueAt = at;
+    if (at === null) await this.ctx.storage.delete("botDueAt");
+    else await this.ctx.storage.put("botDueAt", at);
   }
 
   /** Send the same message to every joined socket. */
@@ -227,8 +297,19 @@ export class GameRoom extends DurableObject<Env> {
   private async save(room: RoomState): Promise<void> {
     this.room = room;
     await this.ctx.storage.put("room", room);
-    await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS);
+    // While a bot move is pending the alarm belongs to it; the idle alarm is set again after.
+    if (this.botDueAt === null) await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS);
   }
+}
+
+/**
+ * Did dice just get rolled? Game-agnostic guess: the game view has a `dice` field and
+ * it changed. (Games without dice never match, and just get the normal think time.)
+ */
+function freshRoll(prev: RoomState | null | undefined, next: RoomState): boolean {
+  const dice = (r: RoomState | null | undefined) =>
+    JSON.stringify((r?.game?.state as { dice?: unknown } | undefined)?.dice ?? null);
+  return next.game !== undefined && dice(next) !== "null" && dice(prev) !== dice(next);
 }
 
 function send(ws: WebSocket, msg: ServerMessage): void {

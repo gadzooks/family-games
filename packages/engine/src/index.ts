@@ -1,2 +1,10 @@
 export { createSeededRandom, createTestCtx, rollDie } from "./random";
-export type { AnyGameDefinition, GameCtx, GameDefinition, GameResult, PlayerId } from "./types";
+export type {
+  AnyGameDefinition,
+  BotLevel,
+  GameCtx,
+  GameDefinition,
+  GameResult,
+  PlayerId,
+} from "./types";
+export { BOT_LEVELS } from "./types";
