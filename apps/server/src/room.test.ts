@@ -585,3 +585,44 @@ describe("pace (fast computers, hurry)", () => {
     expect(canHurry(out.room, out.player.id)).toBe(false);
   });
 });
+
+describe("game options", () => {
+  function twoPlayers() {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    return { room, host: ids[0] as string };
+  }
+  type Sari = { options: { quickStart: boolean; mustCapture: boolean; partners: boolean } };
+  const sariOptions = (r: RoomState) => (r.game?.state as Sari | undefined)?.options;
+
+  it("are parsed with the game's schema, defaults filled in, and kept with the game", () => {
+    const { room, host } = twoPlayers();
+    const r = ok(start(room, host, "saripat", ctx, { quickStart: true }));
+    const opts = { quickStart: true, mustCapture: false, partners: false };
+    expect(r.game?.options).toEqual(opts);
+    expect(sariOptions(r)).toEqual(opts);
+    // No options at all: every default.
+    const plain = ok(start(room, host, "saripat", ctx));
+    expect(sariOptions(plain)?.quickStart).toBe(false);
+  });
+
+  it("that don't fit the schema are refused", () => {
+    const { room, host } = twoPlayers();
+    expect(start(room, host, "saripat", ctx, { quickStart: "yes" })).toMatchObject({
+      error: "BAD_OPTIONS",
+    });
+  });
+
+  it("carry over to a rematch", () => {
+    const { room, host } = twoPlayers();
+    const r = ok(start(room, host, "saripat", ctx, { mustCapture: true }));
+    const over = { ...r, status: "over" as const };
+    const again = ok(rematch(over, host, ctx));
+    expect(sariOptions(again)?.mustCapture).toBe(true);
+  });
+
+  it("are ignored by games without a schema", () => {
+    const { room, host } = twoPlayers();
+    const r = ok(start(room, host, "tictactoe", ctx, { anything: 1 }));
+    expect(r.game?.options).toBeUndefined();
+  });
+});

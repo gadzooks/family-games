@@ -190,6 +190,7 @@ export const ERROR_CODES = [
   "BOTS_UNSUPPORTED",
   "NO_SPECTATORS",
   "NOT_A_PLAYER",
+  "BAD_OPTIONS",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

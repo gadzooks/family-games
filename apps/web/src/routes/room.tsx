@@ -1,4 +1,4 @@
-import { games, getGame } from "@fg/games";
+import { getGame } from "@fg/games";
 import {
   BOT_LEVELS,
   type BotLevelName,
@@ -17,7 +17,7 @@ import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
 import { UndoBar } from "../components/undo-bar";
 import { GAME_BLURB, GameArt } from "../games/art";
-import { gameComponents, gameRules, ownSeats, undoLabel } from "../games/registry";
+import { gameComponents, gameRules, ownSeats, shownGames, undoLabel } from "../games/registry";
 import type { AnyGameComponent, GameProps } from "../games/types";
 import { DOUBLE_TAP_MS } from "../hooks/use-double-tap";
 import { useTurnCue } from "../hooks/use-turn-cue";
@@ -396,7 +396,7 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   const isHost = state.room.hostId === me;
   const connected = state.room.players.filter((p) => p.connected).length; // bots count
   const hasBots = state.room.players.some((p) => p.bot);
-  const options = Object.values(games);
+  const options = shownGames;
   // The game picked on the home page, if any; else one that can seat the computers.
   const picked = readPlayIntent(useLocation().state)?.gameId;
   const [gameId, setGameId] = useState<string>(
@@ -581,7 +581,7 @@ function Lobby({
           How to play
         </span>
         <div className="flex flex-wrap justify-center gap-2">
-          {Object.values(games)
+          {shownGames
             .filter((g) => gameRules[g.id])
             .map((g) => (
               <button

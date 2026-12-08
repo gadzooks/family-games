@@ -38,6 +38,8 @@ export interface RoomState {
     /** Who is seated in this game (connected room members at start), in seat order. */
     players: PlayerId[];
     state: unknown;
+    /** House rules it was started with (games with an optionsSchema), kept for rematches. */
+    options?: unknown;
   };
   /** Watching, not seated (mid-game joiners, or by choice). Optional for older saved rooms. */
   spectators?: Player[];
@@ -172,11 +174,17 @@ export function setConnected(room: RoomState, playerId: PlayerId, connected: boo
 }
 
 /** Handle `start` (host only). Seats every currently-connected player, in seat order. */
-export function start(room: RoomState, by: PlayerId, gameId: string, ctx: GameCtx): Outcome {
+export function start(
+  room: RoomState,
+  by: PlayerId,
+  gameId: string,
+  ctx: GameCtx,
+  options?: unknown,
+): Outcome {
   if (effectiveHost(room) !== by) return fail("NOT_HOST", "Only the host can start a game");
   if (room.status === "playing") return fail("GAME_IN_PROGRESS", "A game is already in progress");
   const players = room.players.filter((p) => p.connected).map((p) => p.id);
-  return startWith(room, gameId, players, ctx);
+  return startWith(room, gameId, players, ctx, options);
 }
 
 /**
@@ -191,7 +199,7 @@ export function rematch(room: RoomState, by: PlayerId, ctx: GameCtx): Outcome {
   const prevFirst = room.players.findIndex((p) => p.id === room.game?.players[0]);
   const order = [...room.players.slice(prevFirst + 1), ...room.players.slice(0, prevFirst + 1)];
   const players = order.map((p) => p.id).filter((id) => online.includes(id));
-  return startWith(room, room.game.id, players, ctx);
+  return startWith(room, room.game.id, players, ctx, room.game.options);
 }
 
 /** Names for computer players, used in order, skipping any already taken. */
@@ -312,7 +320,13 @@ export function botStep(room: RoomState, ctx: GameCtx): Outcome | null {
   return moved ? { room: r } : null;
 }
 
-function startWith(room: RoomState, gameId: string, players: PlayerId[], ctx: GameCtx): Outcome {
+function startWith(
+  room: RoomState,
+  gameId: string,
+  players: PlayerId[],
+  ctx: GameCtx,
+  rawOptions?: unknown,
+): Outcome {
   const def = getGame(gameId);
   if (!def) return fail("UNKNOWN_GAME", `Unknown game "${gameId}"`);
   if (players.length < def.minPlayers || players.length > def.maxPlayers) {
@@ -329,11 +343,17 @@ function startWith(room: RoomState, gameId: string, players: PlayerId[], ctx: Ga
       `${def.name} can't be played with computers — remove them first`,
     );
   }
-  // Note: client-sent `options` are deliberately not passed to setup() until a game
-  // defines a schema for them (see DECISIONS.md).
-  const state = def.setup(players, ctx);
+  // Options reach setup() only through the game's own schema; other games never see them.
+  let options: unknown;
+  if (def.optionsSchema) {
+    const parsed = def.optionsSchema.safeParse(rawOptions ?? {});
+    if (!parsed.success) return fail("BAD_OPTIONS", `Those ${def.name} options aren't valid`);
+    options = parsed.data;
+  }
+  const state = def.setup(players, ctx, options);
   const status = def.result(state).over ? "over" : "playing";
-  return { room: bump(room, { status, game: { id: def.id, players, state } }) };
+  const game = { id: def.id, players, state, ...(options === undefined ? {} : { options }) };
+  return { room: bump(room, { status, game }) };
 }
 
 /**

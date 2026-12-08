@@ -1,10 +1,11 @@
-import { games, getGame } from "@fg/games";
+import { getGame } from "@fg/games";
 import type { CreateRoomResponse } from "@fg/protocol";
 import { parseRoomCode } from "@fg/protocol";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button, inputClass } from "../components/ui";
 import { GAME_BG, GAME_BLURB, GameArt } from "../games/art";
+import { shownGames } from "../games/registry";
 import { type PlayIntent, soloSeats } from "../play-intent";
 import { forgetEverything, savedLastRoom, savedName, saveName } from "../storage";
 
@@ -168,7 +169,7 @@ const COLLAGE_ORDER = ["badamsaat", "fivethreetwo", "mendicot", "qwixx", "tictac
 
 function Collage({ onPick }: { onPick(gameId: string): void }) {
   const rank = (id: string) => (COLLAGE_ORDER.indexOf(id) + 99) % 99;
-  const list = Object.values(games).sort((a, b) => rank(a.id) - rank(b.id));
+  const list = [...shownGames].sort((a, b) => rank(a.id) - rank(b.id));
   return (
     <section className="grid grid-cols-3 gap-2.5 px-1" aria-label="Games you can play">
       {list.map((g, i) => {

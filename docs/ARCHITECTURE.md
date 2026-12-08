@@ -8,7 +8,7 @@ A one-page map. The full spec and milestones are in `PLAN.md`, and the reasons b
 packages/
   engine/        @fg/engine     GameDefinition interface, GameCtx, BotLevel, seeded RNG, dice helpers (+ shuffle, M9)
   protocol/      @fg/protocol   client→server Zod schemas, server→client TS types, error codes, room codes
-  games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat, fivethreetwo, mendicot } keyed by gameId
+  games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat, fivethreetwo, mendicot, saripat } keyed by gameId
     tictactoe/   @fg/game-tictactoe
     qwixx/       @fg/game-qwixx      rules + bot.ts
     badam-saat/  @fg/game-badam-saat rules (hidden hands, allowSpectators: false) + bot.ts
@@ -93,11 +93,11 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 ## Adding a game (checklist)
 
 1. **Rules package.** Create `packages/games/<id>/` (`@fg/game-<id>`) exporting one named `GameDefinition` with `setup`, `activePlayers`, `validate`, `apply`, `viewFor`, `result` and `actionSchema`.
-   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators` (M9).
+   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators` (M9), `optionsSchema` (M24: house rules; the room parses `start.options` with it, refuses misfits with `BAD_OPTIONS`, passes the result to `setup()` and keeps it in `room.game.options` for rematches).
    - Tests go next to the source.
 2. **Server side.** Register it in `packages/games/registry.ts`, add it to `packages/games/package.json`, and update `registry.test.ts`.
 3. **Web side.**
    - Add the dependency in `apps/web/package.json`.
    - Put the component in `apps/web/src/games/<id>`. A card game reuses `games/shared/` (card faces, fanned hand, action bar, felt pieces).
-   - Register it in `apps/web/src/games/registry.ts`, with its rules cards.
+   - Register it in `apps/web/src/games/registry.ts`, with its rules cards. Until it has a component there, `shownGames` keeps it off the home page and out of the lobby, so a game's rules can ship before its screen.
 4. **Docs.** Add a §8 entry and milestones to `PLAN.md`, add rule choices to `DECISIONS.md`, and update this file if a new cross-cutting mechanism was needed.

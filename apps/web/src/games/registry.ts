@@ -1,3 +1,4 @@
+import { games } from "@fg/games";
 import { BadamBoard } from "./badam-saat";
 import { badamRules } from "./badam-saat/how-to-play";
 import { FiveBoard } from "./five-three-two";
@@ -18,6 +19,12 @@ export const gameComponents: Record<string, AnyGameComponent> = {
   fivethreetwo: FiveBoard,
   mendicot: MendiBoard,
 };
+
+/**
+ * The games this app can show, in registry order: those with a UI component. A game's
+ * rules can land (and be tested on the server) before its screen exists.
+ */
+export const shownGames = Object.values(games).filter((g) => g.id in gameComponents);
 
 /** "How to play" walkthrough per gameId, for games that have one. */
 export const gameRules: Partial<Record<string, RuleStep[]>> = {

@@ -145,7 +145,7 @@ export class GameRoom extends DurableObject<Env> {
 
     switch (msg.type) {
       case "start": {
-        const out = start(room, playerId, msg.gameId, serverCtx());
+        const out = start(room, playerId, msg.gameId, serverCtx(), msg.options);
         return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
       }
       case "action": {
