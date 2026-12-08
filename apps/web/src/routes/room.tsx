@@ -6,18 +6,20 @@ import {
   parseRoomCode,
   type StateMessage,
 } from "@fg/protocol";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
 import { Reactions } from "../components/reactions";
 import { RulesDialog } from "../components/rules-dialog";
+import { SettingsDialog } from "../components/settings-dialog";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
 import { UndoBar } from "../components/undo-bar";
 import { GAME_BLURB, GameArt } from "../games/art";
 import { gameComponents, gameRules, ownSeats, undoLabel } from "../games/registry";
 import type { AnyGameComponent, GameProps } from "../games/types";
+import { DOUBLE_TAP_MS } from "../hooks/use-double-tap";
 import { useTurnCue } from "../hooks/use-turn-cue";
 import { readPlayIntent, soloSeats } from "../play-intent";
 import {
@@ -184,6 +186,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
 function RoomHeader({ code, onHelp }: { code: string; onHelp?: () => void }) {
   const conn = useRoom((s) => s.conn);
   const [copied, setCopied] = useState(false);
+  const [settings, setSettings] = useState(false);
 
   async function share() {
     const url = `${location.origin}/room/${code}`;
@@ -205,6 +208,16 @@ function RoomHeader({ code, onHelp }: { code: string; onHelp?: () => void }) {
         ← Games
       </Link>
       <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSettings(true)}
+          className="flex size-9 items-center justify-center rounded-full bg-white text-lg ring-2 ring-ink/10"
+          title="Settings"
+          aria-label="Settings"
+        >
+          ⚙
+        </button>
+        {settings && <SettingsDialog onClose={() => setSettings(false)} />}
         {onHelp && (
           <button
             type="button"
@@ -627,7 +640,7 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
   );
 }
 
-type Pending = { id: number; action: unknown; label: string; ms: number };
+type Pending = { id: number; action: unknown; label: string; ms: number; at: number };
 let pendingId = 0;
 
 /**
@@ -649,6 +662,7 @@ function UndoableGame({
   send(action: unknown): void;
 }) {
   const [pending, setPending] = useState<Pending | null>(null);
+  const roomSend = useRoom((s) => s.send);
   // Refs so the timer and the unmount cleanup always see the latest move and socket.
   const latest = useRef({ pending, send });
   latest.current = { pending, send };
@@ -673,12 +687,57 @@ function UndoableGame({
     const ms = undoDelayMs();
     // Nothing to undo when it was the only move there was.
     if (!label || ms === 0 || opts?.forced) return send(action);
-    setPending({ id: ++pendingId, action, label, ms });
+    const next = { id: ++pendingId, action, label, ms, at: performance.now() };
+    // Update the ref now, not on the next render, so a very quick third tap sees it.
+    latest.current.pending = next;
+    setPending(next);
   };
+
+  // Triple tap: a double tap just queued this move; one more quick tap sends it now. That
+  // tap's own click is swallowed: until the server replies, the board still looks as it
+  // did, so the click would otherwise queue (or select) the same move all over again.
+  const swallowClick = useRef(false);
+  const onPointerDownCapture = () => {
+    swallowClick.current = false; // a leftover from a tap that never clicked
+    const p = latest.current.pending;
+    if (p && performance.now() - p.at <= DOUBLE_TAP_MS) {
+      swallowClick.current = true;
+      flush();
+    }
+  };
+  const onClickCapture = (e: MouseEvent) => {
+    if (!swallowClick.current) return;
+    swallowClick.current = false;
+    e.stopPropagation();
+    e.preventDefault();
+  };
+
+  // Space bar: send a waiting move now, and (if playing alone) wake the computers up.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      // Leave Space alone in text fields (chat) and on buttons, where it means "press".
+      if (t?.closest("input, textarea, button, [contenteditable]")) return;
+      e.preventDefault();
+      flush();
+      roomSend({ type: "hurry" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [flush, roomSend]);
 
   return (
     <>
-      <Game {...props} canAct={canAct && !pending} sendAction={sendAction} />
+      {/* Capture phase: sees the third tap even though the game ignores taps while a
+          move waits (canAct is false then). */}
+      <div
+        className="contents"
+        onPointerDownCapture={onPointerDownCapture}
+        onClickCapture={onClickCapture}
+      >
+        <Game {...props} canAct={canAct && !pending} sendAction={sendAction} />
+      </div>
       {pending && (
         <UndoBar
           id={pending.id}

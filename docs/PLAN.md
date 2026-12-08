@@ -128,6 +128,8 @@ Client → server:
 | `addBot` | `{}`                                     | host only, between games (M8) |
 | `removeBot` | `{ playerId }`                        | host only, between games (M8) |
 | `setBotLevel` | `{ level: "easy" \| "medium" \| "hard" }` | host only, between games; one level for every bot in the room (M8) |
+| `setPace` | `{ fast: boolean }` | a seated person's own "fast computers" preference; bots hurry only when every person seated has it on |
+| `hurry` | `{}` | Space bar: the bot that's thinking moves now. Ignored unless the sender is the only person seated |
 
 Server → client:
 

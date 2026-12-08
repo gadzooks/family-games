@@ -315,4 +315,47 @@ describe("computer players", () => {
 
     await asha.close();
   }, 30_000);
+
+  /** Asha alone with one bot in Qwixx, after she rolled and passed the white dice. */
+  async function soloWaitingOnBot() {
+    const asha = await Client.connect(await createRoom());
+    asha.send({ type: "hello", name: "Asha" });
+    const A = (await asha.welcome()).playerId;
+    await asha.state();
+    asha.send({ type: "addBot" });
+    const lobby = await asha.state((s) => s.room.players.some((p) => p.bot));
+    const B = lobby.room.players.find((p) => p.bot)?.id as string;
+    return { asha, A, B };
+  }
+  type Q = { whiteSubmitted: string[] };
+
+  it("Space (hurry) makes the bot move at once when playing alone", async () => {
+    const { asha, A, B } = await soloWaitingOnBot();
+    asha.send({ type: "start", gameId: "qwixx" });
+    await asha.state((s) => s.room.status === "playing");
+    asha.send({ type: "action", action: { type: "roll" } });
+    asha.send({ type: "action", action: { type: "passWhite" } });
+    await asha.state((s) => (s.view as Q).whiteSubmitted.includes(A));
+    // Normally the bot waits ~1–2 s to "think" plus ~4 s for the dice animation.
+    const t0 = Date.now();
+    asha.send({ type: "hurry" });
+    await asha.state((s) => (s.view as Q).whiteSubmitted.includes(B), 10_000);
+    expect(Date.now() - t0).toBeLessThan(2500);
+    await asha.close();
+  }, 30_000);
+
+  it("fast computers (setPace) cut the bot's wait", async () => {
+    const { asha, A, B } = await soloWaitingOnBot();
+    asha.send({ type: "setPace", fast: true });
+    asha.send({ type: "start", gameId: "qwixx" });
+    await asha.state((s) => s.room.status === "playing");
+    asha.send({ type: "action", action: { type: "roll" } });
+    const t0 = Date.now();
+    asha.send({ type: "action", action: { type: "passWhite" } });
+    await asha.state((s) => (s.view as Q).whiteSubmitted.includes(A));
+    await asha.state((s) => (s.view as Q).whiteSubmitted.includes(B), 10_000);
+    // A quarter of (0.9–1.8 s think + 4 s dice) ≈ 1.2–1.5 s, against ≥ 4.9 s normally.
+    expect(Date.now() - t0).toBeLessThan(3000);
+    await asha.close();
+  }, 30_000);
 });

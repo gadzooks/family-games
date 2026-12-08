@@ -5,10 +5,12 @@ import {
   addBot,
   botStep,
   CHAT_HISTORY,
+  canHurry,
   chat,
   createRoom,
   dueBots,
   effectiveHost,
+  fastPace,
   isError,
   join,
   MAX_ROOM_PLAYERS,
@@ -19,6 +21,7 @@ import {
   removeBot,
   setBotLevel,
   setConnected,
+  setPace,
   sit,
   skip,
   start,
@@ -539,5 +542,46 @@ describe("computer players", () => {
     // Rematch keeps the bots.
     const again = ok(rematch(r, host, ctx));
     expect(again.game?.players).toHaveLength(4);
+  });
+});
+
+describe("pace (fast computers, hurry)", () => {
+  it("computers go fast only when every person seated asked for it", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const [asha, ravi] = ids as [string, string];
+    expect(fastPace(room)).toBe(false);
+    const one = ok(setPace(room, asha, true));
+    expect(fastPace(one)).toBe(false); // Ravi didn't ask: nobody rushes him
+    const both = ok(setPace(one, ravi, true));
+    expect(fastPace(both)).toBe(true);
+    // Ravi going offline leaves Asha alone, and she asked: fast.
+    expect(fastPace(ok(setPace(one, ravi, false)))).toBe(false);
+    expect(fastPace(setConnected(one, ravi, false))).toBe(true);
+    expect(fastPace(ok(setPace(both, asha, false)))).toBe(false);
+  });
+
+  it("setting the same pace again changes nothing", () => {
+    const { room, ids } = roomWith(["Asha"]);
+    const r = ok(setPace(room, ids[0] as string, false));
+    expect(r).toBe(room);
+  });
+
+  it("computers and strangers can't set a pace", () => {
+    const { room, ids } = roomWith(["Asha"]);
+    const r = ok(addBot(room, ids[0] as string, ident));
+    const bot = r.players.find((p) => p.bot)?.id as string;
+    expect(setPace(r, bot, true)).toMatchObject({ error: "NOT_A_PLAYER" });
+    expect(setPace(r, "nobody", true)).toMatchObject({ error: "NOT_A_PLAYER" });
+  });
+
+  it("only the one person at a table of computers may hurry them", () => {
+    const { room, ids } = roomWith(["Asha"]);
+    const asha = ids[0] as string;
+    const solo = ok(addBot(room, asha, ident));
+    expect(canHurry(solo, asha)).toBe(true);
+    const out = join(solo, "Ravi", undefined, ident);
+    if (isError(out)) throw new Error(out.message);
+    expect(canHurry(out.room, asha)).toBe(false);
+    expect(canHurry(out.room, out.player.id)).toBe(false);
   });
 });

@@ -7,7 +7,7 @@ import type {
 } from "@fg/protocol";
 import { create } from "zustand";
 import { type ConnStatus, ReconnectingSocket, roomSocketUrl } from "../net/socket";
-import { savedToken, saveToken } from "../storage";
+import { fastComputers, savedToken, saveToken } from "../storage";
 
 export interface Toast {
   id: number;
@@ -90,6 +90,8 @@ export const useRoom = create<RoomStore>((set, get) => ({
           saveToken(msg.roomCode, msg.token);
           // History follows every welcome, so start the log fresh.
           set({ me: msg.playerId, joinError: null, chat: [], unread: 0 });
+          // Pace is a per-person preference the server doesn't keep across joins: resend it.
+          if (fastComputers()) get().send({ type: "setPace", fast: true });
           break;
         case "state": {
           // Drop a "view as" target who isn't in the current game (e.g. after a rematch).

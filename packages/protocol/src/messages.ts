@@ -76,6 +76,18 @@ export const setBotLevelSchema = z.object({
   level: z.enum(BOT_LEVELS),
 });
 
+/**
+ * This player's pacing preference: hurry computer players along. The server only speeds
+ * them up when every person seated in the room has asked for it (so nobody else is rushed).
+ */
+export const setPaceSchema = z.object({ type: z.literal("setPace"), fast: z.boolean() });
+
+/**
+ * "Skip the wait" (Space bar): make the computer player that's up move now. Only honoured
+ * when the sender is the only person seated (solo against computers); otherwise ignored.
+ */
+export const hurrySchema = z.object({ type: z.literal("hurry") });
+
 export const clientMessageSchema = z.discriminatedUnion("type", [
   helloSchema,
   startSchema,
@@ -88,6 +100,8 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   addBotSchema,
   removeBotSchema,
   setBotLevelSchema,
+  setPaceSchema,
+  hurrySchema,
 ]);
 
 export type HelloMessage = z.infer<typeof helloSchema>;
@@ -101,6 +115,8 @@ export type SitMessage = z.infer<typeof sitSchema>;
 export type AddBotMessage = z.infer<typeof addBotSchema>;
 export type RemoveBotMessage = z.infer<typeof removeBotSchema>;
 export type SetBotLevelMessage = z.infer<typeof setBotLevelSchema>;
+export type SetPaceMessage = z.infer<typeof setPaceSchema>;
+export type HurryMessage = z.infer<typeof hurrySchema>;
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
 // ---------------------------------------------------------------------------
@@ -173,6 +189,7 @@ export const ERROR_CODES = [
   "NOTHING_TO_SKIP",
   "BOTS_UNSUPPORTED",
   "NO_SPECTATORS",
+  "NOT_A_PLAYER",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

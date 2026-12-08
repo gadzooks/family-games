@@ -21,6 +21,9 @@ describe("clientMessageSchema", () => {
     expect(ok({ type: "removeBot" })).toBe(false);
     expect(ok({ type: "setBotLevel", level: "hard" })).toBe(true);
     expect(ok({ type: "setBotLevel", level: "genius" })).toBe(false);
+    expect(ok({ type: "setPace", fast: true })).toBe(true);
+    expect(ok({ type: "setPace" })).toBe(false);
+    expect(ok({ type: "hurry" })).toBe(true);
   });
 
   it("trims names and rejects blank or overlong ones", () => {

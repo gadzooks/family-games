@@ -21,6 +21,8 @@ export interface Player {
   connected: boolean;
   /** A computer player: always "connected", never host, moved by the server. */
   bot?: true;
+  /** This person asked for fast computer players (see `fastPace`). */
+  fast?: true;
 }
 
 export interface RoomState {
@@ -235,6 +237,37 @@ export function setBotLevel(room: RoomState, by: PlayerId, level: BotLevel): Out
   if (effectiveHost(room) !== by) return fail("NOT_HOST", "Only the host can change difficulty");
   if (room.status === "playing") return fail("GAME_IN_PROGRESS", "Wait for this game to finish");
   return { room: bump(room, { botLevel: level }) };
+}
+
+/** Handle `setPace`: a seated person's own preference for quick computer players. */
+export function setPace(room: RoomState, by: PlayerId, fast: boolean): Outcome {
+  const me = room.players.find((p) => p.id === by && !p.bot);
+  if (!me) return fail("NOT_A_PLAYER", "Only seated players can change the pace");
+  if (!!me.fast === fast) return { room };
+  const players = room.players.map((p) => {
+    if (p.id !== by) return p;
+    const { fast: _old, ...rest } = p;
+    return fast ? { ...rest, fast: true as const } : rest;
+  });
+  return { room: bump(room, { players }) };
+}
+
+/** People seated and online (not computers). */
+const humansSeated = (room: RoomState) => room.players.filter((p) => p.connected && !p.bot);
+
+/**
+ * Should computer players move quickly? Only when every person seated and online asked
+ * for it, so a fast-pace preference never rushes anyone else at the table.
+ */
+export function fastPace(room: RoomState): boolean {
+  const humans = humansSeated(room);
+  return humans.length > 0 && humans.every((p) => p.fast);
+}
+
+/** May `by` skip the computers' thinking time? Only when they're the one person seated. */
+export function canHurry(room: RoomState, by: PlayerId): boolean {
+  const humans = humansSeated(room);
+  return humans.length === 1 && humans[0]?.id === by;
 }
 
 /** Bots the current game is waiting on (empty if none, or if no human is around to watch). */
