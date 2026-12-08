@@ -1,0 +1,95 @@
+# ARCHITECTURE.md — how the codebase fits together
+
+A one-page map. The full spec and milestones are in `PLAN.md`, and the reasons behind each choice are in `DECISIONS.md`. **Keep this file current** when packages, data flow or cross-cutting mechanisms change.
+
+## Packages
+
+```
+packages/
+  engine/        @fg/engine     GameDefinition interface, GameCtx, BotLevel, seeded RNG, dice helpers (+ shuffle, M9)
+  protocol/      @fg/protocol   client→server Zod schemas, server→client TS types, error codes, room codes
+  games/         @fg/games      registry.ts: { tictactoe, qwixx, … } keyed by gameId
+    tictactoe/   @fg/game-tictactoe
+    qwixx/       @fg/game-qwixx      rules + bot.ts
+apps/
+  server/        @fg/server     Cloudflare Worker (Hono) + GameRoom Durable Object
+  web/           @fg/web        React + Vite + Tailwind + Zustand SPA, served by the same Worker
+```
+
+Dependency direction (an arrow means "imports"):
+
+```
+web ──► games/registry ──► games/* ──► engine
+ │                                       ▲
+ └──► protocol ◄── server ──► games/registry
+```
+
+- **`packages/*` are pure TypeScript.** No Cloudflare, DOM, React or Node imports. A future Expo app reuses them unchanged.
+- **Game packages get no `Math.random` or `Date.now`.** Randomness and time come from `ctx`.
+- **The server reaches games only through the registry** (`getGame(id)`), so the room layer never names a game.
+- **The web app imports game packages directly**, but only for pure helpers: `validate` to grey out UI, scoring for display.
+
+## Request and message flow
+
+```
+Browser ──HTTP POST /api/rooms──────────► Worker (Hono, app.ts) ──claim()──► GameRoom DO
+Browser ──WS /api/rooms/:code/ws────────► Worker ──forward upgrade────────► GameRoom DO (one per room code)
+
+client intent {type:"action", action}
+   │ protocol Zod schema (clientMessageSchema)          ── reject → {type:"error"}
+   ▼
+room.ts  act(): game.actionSchema.safeParse → validate(state, action, by) → apply(state, action, by, ctx)
+   │ seq + 1, persist RoomState to DO storage
+   ▼
+for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(state, playerId), activePlayers, result }
+```
+
+- **Full-state sync.** Every change sends each socket its full per-player view, plus a monotonically increasing `seq`. There are no diffs, and reconnecting is simply `hello{token}` followed by a fresh snapshot.
+- **Server is authoritative.** Clients send intents only. Dice, shuffles and legality are decided on the server.
+- **Hidden information lives in `viewFor`.** It should return only what that player may see, and must cope with a player id that isn't seated (a spectator).
+
+## Server: pure room logic vs. Durable Object glue
+
+- **`apps/server/src/room.ts`** holds all room behaviour as pure functions over `RoomState`: `join`, `sit`, `start`, `rematch`, `act`, `skip`, `addBot`, `removeBot`, `setBotLevel`, `botStep`, `chat`, `stateFor`. Each returns a new state, or `{ error }`, and they are unit-tested in plain Node.
+- **`apps/server/src/game-room.ts`** is the Durable Object, a thin wrapper:
+  - **WebSocket Hibernation API.** It accepts sockets with `ctx.acceptWebSocket`. The player id rides in the socket attachment, so the DO can be evicted between messages without dropping connections.
+  - **Keep-alive.** Raw `"ping"` gets `"pong"` via `setWebSocketAutoResponse`, without waking the DO.
+  - **Persistence.** The whole `RoomState` is `storage.put` after every change and loaded in `blockConcurrencyWhile`.
+  - **One alarm, two jobs.** It is either a pending **bot move** (`botDueAt`, after a 0.9–1.8 s "think" delay) or the **24 h idle cleanup** that deletes the room.
+- **`apps/server/src/app.ts`** holds the Hono routes: `/api/health`, `POST /api/rooms`, `GET /api/rooms/:code` (exists check), and `/api/rooms/:code/ws`.
+- Everything else is served from **static assets**, the built web app with SPA fallback. That makes it one deploy, with a same-origin WebSocket.
+
+## Room concepts
+
+- **Players** in seat order. A player has a token stored in localStorage, used to reclaim the seat after a refresh.
+- **Host.** The effective host is the original host if online, otherwise the first online human.
+- **Spectators.** They watch without a seat, and can `sit` between games.
+- **Bots.** These are players with `bot: true`. `botStep` moves the bots that are in `activePlayers` through `GameDefinition.bot`, falling back to `skipAction`, and the move still goes through `act()`.
+- **Chat and reactions** are room-level and don't bump `seq`.
+
+## Web app
+
+- `routes/home.tsx` creates or joins a room. `routes/room.tsx` covers the lobby: game picker, computers, start and rematch.
+- **`net/socket.ts`** is the reconnecting WebSocket: backoff with jitter, ping every 25 s, and a reconnect when the tab comes back online or visible. **`store/room.ts`** is the Zustand store holding the last snapshot.
+- **`games/registry.ts`** maps a gameId to a React component (`GameProps`: `view`, `me`, `activePlayers`, `players`, `canAct`, `sendAction`, …) and to "How to play" cards.
+  - Simple games are one file (`tictactoe.tsx`). Richer games get a folder (`qwixx/`) with board pieces, `legal.ts` (highlights via `validate`) and `events.ts` (celebrations derived from consecutive snapshots).
+- **Styling** uses Tailwind v4 tokens in `index.css` (`@theme`). Animations are CSS keyframes and CSS 3D, with no images or WebGL, and they respect reduced motion.
+
+## Testing and delivery
+
+- **Unit tests:** `pnpm test` runs Vitest. Rules use a seeded `createTestCtx`, bots run seeded simulations and tournaments, and the room functions are covered too.
+- **Server e2e:** `apps/server/e2e/` boots the real Worker on local workerd.
+- **Browser tests:** `pnpm test:browser` runs Playwright with multiple phones per test, in `apps/web/e2e/*.browser.ts`.
+- **CI:** GitHub Actions runs lint, typecheck, test and build, then on `master` deploys to staging, runs the browser tests against staging, and deploys to production.
+
+## Adding a game (checklist)
+
+1. **Rules package.** Create `packages/games/<id>/` (`@fg/game-<id>`) exporting one named `GameDefinition` with `setup`, `activePlayers`, `validate`, `apply`, `viewFor`, `result` and `actionSchema`.
+   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators` (M9).
+   - Tests go next to the source.
+2. **Server side.** Register it in `packages/games/registry.ts`, add it to `packages/games/package.json`, and update `registry.test.ts`.
+3. **Web side.**
+   - Add the dependency in `apps/web/package.json`.
+   - Put the component in `apps/web/src/games/<id>`.
+   - Register it in `apps/web/src/games/registry.ts`, with its rules cards.
+4. **Docs.** Add a §8 entry and milestones to `PLAN.md`, add rule choices to `DECISIONS.md`, and update this file if a new cross-cutting mechanism was needed.

@@ -1,4 +1,4 @@
-# PLAN.md — Family Board Games (Qwixx first)
+# PLAN.md — Family Board Games (Qwixx, Badam Saat)
 
 ## 1. Goals
 
@@ -48,8 +48,9 @@ Non-goals for MVP: accounts/login, matchmaking, persistence of finished games. (
 │  └─ games/
 │     ├─ tictactoe/
 │     ├─ qwixx/
-│     └─ registry.ts          # { tictactoe, qwixx } keyed by gameId
-├─ docs/ (PLAN.md, DECISIONS.md)
+│     ├─ badam-saat/
+│     └─ registry.ts          # { tictactoe, qwixx, badamSaat } keyed by gameId
+├─ docs/ (PLAN.md, ARCHITECTURE.md, DECISIONS.md)
 ├─ CLAUDE.md
 ├─ biome.json
 ├─ pnpm-workspace.yaml
@@ -107,7 +108,9 @@ export interface GameDefinition<State, Action, View = State, Options = unknown> 
 }
 ```
 
-Helpers to include: `createSeededRandom(seed)` for tests, `rollDie(ctx, sides = 6)`.
+Helpers to include: `createSeededRandom(seed)` for tests, `rollDie(ctx, sides = 6)`, `shuffle(items, random)` (M9).
+
+Optional hooks added later: `skipAction` (M7), `bot` (M8), `openInformation`, and `allowSpectators?: boolean` (M9, default true). When `allowSpectators` is false, nobody may join or watch while that game is in progress.
 
 ## 5. Wire protocol (`packages/protocol`)
 
@@ -234,6 +237,86 @@ interface QwixxState {
 - Clear "Waiting for: Asha, Ravi…" indicator during the white phase.
 - Pass button for each phase; end-of-game score table.
 
+### 8.3 Badam Saat (3–4 players, family "call-out" variant)
+
+Sevens with house rules. The game has hidden hands and **no spectators**, and allows 1–3 computer players.
+
+**Deal**
+- One 52-card deck.
+- 4 players get 13 cards each.
+- With 3 players, one random **K or A** is taken out face-down and everyone gets 17. The removed card stays hidden until the round ends, and its suit simply stops one short.
+
+**Play**
+- The holder of **7♥** starts. Their only legal move is 7♥.
+- On your turn, play one legal card or **pass**. A legal card is:
+  - the 7 of a suit that isn't open yet, or
+  - the card directly below the low end of an open suit (down to A), or directly above its high end (up to K).
+- **You may pass even if you hold a legal card.** The server secretly records each card that was playable at that moment as a **hold-back** `(player, card)`.
+
+**Calling**
+- At any time during play, not just on your turn, any player may call `(target, card)`, meaning "you held this card back".
+- **True:** every other player, the caller included, picks 1 card from their own hand and gives it to the target. Play pauses (`give` phase) until all gifts are in. Only the giver and the receiver see which card was given.
+- **False:** no penalty for now. The `call` branch in `apply` is where a penalty would go.
+- Each `(target, card)` pair can be called once. Results are public.
+- The board shows who played each card, which is what makes a call possible ("they passed when 8♠ was down, then later played 9♠").
+
+**Round end and scoring**
+- A round ends the instant someone empties their hand. That player scores 0.
+- Everyone else scores their remaining cards with **mirror values**, so the ends are costliest:
+
+  | rank | 7 | 6 / 8 | 5 / 9 | 4 / 10 | 3 / J | 2 / Q | A / K |
+  |------|---|-------|-------|--------|-------|-------|-------|
+  | pts  | 7 | 8     | 9     | 10     | 11    | 12    | 13    |
+
+- All hands and the removed card are then revealed.
+- Each player taps Ready (bots are ready at once; the host can Skip an offline player).
+- **7 rounds.** The lowest total wins, and ties share the win.
+
+**State sketch**
+```ts
+type Suit = "S" | "H" | "D" | "C";
+type Card = `${Suit}${"A"|"2"|…|"10"|"J"|"Q"|"K"}`;
+interface BadamState {
+  seats: PlayerId[]; round: number; phase: "play" | "give" | "roundOver" | "over"; turn: number;
+  hands: Record<PlayerId, Card[]>; removed: Card | null;
+  lanes: Record<Suit, { low: number; high: number } | null>; playedBy: Partial<Record<Card, PlayerId>>;
+  holdbacks: Record<PlayerId, Card[]>;          // SECRET — never sent to clients
+  called: string[];                             // "player|card"
+  give: { target: PlayerId; waiting: PlayerId[] } | null;
+  log: PublicEvent[];                           // play / pass / call / give (gift card hidden) / round end
+  ready: PlayerId[]; roundScores: Record<PlayerId, number>[]; totals: Record<PlayerId, number>;
+}
+```
+- **Actions:** `play{card}`, `pass`, `call{target, card}`, `give{card}`, `ready`.
+- **`activePlayers()`:**
+  - play phase: the player on turn
+  - give phase: givers who haven't given yet
+  - roundOver phase: players who aren't ready
+- **Bots** see only `viewFor(state, bot)`, so they never peek at hold-backs. They infer suspects from the public log and make their calls on their own turn.
+
+**Required unit tests**
+- Deal for 3 and 4 players (the removed card is only ever a K or A, and stays hidden).
+- 7♥ opener.
+- Lane legality up and down, including the ends.
+- Pass records exactly the playable cards.
+- True and false calls; a repeat call is rejected.
+- Gifts move cards and are hidden from third parties.
+- Round ends on an empty hand, with mirror scoring.
+- 7 rounds and the winner, including ties.
+- `viewFor` leaks no hold-backs, other hands or removed card.
+- No mutation of the previous state.
+
+**UI**
+- **Felt table** with four suit lanes. Each lane has a large SVG suit emblem: dim with a padlock until its 7 is played, then it bursts into colour.
+- Cards fan out from the 7, and the next playable slots shimmer.
+- Each card shows a dot marking who played it.
+- Played cards fly in from the player's seat. A completed suit gets a gold sweep. With 3 players, a face-down mystery card flips at round end.
+- Opponents appear as card-back fans with counts and a turn ring.
+- Your own hand shows legal cards lifted.
+- Tap a played card to call its owner on it.
+- A modal lets you pick a gift card.
+- A round summary shows the revealed hands and running totals.
+
 ## 9. Milestones
 
 Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and a short summary. Stop after each one for review.
@@ -255,4 +338,13 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
 - **M7 — Polish.** Chat, rematch, "your turn" cue (title flash/vibration), connection indicator, room idle cleanup alarm.
 - **M8 — Computer players.** Host adds 1–4 bots in the lobby (any mix with humans), one difficulty per room (Easy / Medium / Hard). Qwixx only, through the optional `GameDefinition.bot` hook; the server moves bots from the Durable Object alarm, with a short "thinking" pause plus time for the dice animation.
   *Accept:* solo vs 4 Hard bots plays to the end; bots-only simulations of every level always move legally; Hard outscores Medium outscores Easy on average.
+- **M9 — Badam Saat rules.**
+  - `@fg/engine` gets `shuffle` and `allowSpectators`.
+  - `@fg/game-badam-saat` with the 8.3 test list, registered in the registry.
+  - The room refuses mid-game joiners and spectators (`NO_SPECTATORS`) for games with `allowSpectators: false`.
+  *Accept:* tests green; no UI yet.
+- **M10 — Badam Saat UI.** As described in 8.3, with "How to play" cards and a Playwright test (3 phones).
+  *Accept:* a 3-player local game plays a full round. Calls, gifts and the round summary work, and a 4th joiner mid-game is refused.
+- **M11 — Badam Saat computer players.** Easy, Medium and Hard bots that use only public information plus their own hand. The lobby keeps 3–4 seats (1–3 bots).
+  *Accept:* bots-only simulations always move legally and finish 7 rounds. Hard beats Medium beats Easy on average, and a Hard bot catches a deliberate hold-back.
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.

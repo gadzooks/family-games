@@ -173,3 +173,16 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **Bots move from the Durable Object alarm, not `setTimeout`.** An alarm is stored with the object, so it fires even after hibernation or eviction. The one alarm now does two jobs: a pending bot move (`botDueAt` in storage) or the 24 h idle cleanup. Once a bot move is scheduled, humans acting in the meantime don't push it back. All bots due in a simultaneous phase (Qwixx white dice) move in the same alarm.
 - **Pacing**: 0.9–1.8 s of "thinking", plus 4 s when the dice have just changed, so a bot never crosses a number before the dice land on screen. The room layer spots "dice changed" by duck-typing a `dice` field in the game state. That's the only game-shaped thing it looks at, and games without dice just get the normal pause.
 - Bots don't move while no human (player or spectator) is online, so an abandoned room doesn't play itself to the end.
+
+## Badam Saat (2026-12-07)
+- **House rules, not the classic ones.** The family plays a variant to break the "hold back J/Q/K" habit:
+  - **Mirror scoring:** 7 = 7, with each step away from 7 worth one more, so A and K = 13.
+  - **Pass anytime:** you may pass even with a playable card.
+  - **Calls:** any player can call "you held back ⟨card⟩" at any time. If the call is true, every other player gives the offender a card of their choice. A wrong call costs nothing for now. A penalty can be added later in one place, the `call` branch of `apply`.
+- **Hold-backs are tracked on the server** as `(player, card)` pairs recorded at the moment of each pass, and never sent to clients. Each pair can be called once, which stops endless repeat calls.
+- **3 players:** one random K or A is removed face-down so the deal is even (17 each). It is revealed at round end. Only an end card is removed, so no suit gets stuck in the middle.
+- **7 rounds, lowest total wins**, following the badamsattiplus rules page. The round winner scores 0.
+- **No spectators** for this game. It is the first game with hidden hands, so a watcher could relay cards over the phone. This uses a new optional `GameDefinition.allowSpectators` flag, which keeps the room layer game-agnostic.
+- **Bots play fair.** They work from `viewFor(state, bot)` only, and infer suspects from the public log of passes and plays. They make calls on their own turn, because the server only moves bots that are in `activePlayers`.
+- **Someone down to their last card doesn't give** after a correct call. Otherwise a player with one card left could make a true call, give the card away, and win the round.
+- **Game id `badamsaat`** (registry keys are plain identifiers, like `tictactoe`). The package is `@fg/game-badam-saat`. Card ids are strings such as `"S9"`, `"H10"`, `"DA"`.
