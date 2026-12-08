@@ -14,7 +14,7 @@ import { Reactions } from "../components/reactions";
 import { RulesDialog } from "../components/rules-dialog";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
-import { gameComponents, gameRules } from "../games/registry";
+import { gameComponents, gameRules, ownSeats } from "../games/registry";
 import { useTurnCue } from "../hooks/use-turn-cue";
 import { hasSeenRules, markRulesSeen, savedName, saveName } from "../storage";
 import { useRoom } from "../store/room";
@@ -106,7 +106,9 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
       ) : (
         <>
           <ViewingBanner state={state} me={me} />
-          <Players state={state} me={me} />
+          {!(state.room.status === "playing" && ownSeats.has(state.gameId ?? "")) && (
+            <Players state={state} me={me} />
+          )}
           {state.room.status === "lobby" ? (
             <Lobby state={state} me={me} onRules={setRulesFor} />
           ) : (

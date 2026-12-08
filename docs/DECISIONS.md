@@ -223,3 +223,30 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **A bot's hold-back allowance counts every card a pass would record**, since one pass records all playable cards at once.
 - **"Add computer" checks whether the table is full against the game the computer would join**, not tic-tac-toe, which is selected by default and has only 2 seats.
 
+
+## Badam Saat double-tap (M12, 2026-12-07)
+- **Double-tap plays straight away; a single tap still selects and confirms.** Older players asked for fewer steps, but a stray single tap shouldn't play a card they meant to hold back.
+- **Double-tap is detected by hand** (`useDoubleTap`: same card twice within 400 ms) rather than with `dblclick`, which iOS Safari doesn't reliably fire on buttons. Cards use `touch-action: manipulation` so the second tap doesn't zoom the page.
+- **Only your own playable cards light up as tappable slots on the table.** Slots for cards you don't hold still shimmer but do nothing. Calls keep their confirm step, since a call isn't undoable and affects everyone.
+
+## Badam Saat big-card table (M13, 2026-12-07)
+- **Each suit is three piles: low stack, the 7, high stack**, with the next slot on each side. Only the end card of a stack shows, with up to three card edges beneath it, so table cards grow from ~25 px to up to 4 rem wide.
+- **Tapping a stack opens the whole suit as a small 13-card row.** That's the only place buried cards can be tapped to call, which keeps calls possible without cluttering the big view.
+- **Names are off the table.** Opponents are colour discs (initial, card count, turn ring). The room's name chips hide while a game in the web registry's `ownSeats` set is being played. The action bar still says whose turn it is by name, since that's the one thing players ask.
+- **The action bar keeps a fixed minimum height, and a double tap counts wherever the second tap lands.** Testing showed the first tap swaps the bar's message, which made it shorter. The hand jumped up, and the second tap hit the card below.
+
+## Badam Saat open-ended scoring (M14, 2026-12-07)
+- **Cards cost their distance from 7** (7 = 0 … A/K = 6), replacing the mirror values (7 … 13). The ordering between cards is the same, so the bots' weights and skip choices didn't need retuning. The bot tournament still ranks Hard < Medium < Easy.
+- **No fixed number of rounds.** A new `finish` action, valid only between rounds from any seated player, ends the game. Bots never send it, so a table never ends without a human choosing to. The state shape is unchanged, so games in progress during the deploy carry on.
+- **End game asks for a second tap** ("End for everyone"), because it ends the game for the whole table.
+- **The score card is a pop-up**, opened from a 📋 Scores button at any time. It opens by itself once per finished round and at game end, but not on a reload or at a rematch's start.
+- Bot simulations in tests send `finish` after 7 rounds, to keep a fixed-length match for comparing levels.
+
+## Badam Saat one-screen phone layout (M15, 2026-12-07)
+- **The target is a 390×664 screen** (an iPhone 13 with Safari's bars showing). Everything fits there: table 312 px, action line 64, hand fan 112, dock 68. On the 568 px iPhone SE the dock covers the bottom of the fan. The ranks at the top still show, and the page scrolls.
+- **Table cards size themselves from the screen height** (`min(19.6vw, 25dvh − 6.9rem, 5.6rem)`), so taller phones get bigger cards.
+- **The hand is one fan, not one row per suit.** Suits go ♠ ♥ ♣ ♦ so colours alternate. Cards step along by whatever the screen width allows, turn through at most 20° and dip at the ends. Each card's rank sits in its exposed top-left corner (`text-left`, since buttons centre text by default).
+- **Highlighting is by lifting.** Playable cards rise 18 px and glow, and other cards dim only slightly (`brightness 0.88`) so they stay readable. When it isn't your turn the whole hand fades, as a "not now" signal.
+- **Players and scores live in a fixed bottom dock.** It's padded so the floating reactions and chat buttons sit over its corners. The player the game is waiting on is lifted, tinted and ringed.
+- **The action bar is one fixed-height line during play** (`h-16`), so nothing moves between the two taps of a double tap. Between rounds it goes back to a roomier box.
+- **Browser tests tap a card's rank glyph**, which is what a finger can reach in the fan. The glyph's span hugs the text (`self-start`) so its centre really is on the visible corner.

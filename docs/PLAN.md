@@ -260,17 +260,17 @@ Sevens with house rules. The game has hidden hands and **no spectators**, and al
 - Each `(target, card)` pair can be called once. Results are public.
 - The board shows who played each card, which is what makes a call possible ("they passed when 8♠ was down, then later played 9♠").
 
-**Round end and scoring**
-- A round ends the instant someone empties their hand. That player scores 0.
-- Everyone else scores their remaining cards with **mirror values**, so the ends are costliest:
+**Round end and scoring** (changed in M14)
+- A round ends the instant someone empties their hand. That player wins the round and scores 0.
+- Everyone else scores each remaining card by its **distance from 7**, so the ends are costliest:
 
   | rank | 7 | 6 / 8 | 5 / 9 | 4 / 10 | 3 / J | 2 / Q | A / K |
   |------|---|-------|-------|--------|-------|-------|-------|
-  | pts  | 7 | 8     | 9     | 10     | 11    | 12    | 13    |
+  | pts  | 0 | 1     | 2     | 3      | 4     | 5     | 6     |
 
-- All hands and the removed card are then revealed.
-- Each player taps Ready (bots are ready at once; the host can Skip an offline player).
-- **7 rounds.** The lowest total wins, and ties share the win.
+- All hands and the removed card are then revealed, and the score card pops up.
+- Each player taps Ready to deal the next round (bots are ready at once; the host can Skip an offline player).
+- **No fixed number of rounds.** Between rounds any player can tap **End game**. The lowest total wins, and ties share the win.
 
 **State sketch**
 ```ts
@@ -287,7 +287,7 @@ interface BadamState {
   ready: PlayerId[]; roundScores: Record<PlayerId, number>[]; totals: Record<PlayerId, number>;
 }
 ```
-- **Actions:** `play{card}`, `pass`, `call{target, card}`, `give{card}`, `ready`.
+- **Actions:** `play{card}`, `pass`, `call{target, card}`, `give{card}`, `ready`, `finish`.
 - **`activePlayers()`:**
   - play phase: the player on turn
   - give phase: givers who haven't given yet
@@ -301,8 +301,8 @@ interface BadamState {
 - Pass records exactly the playable cards.
 - True and false calls; a repeat call is rejected.
 - Gifts move cards and are hidden from third parties.
-- Round ends on an empty hand, with mirror scoring.
-- 7 rounds and the winner, including ties.
+- Round ends on an empty hand, with distance-from-7 scoring.
+- Open-ended rounds, `finish`, and the winner, including ties.
 - `viewFor` leaks no hold-backs, other hands or removed card.
 - No mutation of the previous state.
 
@@ -347,4 +347,21 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   *Accept:* a 3-player local game plays a full round. Calls, gifts and the round summary work, and a 4th joiner mid-game is refused.
 - **M11 — Badam Saat computer players.** Easy, Medium and Hard bots that use only public information plus their own hand. The lobby keeps 3–4 seats (1–3 bots).
   *Accept:* bots-only simulations always move legally and finish 7 rounds. Hard beats Medium beats Easy on average, and a Hard bot catches a deliberate hold-back.
+- **M12 — Badam Saat double-tap.** Double-tap a glowing card in your hand to play it at once, skipping the confirm bar (and double-tap to give a card when you owe one). Double-tap a glowing slot on the table to play the card that fits there, if you hold it. A single tap still selects and confirms as before. Double-tap is detected in code (two taps on the same card within ~400 ms), since iOS doesn't reliably fire `dblclick`, and the cards use `touch-action: manipulation` so the second tap doesn't zoom.
+  *Accept:* unit tests for the double-tap helper; Playwright opens the round by double-tapping 7♥.
+- **M13 — Badam Saat big-card table.** For older players: bigger cards, less text.
+  - Each suit lane shows the 7 on its own in the middle, with 6, 5, 4… stacked on its left and 8, 9, 10… stacked on its right. Only the end card of each stack shows in full (with the edges of the cards beneath and its player dot), so the cards can be much bigger. A glowing slot marks the next card on each side.
+  - Tapping a stack opens it to show every card in it, so buried cards can still be called.
+  - The seat cards with names go. Opponents show as small coloured discs with a card count and a ring on whoever is on turn. The recent-moves list shrinks to one line.
+  *Accept:* a 3-phone Playwright game opens a lane, sees the stacks, and calls a card from an opened stack.
+- **M14 — Badam Saat open-ended scoring and score card.**
+  - The first player to empty their hand wins the round and scores 0. Everyone else scores, for each card left, how far it is from 7 (7 = 0, 6/8 = 1 … A/K = 6).
+  - There's no fixed number of rounds. After each round, players deal the next one or anyone taps **End game**. Lowest total wins; ties share the win.
+  - A **Scores** button on the table opens a score card pop-up (round by round, with totals) at any time. It opens by itself at the end of each round.
+  *Accept:* unit tests for the new points, open-ended rounds and `finish`; bots-only simulations still move legally.
+- **M15 — Badam Saat one-screen phone layout.** On a phone the table, the action bar and your hand all fit on one screen during play.
+  - The players and the Scores button move to a dock along the bottom, between the reactions and chat buttons. It shows each player's colour disc and cards left, and the player the game is waiting on is lifted and ringed.
+  - Your hand is one fan, as you'd hold it, with suits ordered ♠ ♥ ♣ ♦ so black and red alternate. On your turn playable cards lift out of the fan and glow, and the rest dim slightly. Otherwise the whole hand rests greyed out.
+  - The action bar is one fixed-height line during play. Table cards size themselves from the screen height.
+  *Accept:* on an iPhone 13 screen (390×664) table, action bar and hand are all visible without scrolling; browser tests double-tap cards in the fan.
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.

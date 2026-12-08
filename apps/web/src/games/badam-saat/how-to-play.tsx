@@ -135,9 +135,10 @@ export const badamRules: RuleStep[] = [
     title: "Empty your hand",
     body: (
       <>
-        Be the first to get rid of all your cards. Everyone else scores what's left in their hand.
-        After <strong>7 rounds</strong>, the <strong>lowest total wins</strong>. With 3 players, one
-        king or ace is secretly taken out each round.
+        The first to get rid of all their cards wins the round and scores 0. Everyone else scores
+        what's left in their hand. Play as many rounds as you like; when you stop, the{" "}
+        <strong>lowest total wins</strong>. With 3 players, one king or ace is secretly taken out
+        each round.
       </>
     ),
   },
@@ -148,7 +149,7 @@ export const badamRules: RuleStep[] = [
   },
   {
     title: "Build up and down",
-    body: "On your turn, play one card next to a suit's run — one lower or one higher — or pass.",
+    body: "On your turn, play one card next to a suit's run — one lower or one higher — or pass. Double-tap a glowing card to play it.",
     Demo: BuildDemo,
   },
   {
@@ -156,8 +157,8 @@ export const badamRules: RuleStep[] = [
     body: (
       <>
         You may pass even when you could play. But if anyone spots it — say you passed and later
-        played that very card — they can <strong>call you out</strong> by tapping it on the table. A
-        wrong call costs nothing.
+        played that very card — they can <strong>call you out</strong> by tapping it on the table
+        (tap a pile to see every card in it). A wrong call costs nothing.
       </>
     ),
     Demo: CallDemo,
@@ -169,7 +170,7 @@ export const badamRules: RuleStep[] = [
   },
   {
     title: "The ends cost the most",
-    body: "A 7 is worth 7 points; each step away from 7 adds one, up to 13 for an ace or king.",
+    body: "Each card left costs how far it is from 7: a 7 costs nothing, a 6 or 8 costs 1, up to 6 for an ace or king. Tap 📋 Scores to see the score card.",
     Demo: PointsDemo,
   },
 ];

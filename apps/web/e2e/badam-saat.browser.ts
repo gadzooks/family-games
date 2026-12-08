@@ -1,7 +1,7 @@
 // Multi-device Badam Saat checks: three phones start a game, the 7♥ holder opens, everyone
 // sees it on the table, a (wrong) call is announced, and nobody can join to watch.
 // Run with `pnpm test:browser`.
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 
 async function phone(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext(test.info().project.use);
@@ -28,9 +28,17 @@ async function room(browser: Browser, names: string[]): Promise<{ pages: Page[];
   return { pages, url };
 }
 
+/**
+ * Double-tap a card in the fanned hand. Cards overlap, so tap the rank in its corner (the
+ * part a finger can reach), not the middle of the card.
+ */
+async function doubleTap(card: Locator): Promise<void> {
+  await card.locator(":scope > span > span").first().dblclick();
+}
+
 /** The page whose player holds 7♥ (they're told to start). */
 async function opener(pages: Page[]): Promise<Page> {
-  const starts = (p: Page) => p.getByText("You have 7♥ — you start!");
+  const starts = (p: Page) => p.getByText("You start with 7♥!");
   await expect
     .poll(async () => {
       for (const p of pages) if (await starts(p).isVisible()) return true;
@@ -53,10 +61,9 @@ test("three players open the round, call, and keep watchers out", async ({ brows
     await expect(p.getByText("1 card out")).toBeVisible();
   }
 
-  // The 7♥ holder taps it, confirms, and it lands on everyone's table.
+  // The 7♥ holder double-taps it (no confirm step), and it lands on everyone's table.
   const first = await opener(pages);
-  await first.getByRole("button", { name: "7 of hearts, playable" }).click();
-  await first.getByRole("button", { name: "✓ Play 7♥" }).click();
+  await doubleTap(first.getByRole("button", { name: "7 of hearts, playable" }));
   for (const p of pages) {
     await expect(p.locator('[data-lane="H"] [data-card="H7"]')).toBeVisible();
   }
@@ -97,30 +104,33 @@ test("one player against two computers: the bots take their turns", async ({ bro
   await expect(asha.getByRole("button", { name: "🤖 Add computer" })).toBeEnabled();
   await asha.getByRole("button", { name: "Start game" }).click();
 
-  // Asha plays (or passes) whenever it's her turn, until six cards are on the table.
-  const tableCards = asha.locator("[data-lane] [data-card]");
+  // Asha double-taps a card (or passes) whenever it's her turn, until both computers have
+  // put cards down too.
+  const left = async (bot: string) =>
+    Number((await asha.locator(`[data-seat][title="${bot}"]`).textContent())?.match(/\d+/)?.[0]);
   await expect
     .poll(
       async () => {
         const bar = asha.locator("[data-action-bar]");
         if (/Your move/.test((await bar.textContent()) ?? "")) {
           const card = asha.locator('[data-hand] button[aria-label$="playable"]').first();
-          if (await card.count()) {
-            await card.click();
-            await asha.getByRole("button", { name: /^✓ Play/ }).click({ timeout: 2000 });
-          } else {
-            await asha.getByRole("button", { name: /Pass/ }).click({ timeout: 2000 });
-          }
+          if (await card.count()) await doubleTap(card);
+          else await asha.getByRole("button", { name: /Pass/ }).click({ timeout: 2000 });
         }
-        return tableCards.count();
+        return Math.max(await left("Robo Raju"), await left("Chip"));
       },
       { timeout: 60_000, intervals: [500] },
     )
-    .toBeGreaterThanOrEqual(6);
-  // Each table card says who played it: both computers have put cards down.
-  for (const bot of ["Robo Raju", "Chip"]) {
-    await expect(
-      asha.locator(`[data-lane] [aria-label*="played by ${bot}"]`).first(),
-    ).toBeVisible();
-  }
+    .toBeLessThan(17);
+
+  // Names stay off the table: the room's name chips are hidden while playing.
+  await expect(asha.getByText("(you)")).toBeHidden();
+
+  // A stack beside a 7 opens into the whole suit, where a card can be picked to call, and closes.
+  const stack = asha.locator("[data-stack]").first();
+  await expect(stack).toBeVisible();
+  await stack.click();
+  await expect(asha.getByText("Tap a card to call whoever played it")).toBeVisible();
+  await asha.getByRole("button", { name: "Close ✕" }).click();
+  await expect(asha.getByText("Tap a card to call whoever played it")).toBeHidden();
 });

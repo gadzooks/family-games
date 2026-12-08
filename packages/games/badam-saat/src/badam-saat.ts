@@ -53,8 +53,8 @@ export const OPENER: Card = "H7";
 /** With 3 players one of these is taken out face-down so everyone gets 17 cards. */
 export const END_CARDS: readonly Card[] = SUITS.flatMap((s) => [makeCard(s, 1), makeCard(s, 13)]);
 
-/** Mirror scoring: 7 is worth 7 and every step away from 7 is worth one more (A and K = 13). */
-export const cardPoints = (card: Card): number => 7 + Math.abs(rankOf(card) - 7);
+/** Each card left in hand costs how far it is from 7: a 7 is free, 6/8 cost 1 … A/K cost 6. */
+export const cardPoints = (card: Card): number => Math.abs(rankOf(card) - 7);
 export const handPoints = (hand: readonly Card[]): number =>
   hand.reduce((sum, c) => sum + cardPoints(c), 0);
 
@@ -63,8 +63,6 @@ export function sortCards(cards: readonly Card[]): Card[] {
   const key = (c: Card) => SUITS.indexOf(suitOf(c)) * 20 + rankOf(c);
   return [...cards].sort((a, b) => key(a) - key(b));
 }
-
-export const ROUNDS = 7;
 
 // ---------------------------------------------------------------------------
 // State
@@ -127,6 +125,7 @@ export const badamActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("call"), target: z.string().min(1).max(64), card: cardSchema }),
   z.object({ type: z.literal("give"), card: cardSchema }),
   z.object({ type: z.literal("ready") }),
+  z.object({ type: z.literal("finish") }),
 ]);
 export type BadamAction = z.infer<typeof badamActionSchema>;
 
@@ -136,7 +135,6 @@ export interface BadamView {
   me: PlayerId | null;
   seats: PlayerId[];
   round: number;
-  rounds: number;
   phase: Phase;
   turn: number;
   hand: Card[];
@@ -234,7 +232,10 @@ function newRound(prev: BadamState, round: number, ctx: GameCtx): BadamState {
   };
 }
 
-/** Score the round that `winner` just won, then go to the summary (or the end). */
+/**
+ * Score the round that `winner` just won, then show the summary. There's no fixed number
+ * of rounds: from the summary, players deal another round or finish the game.
+ */
 function endRound(s: BadamState, winner: PlayerId): BadamState {
   const scores: Record<PlayerId, number> = {};
   const totals: Record<PlayerId, number> = {};
@@ -244,7 +245,7 @@ function endRound(s: BadamState, winner: PlayerId): BadamState {
   }
   return {
     ...s,
-    phase: s.round >= ROUNDS ? "over" : "roundOver",
+    phase: "roundOver",
     give: null,
     ready: [],
     roundScores: [...s.roundScores, scores],
@@ -339,6 +340,9 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
         if (s.phase !== "roundOver") return "Not now";
         return s.ready.includes(by) ? "Already ready" : null;
       }
+      case "finish":
+        // Anyone at the table can call it a night between rounds.
+        return s.phase === "roundOver" ? null : "You can end the game between rounds";
     }
   },
 
@@ -401,6 +405,8 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
         if (ready.length < s.seats.length) return { ...s, ready };
         return newRound(s, s.round + 1, ctx);
       }
+      case "finish":
+        return { ...s, phase: "over", ready: [] };
     }
   },
 
@@ -411,7 +417,6 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
       me: seated ? player : null,
       seats: s.seats,
       round: s.round,
-      rounds: ROUNDS,
       phase: s.phase,
       turn: s.turn,
       hand: seated ? (s.hands[player] ?? []) : [],

@@ -1,7 +1,9 @@
 import { type BadamView, cardPoints, leaders, suitOf } from "@fg/game-badam-saat";
+import { useEffect, useRef } from "react";
+import { Button } from "../../components/ui";
 import { cardLabel, seatColor, suitText } from "./cards";
 
-/** End of a round: everyone's leftover cards face-up with their points, then the totals. */
+/** End of a round: everyone's leftover cards face-up, with what each card cost them. */
 export function RoundSummary({ view, nameOf }: { view: BadamView; nameOf(id: string): string }) {
   const last = view.lastRound;
   if (!last) return null;
@@ -15,9 +17,9 @@ export function RoundSummary({ view, nameOf }: { view: BadamView; nameOf(id: str
   return (
     <section className="flex flex-col gap-3" data-summary="">
       <h2 className="text-center font-display text-xl font-black">
-        {over ? "Final scores" : `Round ${last.round} of ${view.rounds}`}
+        {over ? "Final scores" : `End of round ${last.round}`}
         <span className="block text-sm font-semibold text-ink/60">
-          {nameOf(last.winner)} went out{over ? ` in round ${last.round}` : ""} — lowest total wins
+          {nameOf(last.winner)} went out first — each card left costs its distance from 7
         </span>
       </h2>
       <ul className="flex flex-col gap-2">
@@ -43,16 +45,16 @@ export function RoundSummary({ view, nameOf }: { view: BadamView; nameOf(id: str
                 </span>
               </div>
               {left.length === 0 ? (
-                <p className="text-sm text-leaf font-semibold">🎉 Out of cards</p>
+                <p className="text-sm text-leaf font-semibold">🎉 Out of cards — 0 points</p>
               ) : (
                 <div className="flex flex-wrap gap-1">
                   {left.map((card) => (
                     <span
                       key={card}
-                      className={`flex items-baseline gap-0.5 rounded-md bg-paper px-1.5 py-0.5 text-xs font-bold ring-1 ring-ink/10 ${suitText(suitOf(card))}`}
+                      className={`flex items-baseline gap-0.5 rounded-md bg-paper px-1.5 py-0.5 text-sm font-bold ring-1 ring-ink/10 ${suitText(suitOf(card))}`}
                     >
                       {cardLabel(card)}
-                      <span className="text-[10px] text-ink/50">{cardPoints(card)}</span>
+                      <span className="text-xs text-ink/50">{cardPoints(card)}</span>
                     </span>
                   ))}
                 </div>
@@ -61,45 +63,87 @@ export function RoundSummary({ view, nameOf }: { view: BadamView; nameOf(id: str
           );
         })}
       </ul>
-      <ScoresByRound view={view} nameOf={nameOf} />
     </section>
   );
 }
 
-/** Round-by-round points, collapsed by default. */
-export function ScoresByRound({ view, nameOf }: { view: BadamView; nameOf(id: string): string }) {
-  if (view.roundScores.length === 0) return null;
+/**
+ * The score card: points per round and running totals, lowest first. A native <dialog>
+ * (showModal gives the backdrop, focus trap and Esc for free).
+ */
+export function ScoreCard({
+  view,
+  nameOf,
+  onClose,
+}: {
+  view: BadamView;
+  nameOf(id: string): string;
+  onClose(): void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    // No cleanup: unmounting removes the dialog (see components/rules-dialog.tsx).
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
+  const best = view.roundScores.length ? leaders(view.totals) : [];
+  const order = [...view.seats].sort((a, b) => (view.totals[a] ?? 0) - (view.totals[b] ?? 0));
   return (
-    <details className="rounded-2xl bg-white/70 p-2 ring-2 ring-ink/5">
-      <summary className="cursor-pointer px-1 text-sm font-semibold text-ink/70">
-        Scores by round
-      </summary>
-      <table className="mt-2 w-full text-center text-sm tabular-nums">
-        <thead>
-          <tr className="text-xs text-ink/50">
-            <th className="text-left font-semibold">Player</th>
-            {view.roundScores.map((_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: rounds are positional.
-              <th key={i} className="font-semibold">
-                R{i + 1}
-              </th>
-            ))}
-            <th className="font-semibold">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {view.seats.map((id) => (
-            <tr key={id} className="border-t border-ink/5">
-              <td className="py-1 text-left font-semibold">{nameOf(id)}</td>
-              {view.roundScores.map((r, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: rounds are positional.
-                <td key={i}>{r[id] ?? 0}</td>
-              ))}
-              <td className="font-display font-black">{view.totals[id] ?? 0}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </details>
+    <dialog
+      ref={ref}
+      aria-label="Score card"
+      onClose={onClose}
+      className="m-auto w-[min(28rem,calc(100vw-1.5rem))] rounded-3xl bg-paper p-5 text-ink shadow-2xl backdrop:bg-ink/50"
+      data-score-card=""
+    >
+      <div className="flex flex-col gap-4">
+        <h2 className="text-center font-display text-2xl font-black">
+          {view.phase === "over" ? "Final scores" : "Score card"}
+          <span className="block text-sm font-semibold text-ink/60">
+            {view.phase === "over" ? "Lowest total wins" : "Lowest total is winning"}
+          </span>
+        </h2>
+        {view.roundScores.length === 0 ? (
+          <p className="text-center text-ink/60">No rounds finished yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-center text-lg tabular-nums">
+              <thead>
+                <tr className="text-sm text-ink/50">
+                  <th className="text-left font-semibold">Player</th>
+                  {view.roundScores.map((_, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: rounds are positional.
+                    <th key={i} className="px-1 font-semibold">
+                      R{i + 1}
+                    </th>
+                  ))}
+                  <th className="pl-2 font-semibold">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {order.map((id) => (
+                  <tr key={id} className="border-t border-ink/10" data-score-card-row={id}>
+                    <td className="py-2 text-left font-display font-bold whitespace-nowrap">
+                      <span
+                        className={`mr-1.5 inline-block size-2.5 rounded-full ${seatColor(view.seats, id)}`}
+                      />
+                      {best.includes(id) && "🏆 "}
+                      {nameOf(id)}
+                    </td>
+                    {view.roundScores.map((r, i) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: rounds are positional.
+                      <td key={i} className={`px-1 ${r[id] === 0 ? "font-bold text-leaf" : ""}`}>
+                        {r[id] ?? 0}
+                      </td>
+                    ))}
+                    <td className="pl-2 font-display text-xl font-black">{view.totals[id] ?? 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Button onClick={() => ref.current?.close()}>Close</Button>
+      </div>
+    </dialog>
   );
 }
