@@ -15,6 +15,7 @@
     "@fg/game-five-three-two": "workspace:*",
     "@fg/game-mendicot": "workspace:*",
     "@fg/game-qwixx": "workspace:*",
+    "@fg/game-saripat": "workspace:*",
     "@fg/game-tictactoe": "workspace:*",
     "@fg/games": "workspace:*",
     "@fg/protocol": "workspace:*",

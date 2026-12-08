@@ -17,7 +17,15 @@ import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
 import { UndoBar } from "../components/undo-bar";
 import { GAME_BLURB, GameArt } from "../games/art";
-import { gameComponents, gameRules, ownSeats, shownGames, undoLabel } from "../games/registry";
+import {
+  gameComponents,
+  gameOptions,
+  gameRules,
+  ownSeats,
+  shownGames,
+  startOptions,
+  undoLabel,
+} from "../games/registry";
 import type { AnyGameComponent, GameProps } from "../games/types";
 import { DOUBLE_TAP_MS } from "../hooks/use-double-tap";
 import { useTurnCue } from "../hooks/use-turn-cue";
@@ -28,6 +36,7 @@ import {
   savedName,
   saveLastRoom,
   saveName,
+  saveOptions,
   undoDelayMs,
 } from "../storage";
 import { useRoom } from "../store/room";
@@ -87,7 +96,7 @@ function useSoloStart(state: StateMessage | null, me: string | null) {
       if (seated < target) return; // start once the server shows them seated
     }
     if (seated >= target) {
-      send({ type: "start", gameId: intent.gameId });
+      send({ type: "start", gameId: intent.gameId, options: startOptions(intent.gameId) });
       navigate(location.pathname, { replace: true, state: { gameId: intent.gameId } });
     }
   }, [intent, state, me, conn, send, navigate, location.pathname]);
@@ -470,6 +479,7 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
           );
         })}
       </div>
+      {!isRematch && <HouseRules gameId={gameId} players={connected} />}
       <Computers
         state={state}
         onAdd={onAddBot}
@@ -477,7 +487,13 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
       />
       <Button
         disabled={!fits || conn !== "open"}
-        onClick={() => send(isRematch ? { type: "rematch" } : { type: "start", gameId })}
+        onClick={() =>
+          send(
+            isRematch
+              ? { type: "rematch" }
+              : { type: "start", gameId, options: startOptions(gameId) },
+          )
+        }
       >
         {isRematch ? "Play again" : label}
       </Button>
@@ -496,6 +512,52 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
         </p>
       )}
     </div>
+  );
+}
+
+/** The chosen game's house rules, as switches. The choice is remembered for next time. */
+function HouseRules({ gameId, players }: { gameId: string; players: number }) {
+  const known = gameOptions[gameId];
+  const [values, setValues] = useState(() => startOptions(gameId) ?? {});
+  // Picking another game shows (and keeps) that game's own choices.
+  useEffect(() => setValues(startOptions(gameId) ?? {}), [gameId]);
+  const shown = known?.options.filter((o) => o.players === undefined || o.players === players);
+  if (!shown?.length) return null;
+  const flip = (key: string) => {
+    const next = { ...values, [key]: !values[key] };
+    setValues(next);
+    saveOptions(gameId, next);
+  };
+  return (
+    <fieldset className="flex flex-col gap-1 rounded-2xl bg-white/70 p-3 ring-2 ring-ink/10">
+      <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-ink/50">
+        House rules
+      </legend>
+      {shown.map((o) => (
+        <label key={o.key} className="flex cursor-pointer items-center justify-between gap-3 py-1">
+          <span className="flex flex-col leading-tight">
+            <span className="font-bold">{o.label}</span>
+            <span className="text-xs text-ink/60">{o.note}</span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!!values[o.key]}
+            aria-label={o.label}
+            onClick={() => flip(o.key)}
+            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+              values[o.key] ? "bg-leaf" : "bg-ink/20"
+            }`}
+          >
+            <span
+              className={`absolute top-1 left-1 size-5 rounded-full bg-paper shadow transition-transform ${
+                values[o.key] ? "translate-x-5" : ""
+              }`}
+            />
+          </button>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 

@@ -99,5 +99,5 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 3. **Web side.**
    - Add the dependency in `apps/web/package.json`.
    - Put the component in `apps/web/src/games/<id>`. A card game reuses `games/shared/` (card faces, fanned hand, action bar, felt pieces).
-   - Register it in `apps/web/src/games/registry.ts`, with its rules cards. Until it has a component there, `shownGames` keeps it off the home page and out of the lobby, so a game's rules can ship before its screen.
+   - Register it in `apps/web/src/games/registry.ts`, with its rules cards. Until it has a component there, `shownGames` keeps it off the home page and out of the lobby, so a game's rules can ship before its screen. House rules (if the game has an `optionsSchema`) go in `gameOptions` there: the lobby shows them as switches, remembers the host's choice per game in localStorage (`fg:options:<id>`), and sends it with `start` (solo "Play now" too).
 4. **Docs.** Add a §8 entry and milestones to `PLAN.md`, add rule choices to `DECISIONS.md`, and update this file if a new cross-cutting mechanism was needed.

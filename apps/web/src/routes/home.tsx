@@ -308,7 +308,7 @@ function PlaySheet({
             <Choice
               primary
               title="Play now"
-              note={`${computers} computer${computers === 1 ? "" : "s"}, dealt now`}
+              note={`${computers} computer${computers === 1 ? "" : "s"}, starts now`}
               seats={[me, ...Array<string>(computers).fill("🤖")]}
               disabled={busy}
               onClick={() => onPlay(true)}

@@ -75,3 +75,16 @@ export function undoDelayMs(): number {
   if (get("fg:undo-ms") !== null && Number.isFinite(override)) return Math.max(0, override);
   return typeof navigator !== "undefined" && navigator.webdriver ? 0 : UNDO_MS;
 }
+
+// House rules last chosen for each game (sent with "start"; the server checks them).
+const optionsKey = (gameId: string) => `fg:options:${gameId}`;
+export function savedOptions(gameId: string): Record<string, boolean> | null {
+  try {
+    const raw = get(optionsKey(gameId));
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : null;
+  } catch {
+    return null;
+  }
+}
+export const saveOptions = (gameId: string, options: Record<string, boolean>) =>
+  set(optionsKey(gameId), JSON.stringify(options));
