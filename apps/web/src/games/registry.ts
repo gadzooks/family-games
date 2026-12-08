@@ -9,6 +9,7 @@ import { mendiRules } from "./mendicot/how-to-play";
 import { QwixxBoard } from "./qwixx";
 import { qwixxRules } from "./qwixx/how-to-play";
 import { SariBoard } from "./saripat";
+import { sariRules } from "./saripat/how-to-play";
 import { cardLabel } from "./shared/cards";
 import { TicTacToeBoard } from "./tictactoe";
 import type { AnyGameComponent, RuleStep } from "./types";
@@ -79,6 +80,7 @@ export const gameRules: Partial<Record<string, RuleStep[]>> = {
   badamsaat: badamRules,
   fivethreetwo: fiveRules,
   mendicot: mendiRules,
+  saripat: sariRules,
 };
 
 /**
