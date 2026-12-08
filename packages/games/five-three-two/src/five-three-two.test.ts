@@ -7,10 +7,12 @@ import {
   type FiveAction,
   type FiveState,
   fiveThreeTwo as game,
+  givable,
   legalCards,
   pullSchedule,
   rankOf,
   roleOrder,
+  TRICK_PAUSE_MS,
   targetsFor,
   trickWinner,
 } from "./five-three-two";
@@ -180,6 +182,20 @@ describe("tricks", () => {
   });
 });
 
+describe("bot pacing", () => {
+  it("pauses bots after a trick is won mid-round, not after a single play or the round's end", () => {
+    const pause = game.botPauseMs as NonNullable<typeof game.botPauseMs>;
+    let s = playing({ a: ["H9", "C8"], b: ["HA", "S8"], c: ["D10", "C9"] });
+    const one = act(s, { type: "play", card: "H9" }, "a");
+    expect(pause(s, one)).toBe(0);
+    s = act(one, { type: "play", card: "HA" }, "b");
+    const done = act(s, { type: "play", card: "D10" }, "c");
+    expect(pause(s, done)).toBe(TRICK_PAUSE_MS);
+    const end = playRound(done);
+    expect(end.phase).toBe("roundOver");
+  });
+});
+
 describe("pulling", () => {
   it("schedules one pull per extra trick, in pagat's order", () => {
     // Dealer a: b is the 5-player, c the 3, a the 2.
@@ -233,15 +249,14 @@ describe("pulling", () => {
     expect(s.hands.a).toHaveLength(11);
     expect(s.hands.a).toContain(picked);
     expect(s.hands.b).not.toContain(picked);
-    const give = (s.hands.a ?? []).find((c) => c !== picked) as Card;
+    const give = givable(s.hands.a ?? []).find((c) => c !== picked) as Card;
     s = act(s, { type: "give", card: give }, "a");
     expect(s.hands.a).toHaveLength(10);
     expect(s.hands.b).toContain(give);
     expect(s.pull?.steps).toHaveLength(1);
 
     s = act(s, { type: "take", index: 0 }, "a");
-    // Giving back the very card just taken is allowed.
-    const again = s.pull?.taken as Card;
+    const again = givable(s.hands.a ?? [])[0] as Card;
     s = act(s, { type: "give", card: again }, "a");
     expect(s.hands.b).toContain(again);
     expect(s.phase).toBe("play");
@@ -249,12 +264,39 @@ describe("pulling", () => {
     expect(Object.values(s.hands).flat().sort()).toEqual([...DECK].sort());
   });
 
-  it("allows giving back any card in hand, including the one just taken", () => {
+  it("lets the taker give back any card, the taken one too, but not a suit's last card", () => {
+    const hand = ["SA", "S9", "HK", "H9", "H7", "DA"];
+    // DA is the only diamond, so it must stay; one spade may go (one stays).
+    expect(givable(hand)).toEqual(["SA", "S9", "HK", "H9", "H7"]);
+    expect(givable(["SA", "HK"])).toEqual([]);
+  });
+
+  it("validates give-backs with the keep-1-of-a-suit rule", () => {
     let s = pulling();
     s = act(s, { type: "take", index: 0 }, "a");
-    for (const c of s.hands.a ?? []) {
-      expect(game.validate(s, { type: "give", card: c }, "a")).toBeNull();
+    const hand = s.hands.a ?? [];
+    const ok = givable(hand);
+    expect(ok.length).toBeGreaterThan(0);
+    for (const c of hand) {
+      const reason = game.validate(s, { type: "give", card: c }, "a");
+      if (ok.includes(c)) expect(reason).toBeNull();
+      else expect(reason).toMatch(/at least 1/);
     }
+    // The card just taken can go straight back if its suit isn't emptied.
+    const taken = s.pull?.taken as Card;
+    expect(game.validate(s, { type: "give", card: taken }, "a")).toBe(
+      ok.includes(taken) ? null : "Keep at least 1 card of that suit",
+    );
+  });
+
+  it("reshuffles the victim's cards for each pull from the same player", () => {
+    let s = pulling();
+    s = act(s, { type: "take", index: 0 }, "a");
+    s = act(s, { type: "give", card: givable(s.hands.a ?? [])[0] as Card }, "a");
+    // Second pull from b: a fresh face-down order of b's whole hand, given-back card included.
+    const down = s.pull?.faceDown ?? [];
+    expect([...down].sort()).toEqual([...(s.hands.b ?? [])].sort());
+    expect(down).not.toEqual(s.hands.b);
   });
 
   it("shows the pulled cards only to the two players involved", () => {

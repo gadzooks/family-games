@@ -6,7 +6,7 @@ import {
   parseRoomCode,
   type StateMessage,
 } from "@fg/protocol";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
@@ -14,9 +14,19 @@ import { Reactions } from "../components/reactions";
 import { RulesDialog } from "../components/rules-dialog";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
-import { gameComponents, gameRules, ownSeats } from "../games/registry";
+import { UndoBar } from "../components/undo-bar";
+import { GAME_BLURB, GameArt } from "../games/art";
+import { gameComponents, gameRules, ownSeats, undoLabel } from "../games/registry";
+import type { AnyGameComponent, GameProps } from "../games/types";
 import { useTurnCue } from "../hooks/use-turn-cue";
-import { hasSeenRules, markRulesSeen, savedName, saveName } from "../storage";
+import {
+  hasSeenRules,
+  markRulesSeen,
+  savedName,
+  saveLastRoom,
+  saveName,
+  undoDelayMs,
+} from "../storage";
 import { useRoom } from "../store/room";
 
 type Exists = "checking" | "yes" | "no";
@@ -66,6 +76,11 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
     connect(code, name, spectate);
     return disconnect;
   }, [code, name, spectate, connect, disconnect]);
+
+  // Once we're in, remember the room so the home page can offer a way back.
+  useEffect(() => {
+    if (me) saveLastRoom(code);
+  }, [me, code]);
 
   useTurnCue(!!me && state?.room.status === "playing" && (state.activePlayers ?? []).includes(me));
 
@@ -372,22 +387,42 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   const isRematch = state.room.status === "over" && gameId === state.gameId;
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2">
-        {options.map((g) => (
-          <button
-            type="button"
-            key={g.id}
-            onClick={() => setGameId(g.id)}
-            className={`rounded-2xl px-4 py-2 font-display font-bold ring-2 ${
-              g.id === gameId ? "bg-ink text-paper ring-ink" : "ring-ink/15"
-            }`}
-          >
-            {g.name}
-            <span className="ml-2 text-xs font-medium opacity-60">
-              {g.minPlayers === g.maxPlayers ? g.minPlayers : `${g.minPlayers}–${g.maxPlayers}`}p
-            </span>
-          </button>
-        ))}
+      <div className="grid grid-cols-2 gap-3">
+        {options.map((g) => {
+          const chosen = g.id === gameId;
+          const count =
+            g.minPlayers === g.maxPlayers ? `${g.minPlayers}` : `${g.minPlayers}–${g.maxPlayers}`;
+          return (
+            // The name comes first in the DOM so the button's accessible name starts with it.
+            <button
+              type="button"
+              key={g.id}
+              aria-pressed={chosen}
+              onClick={() => setGameId(g.id)}
+              className={`relative flex flex-col-reverse overflow-hidden rounded-2xl bg-white text-left shadow-sm transition active:scale-[0.97] ${
+                chosen ? "-translate-y-0.5 shadow-lg ring-4 ring-ink" : "ring-2 ring-ink/10"
+              }`}
+              data-game-panel={g.id}
+            >
+              <span className="flex flex-col px-3 pt-1.5 pb-2 leading-tight">
+                <span className="flex items-baseline justify-between gap-1">
+                  <span className="truncate font-display text-lg font-black">{g.name}</span>
+                  <span className="shrink-0 text-xs font-semibold text-ink/50">{count}p</span>
+                </span>
+                <span className="truncate text-xs text-ink/60">{GAME_BLURB[g.id]}</span>
+              </span>
+              <GameArt gameId={g.id} className="h-24" />
+              {chosen && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-2 right-2 flex size-7 items-center justify-center rounded-full bg-ink font-black text-paper shadow motion-safe:animate-banner-pop"
+                >
+                  ✓
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
       <Computers
         state={state}
@@ -495,19 +530,25 @@ function Lobby({
         can join.
       </p>
       <GamePicker state={state} me={me} label="Start game" />
-      <div className="flex justify-center gap-4">
-        {Object.values(games)
-          .filter((g) => gameRules[g.id])
-          .map((g) => (
-            <button
-              type="button"
-              key={g.id}
-              onClick={() => onRules(g.id)}
-              className="text-sm font-semibold text-ink/60 underline underline-offset-4"
-            >
-              How to play {g.name}
-            </button>
-          ))}
+      <div className="flex flex-col items-center gap-2">
+        <span className="text-sm font-semibold uppercase tracking-wide text-ink/50">
+          How to play
+        </span>
+        <div className="flex flex-wrap justify-center gap-2">
+          {Object.values(games)
+            .filter((g) => gameRules[g.id])
+            .map((g) => (
+              <button
+                type="button"
+                key={g.id}
+                onClick={() => onRules(g.id)}
+                aria-label={`How to play ${g.name}`}
+                className="rounded-full bg-white px-3 py-1.5 text-sm font-bold ring-2 ring-ink/10 active:scale-95"
+              >
+                {g.name} ?
+              </button>
+            ))}
+        </div>
       </div>
     </section>
   );
@@ -535,7 +576,10 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
   return (
     <section className="flex flex-col gap-8">
       {state.room.status === "playing" && <AbsentPlayers state={state} me={me} />}
-      <Game
+      <UndoableGame
+        key={state.gameId}
+        gameId={state.gameId ?? ""}
+        Game={Game}
         view={state.view}
         me={shown}
         readOnly={readOnly}
@@ -543,10 +587,74 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
         gamePlayers={state.gamePlayers ?? []}
         players={state.room.players}
         canAct={conn === "open" && !readOnly}
-        sendAction={(action) => send({ type: "action", action })}
+        send={(action) => send({ type: "action", action })}
       />
       {state.room.status === "over" && <GamePicker state={state} me={me} label="Start game" />}
     </section>
+  );
+}
+
+type Pending = { id: number; action: unknown; label: string; ms: number };
+let pendingId = 0;
+
+/**
+ * The game board, with moves held back for a moment so they can be undone. The server
+ * decides everything, so "undo" can't take a move back once it's sent: instead an undoable
+ * move (see `undoLabel`) waits here with an Undo bar, and only goes out when the bar runs
+ * out or is dismissed. Leaving the page sends a waiting move rather than losing it.
+ */
+function UndoableGame({
+  gameId,
+  Game,
+  send,
+  canAct,
+  ...props
+}: Omit<GameProps, "canAct" | "sendAction"> & {
+  gameId: string;
+  Game: AnyGameComponent;
+  canAct: boolean;
+  send(action: unknown): void;
+}) {
+  const [pending, setPending] = useState<Pending | null>(null);
+  // Refs so the timer and the unmount cleanup always see the latest move and socket.
+  const latest = useRef({ pending, send });
+  latest.current = { pending, send };
+  const flush = useRef(() => {
+    const p = latest.current.pending;
+    if (!p) return;
+    latest.current.pending = null;
+    setPending(null);
+    latest.current.send(p.action);
+  }).current;
+
+  useEffect(() => {
+    if (!pending) return;
+    const t = setTimeout(flush, pending.ms);
+    return () => clearTimeout(t);
+  }, [pending, flush]);
+  // Unmounting (leaving the room, the game ending) sends a move that was still waiting.
+  useEffect(() => flush, [flush]);
+
+  const sendAction = (action: unknown) => {
+    const label = undoLabel[gameId]?.(action as { type: string });
+    const ms = undoDelayMs();
+    if (!label || ms === 0) return send(action);
+    setPending({ id: ++pendingId, action, label, ms });
+  };
+
+  return (
+    <>
+      <Game {...props} canAct={canAct && !pending} sendAction={sendAction} />
+      {pending && (
+        <UndoBar
+          id={pending.id}
+          label={pending.label}
+          ms={pending.ms}
+          onUndo={() => setPending(null)}
+          onSendNow={flush}
+        />
+      )}
+    </>
   );
 }
 

@@ -145,7 +145,7 @@ export const fiveRules: RuleStep[] = [
   },
   {
     title: "Extra tricks pay off",
-    body: "Next round, for each trick you won over your target you take a card, face down, from someone who fell short — then give them back any card you don't want — even the one you just took.",
+    body: "Next round, for each trick you won over your target you take a card, face down, from someone who fell short — then give them back any card you don't want — even the one you just took — as long as you keep at least 1 of its suit.",
     Demo: PullDemo,
   },
   {

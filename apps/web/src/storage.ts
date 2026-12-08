@@ -29,3 +29,33 @@ const rulesKey = (gameId: string) => `fg:rules-seen:${gameId}`;
 /** Has this device already seen (or skipped) the "How to play" walkthrough for a game? */
 export const hasSeenRules = (gameId: string) => get(rulesKey(gameId)) !== null;
 export const markRulesSeen = (gameId: string) => set(rulesKey(gameId), "1");
+
+const LAST_ROOM_KEY = "fg:last-room";
+/** The room this device was last in, so home can offer a way back (seat token kept). */
+export const savedLastRoom = () => get(LAST_ROOM_KEY);
+export const saveLastRoom = (code: string) => set(LAST_ROOM_KEY, code);
+
+/** "Reset" on the home page: forget the name, the last room and every room's seat token. */
+export function forgetEverything(): void {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    for (const key of keys) {
+      if (key === NAME_KEY || key === LAST_ROOM_KEY || key?.startsWith("fg:token:")) {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Nothing stored to forget.
+  }
+}
+
+const UNDO_MS = 3500;
+/**
+ * How long a move waits on this phone (with an Undo bar) before it's sent. `fg:undo-ms`
+ * overrides it; automated browsers (navigator.webdriver) default to 0 so tests stay fast.
+ */
+export function undoDelayMs(): number {
+  const override = Number(get("fg:undo-ms"));
+  if (get("fg:undo-ms") !== null && Number.isFinite(override)) return Math.max(0, override);
+  return typeof navigator !== "undefined" && navigator.webdriver ? 0 : UNDO_MS;
+}

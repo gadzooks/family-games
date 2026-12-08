@@ -228,6 +228,19 @@ export function pullSchedule(
   return steps;
 }
 
+/**
+ * Cards the taker may give back (`hand` already includes the card just taken): any card,
+ * the taken one included, as long as it doesn't empty its suit — at least 1 must stay.
+ * With 11 cards in 4 suits some suit always has 2+, so there's always a legal give-back.
+ */
+export function givable(hand: readonly Card[]): Card[] {
+  const count = (s: Suit) => hand.filter((c) => suitOf(c) === s).length;
+  return hand.filter((c) => count(suitOf(c)) >= 2);
+}
+
+/** How long bots hold off after a trick is won (see `botPauseMs`). */
+export const TRICK_PAUSE_MS = 3200;
+
 /** Highest total wins; ties share it. */
 export function leaders(totals: Record<PlayerId, number>): PlayerId[] {
   const best = Math.max(...Object.values(totals));
@@ -370,8 +383,7 @@ export const fiveThreeTwo: GameDefinition<FiveState, FiveAction, FiveView> = {
         }
         if (s.pull.taken === null) return "Take a card first";
         if (!hand.includes(action.card)) return "You don't have that card";
-        // Any card may go back, including the one just taken.
-        return null;
+        return givable(hand).includes(action.card) ? null : "Keep at least 1 card of that suit";
       }
       case "play":
         if (s.phase !== "play") return "Not now";
@@ -456,6 +468,13 @@ export const fiveThreeTwo: GameDefinition<FiveState, FiveAction, FiveView> = {
     }
   },
 
+  // A finished trick stays on the table for everyone; bots wait so people can see who won
+  // it (with the bots' own think time that's ~4–5 s) before the next lead clears it.
+  botPauseMs(prev, next) {
+    const won = next.log.length > prev.log.length && next.log.at(-1)?.t === "trick";
+    return won && next.phase === "play" ? TRICK_PAUSE_MS : 0;
+  },
+
   viewFor(s, player) {
     const seated = s.seats.includes(player);
     const choosing = s.phase === "trump";
@@ -524,7 +543,7 @@ export const fiveThreeTwo: GameDefinition<FiveState, FiveAction, FiveView> = {
       case "pull": {
         if (!s.pull || s.pull.steps[0]?.taker !== player) return null;
         if (s.pull.taken === null) return { type: "take", index: 0 };
-        const low = [...hand].sort((a, b) => rankOf(a) - rankOf(b))[0];
+        const low = [...givable(hand)].sort((a, b) => rankOf(a) - rankOf(b))[0];
         return low ? { type: "give", card: low } : null;
       }
       case "play": {

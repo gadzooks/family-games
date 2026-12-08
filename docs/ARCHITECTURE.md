@@ -59,6 +59,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
   - **Keep-alive.** Raw `"ping"` gets `"pong"` via `setWebSocketAutoResponse`, without waking the DO.
   - **Persistence.** The whole `RoomState` is `storage.put` after every change and loaded in `blockConcurrencyWhile`.
   - **One alarm, two jobs.** It is either a pending **bot move** (`botDueAt`, after a 0.9–1.8 s "think" delay) or the **24 h idle cleanup** that deletes the room.
+  - **Bot pacing.** On top of the think delay, a game may ask bots to wait so people can see what just happened: `GameDefinition.botPauseMs(prev, next)` (5-3-2: 3.2 s after a trick is won). Qwixx's dice wait (`freshRoll`) predates the hook.
 - **`apps/server/src/app.ts`** holds the Hono routes: `/api/health`, `POST /api/rooms`, `GET /api/rooms/:code` (exists check), and `/api/rooms/:code/ws`.
 - Everything else is served from **static assets**, the built web app with SPA fallback. That makes it one deploy, with a same-origin WebSocket.
 
@@ -72,7 +73,8 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 
 ## Web app
 
-- `routes/home.tsx` creates or joins a room. `routes/room.tsx` covers the lobby: game picker, computers, start and rematch.
+- `routes/home.tsx` creates or joins a room, shows a collage of the games, and offers "Back to room" for the last room this device was in (`storage.ts`: `fg:last-room`; Reset forgets name, last room and seat tokens). `routes/room.tsx` covers the lobby: game picker (picture panels from `games/art.tsx`), computers, start and rematch.
+- **Undo is a delay, not a rollback.** `UndoableGame` in `routes/room.tsx` holds an undoable move (`undoLabel` in `games/registry.ts`) on the phone for 3.5 s with `components/undo-bar.tsx`; Undo drops it, ✕ or the timer sends it. The server never sees an undone move. Automated browsers default the delay to 0 (`undoDelayMs`, override with `fg:undo-ms`).
 - **`net/socket.ts`** is the reconnecting WebSocket: backoff with jitter, ping every 25 s, and a reconnect when the tab comes back online or visible. **`store/room.ts`** is the Zustand store holding the last snapshot.
 - **`games/shared/`** holds what the card games share: card faces and names (`cards.tsx`, which only parses the common card id format "SA"/"H10", never a game's rules), the fanned `Hand`, the one-line action bar pieces (`action-bar.tsx`), and the trick-taking felt pieces — big card, trump badge, trump picker, felt height (`felt.tsx`).
 - **`games/registry.ts`** maps a gameId to a React component (`GameProps`: `view`, `me`, `activePlayers`, `players`, `canAct`, `sendAction`, …) and to "How to play" cards. A game listed in `ownSeats` draws its own player strip, so the room hides its name chips while that game is played.

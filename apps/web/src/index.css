@@ -280,3 +280,44 @@ body {
     }
   }
 }
+
+@theme {
+  /* Home collage: each game tile drops onto the table. */
+  --animate-tile-in: tile-in 500ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  @keyframes tile-in {
+    from {
+      opacity: 0;
+      scale: 0.6;
+    }
+  }
+  /* Undo bar: slides up, then its timer strip runs down (duration set inline). */
+  --animate-undo-in: undo-in 220ms ease-out both;
+  @keyframes undo-in {
+    from {
+      opacity: 0;
+      translate: 0 1.5rem;
+    }
+  }
+  --animate-undo-drain: undo-drain linear both;
+  @keyframes undo-drain {
+    from {
+      scale: 1 1;
+    }
+    to {
+      scale: 0 1;
+    }
+  }
+  /* …and fades away in its last moments. */
+  --animate-undo-out: undo-out linear both;
+  @keyframes undo-out {
+    0%,
+    80% {
+      opacity: 1;
+      translate: 0 0;
+    }
+    100% {
+      opacity: 0;
+      translate: 0 0.75rem;
+    }
+  }
+}

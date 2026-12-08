@@ -1,5 +1,5 @@
 import { type FiveView, type Play, type Suit, trumpMaker } from "@fg/game-five-three-two";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { CardBack, seatColor } from "../shared/cards";
 import { BigCard, FELT_H, FeltNote, TrumpBadge, TrumpPicker } from "../shared/felt";
 import { seatsAround, tableTrick } from "./logic";
@@ -55,10 +55,31 @@ const SPOTS = {
   bottom: { card: "bottom-[2%] left-1/2 -translate-x-1/2", tag: "", from: "70px" },
 } as const;
 
+/** How long a won trick stays on the felt before it's swept away for the next lead. */
+export const TRICK_SHOW_MS = 4500;
+
+/**
+ * True once the trick just won (identified by the log length) has been on show for
+ * TRICK_SHOW_MS. Clearing it then makes an empty felt — and whose lead it is — obvious.
+ */
+function useTrickSwept(view: FiveView): boolean {
+  const key = `${view.round}:${view.log.length}`;
+  const [swept, setSwept] = useState<string | null>(null);
+  const showing = view.phase === "play" && tableTrick(view).winner !== null;
+  useEffect(() => {
+    if (!showing) return;
+    const t = setTimeout(() => setSwept(key), TRICK_SHOW_MS);
+    return () => clearTimeout(t);
+  }, [showing, key]);
+  return showing && swept === key;
+}
+
 /** The trick being played — or, between tricks, the one just won, with its winner. */
 function Trick({ view, me, nameOf }: TableProps) {
   const seats = seatsAround(view.seats, me);
-  const { plays, winner } = tableTrick(view);
+  // The last trick of a round never sweeps: it waits for the player's tap (see index.tsx).
+  const swept = useTrickSwept(view);
+  const { plays, winner } = swept ? { plays: [], winner: null } : tableTrick(view);
   const waiting = view.phase === "play" ? view.seats[view.turn] : null;
   const cardOf = (id: string): Play | undefined => plays.find((p) => p.by === id);
   return (
@@ -103,10 +124,13 @@ function Trick({ view, me, nameOf }: TableProps) {
       })}
       {winner && (
         <span
-          className="absolute top-[42%] left-1/2 z-10 -translate-x-1/2 rounded-full bg-sun px-3 py-1 font-display font-black whitespace-nowrap text-ink shadow-lg motion-safe:animate-banner-pop"
+          className={`absolute -top-2.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-1 font-display text-lg font-black whitespace-nowrap shadow-xl ring-4 motion-safe:animate-banner-pop ${
+            winner === me ? "bg-sun text-ink ring-white" : "bg-white text-ink ring-sun"
+          }`}
           data-trick-winner={winner}
         >
-          {winner === me ? "You won it!" : `${nameOf(winner)} won it`}
+          <span className={`size-4 shrink-0 rounded-full ${seatColor(view.seats, winner)}`} />
+          {winner === me ? "🏆 You won the trick!" : `${nameOf(winner)} won the trick`}
         </span>
       )}
     </div>

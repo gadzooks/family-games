@@ -72,6 +72,13 @@ export interface GameDefinition<State, Action, View = State, Options = unknown> 
    */
   bot?(state: State, player: PlayerId, level: BotLevel, ctx: GameCtx): Action | null;
 
+  /**
+   * Optional pacing hint. Extra milliseconds a computer player waits after `prev` became
+   * `next`, so people can take in what just happened (e.g. 5-3-2: a finished trick). Pure;
+   * it changes only when bots move, never the rules.
+   */
+  botPauseMs?(prev: State, next: State): number;
+
   /** Zod schema for this game's actions — server validates the shape before calling validate(). */
   actionSchema: ZodType<Action>;
 }

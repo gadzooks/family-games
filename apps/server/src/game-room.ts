@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { getGame } from "@fg/games";
 import {
   clientMessageSchema,
   MAX_MESSAGE_BYTES,
@@ -276,7 +277,8 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (this.botDueAt !== null) return;
     const think = BOT_THINK_MS.min + Math.random() * (BOT_THINK_MS.max - BOT_THINK_MS.min);
-    const due = Math.round(Date.now() + think + (freshRoll(prev, room) ? AFTER_ROLL_MS : 0));
+    const pause = (freshRoll(prev, room) ? AFTER_ROLL_MS : 0) + gamePause(prev, room);
+    const due = Math.round(Date.now() + think + pause);
     await this.setBotDue(due);
     await this.ctx.storage.setAlarm(due);
   }
@@ -310,6 +312,14 @@ function freshRoll(prev: RoomState | null | undefined, next: RoomState): boolean
   const dice = (r: RoomState | null | undefined) =>
     JSON.stringify((r?.game?.state as { dice?: unknown } | undefined)?.dice ?? null);
   return next.game !== undefined && dice(next) !== "null" && dice(prev) !== dice(next);
+}
+
+/** The game's own pacing hint (GameDefinition.botPauseMs) for the change prev → next. */
+function gamePause(prev: RoomState | null | undefined, next: RoomState): number {
+  const a = prev?.game;
+  const b = next.game;
+  if (!a || !b || a.id !== b.id) return 0;
+  return getGame(b.id)?.botPauseMs?.(a.state, b.state) ?? 0;
 }
 
 function send(ws: WebSocket, msg: ServerMessage): void {

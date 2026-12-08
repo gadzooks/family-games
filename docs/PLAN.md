@@ -331,7 +331,7 @@ Also called Teen-Do-Paanch. Rules from pagat.com ("3-2-5"), with family choices 
 
 **Pulling** (from round 2 on) — before play, last round's results are settled:
 - Everyone who won more than their target **pulls** one card per extra trick from someone who fell short (who loses one card per missing trick).
-- A pull: the short player's cards are shown **face down** in a random order; the puller taps one and takes it. Then the puller gives back any card they don't want — even the one just taken. There is no minimum-suit rule. Only those two players see which cards moved.
+- A pull: the short player's cards are shown **face down** in a random order; the puller taps one and takes it. Then the puller gives back any card they don't want — even the one just taken — but may not empty a suit (at least 1 of it must stay). Each pull reshuffles the victim's cards face down. Only those two players see which cards moved.
 - Order: pullers go 5-player, 3-player, dealer; each pulls from the dealer first, then the 3-player, then the 5-player (pagat's order).
 
 **Play** — the 5-trick player leads. Follow suit if you can; otherwise play anything (no need to trump or overtrump). Highest trump wins, else the highest card of the suit led. The winner leads next.
@@ -353,7 +353,7 @@ interface FiveState {
 - **Actions:** `trump{suit}`, `take{index}`, `give{card}`, `play{card}`, `ready`, `finish`.
 - **`activePlayers()`:** trump → 5-player; pull → the current puller; play → player on turn; roundOver → not ready.
 
-**Required unit tests** — 30-card deck and 10-card hands; targets per role and their rotation; only 5 cards visible while choosing trumps; follow-suit and trick winner (trump, off-suit, led suit); 10 tricks end the round with tricks − target scoring; pull schedule (one and two pullers, order); take is face-down and the give-back (any card, the taken one included); views hide other hands, the face-down order and third-party pull cards; `finish` and ties; no mutation.
+**Required unit tests** — 30-card deck and 10-card hands; targets per role and their rotation; only 5 cards visible while choosing trumps; follow-suit and trick winner (trump, off-suit, led suit); 10 tricks end the round with tricks − target scoring; pull schedule (one and two pullers, order); take is face-down and the give-back (any card, the taken one included, never a suit's last card); views hide other hands, the face-down order and third-party pull cards; `finish` and ties; no mutation.
 
 **UI** (phones, older players)
 - Big cards, few words. The 5 / 3 / 2 target sits on each player's disc with a tick for each trick won, so "how am I doing" is a glance.

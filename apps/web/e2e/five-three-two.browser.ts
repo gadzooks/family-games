@@ -100,6 +100,9 @@ test("three phones choose trumps, play a trick, and keep watchers out", async ({
     )
     .toBe(1);
   for (const p of pages) await expect(p.locator("[data-hand] button")).toHaveCount(9);
+  await asha.screenshot({ path: test.info().outputPath("trick-won.png") });
+  // The won trick is swept off the felt after a few seconds, so the next lead is obvious.
+  await expect(asha.locator("[data-trick-winner]")).toHaveCount(0, { timeout: 8000 });
 
   // A fourth person can't watch: hands are secret.
   const dev = await phone(browser);

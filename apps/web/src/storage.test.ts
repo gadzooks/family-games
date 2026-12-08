@@ -1,5 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hasSeenRules, markRulesSeen } from "./storage";
+import {
+  forgetEverything,
+  hasSeenRules,
+  markRulesSeen,
+  savedLastRoom,
+  savedName,
+  savedToken,
+  saveLastRoom,
+  saveName,
+  saveToken,
+  undoDelayMs,
+} from "./storage";
+
+/** Unit tests run in Node, which has no localStorage: a tiny in-memory stand-in. */
+function memoryStorage() {
+  const data = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => data.set(k, v),
+    removeItem: (k: string) => data.delete(k),
+    key: (i: number) => [...data.keys()][i] ?? null,
+    get length() {
+      return data.size;
+    },
+  });
+}
 
 describe("rules-seen flag", () => {
   beforeEach(() => {
@@ -29,5 +54,36 @@ describe("rules-seen flag", () => {
     });
     expect(() => markRulesSeen("qwixx")).not.toThrow();
     expect(hasSeenRules("qwixx")).toBe(false);
+  });
+});
+
+describe("last room and reset", () => {
+  beforeEach(memoryStorage);
+
+  it("remembers the last room, and Reset forgets name, room and seat tokens only", () => {
+    saveName("Asha");
+    saveLastRoom("KQRT");
+    saveToken("KQRT", "tok");
+    markRulesSeen("qwixx");
+    expect(savedLastRoom()).toBe("KQRT");
+    forgetEverything();
+    expect(savedName()).toBe("");
+    expect(savedLastRoom()).toBeNull();
+    expect(savedToken("KQRT")).toBeUndefined();
+    expect(hasSeenRules("qwixx")).toBe(true);
+  });
+});
+
+describe("undo delay", () => {
+  beforeEach(memoryStorage);
+
+  it("defaults to 3.5 s, can be overridden, and is 0 under automation", () => {
+    vi.stubGlobal("navigator", { webdriver: false });
+    expect(undoDelayMs()).toBe(3500);
+    localStorage.setItem("fg:undo-ms", "1200");
+    expect(undoDelayMs()).toBe(1200);
+    localStorage.removeItem("fg:undo-ms");
+    vi.stubGlobal("navigator", { webdriver: true });
+    expect(undoDelayMs()).toBe(0);
   });
 });

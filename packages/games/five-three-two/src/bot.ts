@@ -7,6 +7,7 @@ import {
   type FiveState,
   type FiveView,
   fiveThreeTwo,
+  givable,
   legalCards,
   playedCards,
   rankOf,
@@ -47,8 +48,9 @@ function chooseTrump(hand: readonly Card[], level: BotLevel, ctx: GameCtx): Suit
 
 /** The cheapest card to hand back (possibly the one just taken): off-trump and low. */
 function chooseGive(hand: readonly Card[], trump: Suit | null): Card {
-  const offTrump = hand.filter((c) => suitOf(c) !== trump);
-  return lowest(offTrump.length ? offTrump : hand);
+  const options = givable(hand);
+  const offTrump = options.filter((c) => suitOf(c) !== trump);
+  return lowest(offTrump.length ? offTrump : options);
 }
 
 /** Cards not in `hand` and not yet played: what the other two could still hold. */
@@ -158,7 +160,7 @@ export function fiveBot(
         return { type: "take", index: Math.floor(ctx.random() * pull.cardsDown) };
       }
       const card =
-        level === "easy" ? pickRandom(view.hand, ctx) : chooseGive(view.hand, view.trump);
+        level === "easy" ? pickRandom(givable(view.hand), ctx) : chooseGive(view.hand, view.trump);
       return { type: "give", card };
     }
     case "play":

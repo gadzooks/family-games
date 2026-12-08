@@ -3,6 +3,7 @@ import {
   currentPlayer,
   type FiveAction,
   type FiveView,
+  givable,
   legalCards,
   suitOf,
 } from "@fg/game-five-three-two";
@@ -43,7 +44,7 @@ export function FiveBoard({
   const pull = view.pull;
   const iGive = seated && pull?.taker === me && pull.stage === "give";
   const playable = myTurn ? legalCards(view.hand, view.trick) : [];
-  const giveable = iGive && pull?.taken ? view.hand : [];
+  const giveable = iGive && pull?.taken ? givable(view.hand) : [];
   const lit = iGive ? giveable : playable;
 
   // Tap-then-confirm, as in Badam Saat: a tap selects and the action bar sends it; a double
@@ -75,7 +76,7 @@ export function FiveBoard({
     if (!lit.includes(card)) {
       showToast(
         iGive
-          ? "Give back any card from your hand"
+          ? "Keep at least 1 of that suit — give a glowing card"
           : `Follow ${SUIT_GLYPH[suitOf(view.trick[0]?.card ?? card)]} — play a glowing card`,
         "hint",
       );
