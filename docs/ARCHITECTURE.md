@@ -8,9 +8,10 @@ A one-page map. The full spec and milestones are in `PLAN.md`, and the reasons b
 packages/
   engine/        @fg/engine     GameDefinition interface, GameCtx, BotLevel, seeded RNG, dice helpers (+ shuffle, M9)
   protocol/      @fg/protocol   client→server Zod schemas, server→client TS types, error codes, room codes
-  games/         @fg/games      registry.ts: { tictactoe, qwixx, … } keyed by gameId
+  games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat } keyed by gameId
     tictactoe/   @fg/game-tictactoe
     qwixx/       @fg/game-qwixx      rules + bot.ts
+    badam-saat/  @fg/game-badam-saat rules (hidden hands, allowSpectators: false) + bot.ts
 apps/
   server/        @fg/server     Cloudflare Worker (Hono) + GameRoom Durable Object
   web/           @fg/web        React + Vite + Tailwind + Zustand SPA, served by the same Worker

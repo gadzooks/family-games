@@ -81,3 +81,46 @@ test("three players open the round, call, and keep watchers out", async ({ brows
   await expect(dev.getByText("Can't join right now")).toBeVisible();
   await expect(dev.getByText(/can't be watched/)).toBeVisible();
 });
+
+test("one player against two computers: the bots take their turns", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { pages } = await room(browser, ["Asha"]);
+  const [asha] = pages as [Page];
+  await asha.getByRole("button", { name: /^Badam Saat/ }).click();
+  for (let i = 0; i < 2; i++) await asha.getByRole("button", { name: "🤖 Add computer" }).click();
+  await expect(asha.getByText("Robo Raju")).toBeVisible();
+  await expect(asha.getByText("Chip")).toBeVisible();
+  // A third computer would still fit (Badam Saat seats 4), a fourth would not.
+  await asha.getByRole("button", { name: "🤖 Add computer" }).click();
+  await expect(asha.getByRole("button", { name: "🤖 Add computer" })).toBeDisabled();
+  await asha.getByRole("button", { name: "Remove Bolt" }).click();
+  await expect(asha.getByRole("button", { name: "🤖 Add computer" })).toBeEnabled();
+  await asha.getByRole("button", { name: "Start game" }).click();
+
+  // Asha plays (or passes) whenever it's her turn, until six cards are on the table.
+  const tableCards = asha.locator("[data-lane] [data-card]");
+  await expect
+    .poll(
+      async () => {
+        const bar = asha.locator("[data-action-bar]");
+        if (/Your move/.test((await bar.textContent()) ?? "")) {
+          const card = asha.locator('[data-hand] button[aria-label$="playable"]').first();
+          if (await card.count()) {
+            await card.click();
+            await asha.getByRole("button", { name: /^✓ Play/ }).click({ timeout: 2000 });
+          } else {
+            await asha.getByRole("button", { name: /Pass/ }).click({ timeout: 2000 });
+          }
+        }
+        return tableCards.count();
+      },
+      { timeout: 60_000, intervals: [500] },
+    )
+    .toBeGreaterThanOrEqual(6);
+  // Each table card says who played it: both computers have put cards down.
+  for (const bot of ["Robo Raju", "Chip"]) {
+    await expect(
+      asha.locator(`[data-lane] [aria-label*="played by ${bot}"]`).first(),
+    ).toBeVisible();
+  }
+});

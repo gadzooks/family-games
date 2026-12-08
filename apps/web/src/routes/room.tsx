@@ -386,7 +386,7 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
           </button>
         ))}
       </div>
-      <Computers state={state} onAdd={onAddBot} />
+      <Computers state={state} onAdd={onAddBot} full={!!def && connected >= def.maxPlayers} />
       <Button
         disabled={!fits || conn !== "open"}
         onClick={() => send(isRematch ? { type: "rematch" } : { type: "start", gameId })}
@@ -418,7 +418,16 @@ const levelLabel: Record<BotLevelName, string> = {
 };
 
 /** Host controls for computer players: add one, and pick how well they all play. */
-function Computers({ state, onAdd }: { state: StateMessage; onAdd(): void }) {
+function Computers({
+  state,
+  onAdd,
+  full,
+}: {
+  state: StateMessage;
+  onAdd(): void;
+  /** Every seat of the chosen game is taken: no more computers. */
+  full: boolean;
+}) {
   const send = useRoom((s) => s.send);
   const conn = useRoom((s) => s.conn);
   const hasBots = state.room.players.some((p) => p.bot);
@@ -426,7 +435,8 @@ function Computers({ state, onAdd }: { state: StateMessage; onAdd(): void }) {
     <div className="flex flex-wrap items-center gap-2">
       <button
         type="button"
-        disabled={conn !== "open"}
+        disabled={conn !== "open" || full}
+        title={full ? "Every seat for this game is taken" : undefined}
         onClick={() => {
           send({ type: "addBot" });
           onAdd();

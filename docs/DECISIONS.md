@@ -205,3 +205,15 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **Reuse:** `Confetti` moved to `components/confetti.tsx` and `useFrames` to `hooks/use-frames.ts`. Qwixx and Badam Saat now share them.
 - **Mid-game joiners are refused, with a clear message.** The room screen also says "can't be watched" if an unseated viewer ever gets no view.
 
+## Badam Saat computer players (2026-12-07)
+- **Bots only see their own view.** `badamBot` begins with `viewFor(state, bot)`, and a test checks that changing other hands or the secret hold-backs never changes its move.
+- **Calls need proof from the public log.** The bot replays the round's log. A pair `(player, card)` counts as proven when the player passed while the card was playable and later played it, with no unseen gift reaching them in between. Cards only enter a hand through gifts, so they must have held the card when they passed. In 300 simulated matches every bot call was correct.
+- **How each level calls:** Easy calls 25% of proven hold-backs, Medium 70%, Hard all of them. The decision is a stable hash per suspect, not a dice roll on every turn, so an Easy bot doesn't eventually call everything just by being asked often.
+- **How each level plays:**
+  - **Easy** plays a random legal card, never holds back, and gives a random card.
+  - **Medium** dumps points while favouring cards that lead to its own cards. It holds back rarely: at most 1 card, only with 9 or more in hand, and only when every option would open 6 or more cards for others.
+  - **Hard** also weighs how many cards a play opens for the other players. It holds back more (up to 2 cards, with 6 or more in hand). When giving, it avoids cards the receiver could play straight away.
+- **Measured strength:** average match totals in 300 seeded three-way matches were Easy 218, Medium 143, Hard 93 (lower wins). The test suite checks the ordering.
+- **Bots call only on their own turn.** The server moves only bots that are in `activePlayers`. Letting them call off-turn would need a room-layer change, which isn't worth it.
+- **The lobby's "Add computer" button turns off when the chosen game's table is full.** That keeps Badam Saat to 3–4 seats (1–3 bots beside at least one human). The server still enforces player counts at `start`.
+

@@ -1,5 +1,8 @@
 import { type GameCtx, type GameDefinition, type PlayerId, shuffle } from "@fg/engine";
 import { z } from "zod";
+// Circular import (bot.ts uses helpers from here). Safe: badamBot is only called at play
+// time, long after both modules have finished loading.
+import { badamBot } from "./bot";
 
 // Badam Saat (Sevens), family "call-out" variant — rules in docs/PLAN.md §8.3.
 // Hidden information lives in two places that viewFor() must never leak:
@@ -170,6 +173,19 @@ export function isPlayable(lanes: Lanes, card: Card): boolean {
   return rank === lane.low - 1 || rank === lane.high + 1;
 }
 
+/** The table after `card` goes down (it must be playable). */
+export function withCard(lanes: Lanes, card: Card): Lanes {
+  const suit = suitOf(card);
+  const rank = rankOf(card);
+  const lane = lanes[suit];
+  return {
+    ...lanes,
+    [suit]: lane
+      ? { low: Math.min(lane.low, rank), high: Math.max(lane.high, rank) }
+      : { low: rank, high: rank },
+  };
+}
+
 export const legalCards = (lanes: Lanes, hand: readonly Card[]): Card[] =>
   hand.filter((c) => isPlayable(lanes, c));
 
@@ -326,19 +342,10 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
     switch (action.type) {
       case "play": {
         const { card } = action;
-        const suit = suitOf(card);
-        const rank = rankOf(card);
-        const lane = s.lanes[suit];
-        const lanes = {
-          ...s.lanes,
-          [suit]: lane
-            ? { low: Math.min(lane.low, rank), high: Math.max(lane.high, rank) }
-            : { low: rank, high: rank },
-        };
         const after: BadamState = {
           ...s,
           hands: { ...s.hands, [by]: hand.filter((c) => c !== card) },
-          lanes,
+          lanes: withCard(s.lanes, card),
           playedBy: { ...s.playedBy, [card]: by },
           log: [...s.log, { t: "play", by, card }],
         };
@@ -423,6 +430,10 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
   result(s) {
     if (s.phase !== "over") return { over: false };
     return { over: true, winners: leaders(s.totals), scores: s.totals };
+  },
+
+  bot(state, player, level, ctx) {
+    return badamBot(state, player, level, ctx);
   },
 
   skipAction(s, player) {
