@@ -67,7 +67,8 @@ export function BadamBoard({
     setPick(pick?.kind === next.kind && pick.card === next.card ? null : next);
   const send = (action: BadamAction) => {
     setPick(null);
-    sendAction(action);
+    // Only one card you could play? Then skip the Undo bar.
+    sendAction(action, { forced: action.type === "play" && playable.length === 1 });
   };
 
   // A double tap on a card you could play (or owe) sends it straight away; a single tap

@@ -54,7 +54,8 @@ export function MendiBoard({
   const pick = rawPick && playable.includes(rawPick) ? rawPick : null;
   const send = (action: MendiAction) => {
     setPick(null);
-    sendAction(action);
+    // Only one card you could play? Then there's nothing to undo.
+    sendAction(action, { forced: action.type === "play" && playable.length === 1 });
   };
   const doubleTap = useDoubleTap();
   const tapOwn = (card: Card) => {

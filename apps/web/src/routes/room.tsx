@@ -668,10 +668,11 @@ function UndoableGame({
   // Unmounting (leaving the room, the game ending) sends a move that was still waiting.
   useEffect(() => flush, [flush]);
 
-  const sendAction = (action: unknown) => {
+  const sendAction = (action: unknown, opts?: { forced?: boolean }) => {
     const label = undoLabel[gameId]?.(action as { type: string });
     const ms = undoDelayMs();
-    if (!label || ms === 0) return send(action);
+    // Nothing to undo when it was the only move there was.
+    if (!label || ms === 0 || opts?.forced) return send(action);
     setPending({ id: ++pendingId, action, label, ms });
   };
 
