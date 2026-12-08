@@ -359,4 +359,9 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   - There's no fixed number of rounds. After each round, players deal the next one or anyone taps **End game**. Lowest total wins; ties share the win.
   - A **Scores** button on the table opens a score card pop-up (round by round, with totals) at any time. It opens by itself at the end of each round.
   *Accept:* unit tests for the new points, open-ended rounds and `finish`; bots-only simulations still move legally.
+- **M15 — Badam Saat one-screen phone layout.** On a phone the table, the action bar and your hand all fit on one screen during play.
+  - The players and the Scores button move to a dock along the bottom, between the reactions and chat buttons. It shows each player's colour disc and cards left, and the player the game is waiting on is lifted and ringed.
+  - Your hand is one fan, as you'd hold it, with suits ordered ♠ ♥ ♣ ♦ so black and red alternate. On your turn playable cards lift out of the fan and glow, and the rest dim slightly. Otherwise the whole hand rests greyed out.
+  - The action bar is one fixed-height line during play. Table cards size themselves from the screen height.
+  *Accept:* on an iPhone 13 screen (390×664) table, action bar and hand are all visible without scrolling; browser tests double-tap cards in the fan.
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.

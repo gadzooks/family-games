@@ -7,7 +7,7 @@ import {
   type LogEvent,
   legalCards,
 } from "@fg/game-badam-saat";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useRef, useState } from "react";
 import { Confetti } from "../../components/confetti";
 import { Button } from "../../components/ui";
 import { useDoubleTap } from "../../hooks/use-double-tap";
@@ -92,20 +92,12 @@ export function BadamBoard({
   const showSummary = view.phase === "roundOver" || view.phase === "over";
   const [scoresOpen, setScoresOpen] = useScoreCard(view);
 
+  // During play everything has to fit on one phone screen: table, one-line action bar and
+  // hand, with the players and scores in a dock along the bottom.
   return (
-    <div className="flex flex-col gap-4">
+    <div className="-mt-3 flex flex-col gap-2.5">
       {celebration && <Banners key={celebration.id} events={events} nameOf={nameOf} />}
       {scoresOpen && <ScoreCard view={view} nameOf={nameOf} onClose={() => setScoresOpen(false)} />}
-      <div className="flex items-center justify-between gap-2">
-        <Seats view={view} nameOf={nameOf} />
-        <button
-          type="button"
-          onClick={() => setScoresOpen(true)}
-          className="shrink-0 rounded-full bg-white px-4 py-2 font-display font-bold ring-2 ring-ink/10"
-        >
-          📋 Scores
-        </button>
-      </div>
       <Table
         view={view}
         events={events}
@@ -132,17 +124,15 @@ export function BadamBoard({
       {showSummary ? (
         <RoundSummary view={view} nameOf={nameOf} />
       ) : (
-        <>
-          <Hand
-            cards={view.hand}
-            playable={playable}
-            tappable={canAct && (myTurn || iOwe)}
-            selected={pick && pick.kind !== "call" ? pick.card : null}
-            onSelect={tapOwn}
-          />
-          <Activity view={view} me={me} nameOf={nameOf} />
-        </>
+        <Hand
+          cards={view.hand}
+          playable={playable}
+          mode={!canAct ? "idle" : iOwe ? "give" : myTurn ? "play" : "idle"}
+          selected={pick && pick.kind !== "call" ? pick.card : null}
+          onSelect={tapOwn}
+        />
       )}
+      <Dock view={view} nameOf={nameOf} onScores={() => setScoresOpen(true)} />
     </div>
   );
 }
@@ -188,45 +178,93 @@ function useBadamEvents(view: BadamView): { id: number; events: BadamEvent[] } |
 }
 
 /**
- * The other players, kept small: a disc in their colour (the same colour as the dots on
- * the cards they played) with how many cards they have left. A ring marks whose go it is.
- * Names stay off the table on purpose — the bar below says whose turn it is.
+ * The dock along the bottom of the screen: everyone's colour disc (the same colour as the
+ * dots on the cards they played) with how many cards they hold, and the score card button.
+ * Whoever the game is waiting on is lifted and ringed. It sits between the reactions and
+ * chat buttons, which float over its corners.
  */
-function Seats({ view, nameOf }: { view: BadamView; nameOf(id: string): string }) {
+function Dock({
+  view,
+  nameOf,
+  onScores,
+}: {
+  view: BadamView;
+  nameOf(id: string): string;
+  onScores(): void;
+}) {
   const turn = view.phase === "play" ? currentPlayer(view) : null;
   const waiting = view.phase === "give" ? (view.give?.waiting ?? []) : [];
-  const others = view.seats.filter((id) => id !== view.me);
   return (
-    <ul className="flex flex-1 items-center justify-center gap-5" aria-label="Players">
-      {others.map((id) => {
-        const count = view.handCounts[id] ?? 0;
-        const active = turn === id || waiting.includes(id);
-        const ready = view.phase === "roundOver" && view.ready.includes(id);
-        return (
-          <li
-            key={id}
-            className="flex items-center gap-1.5"
-            data-seat={id}
-            data-active={active || undefined}
-            title={nameOf(id)}
-            aria-label={`${nameOf(id)}: ${count} cards${active ? ", their turn" : ""}`}
-          >
-            <span
-              className={`flex size-7 items-center justify-center rounded-full font-display text-sm font-black text-white ring-offset-2 ring-offset-paper transition ${seatColor(view.seats, id)} ${
-                active ? "ring-3 ring-sun motion-safe:animate-pulse" : ""
+    <nav
+      aria-label="Players"
+      className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-md rounded-t-3xl bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(0_0_0/0.08)] ring-1 ring-ink/10 backdrop-blur"
+      data-dock=""
+    >
+      <ul className="flex h-[4.25rem] items-center justify-center gap-1 px-[4.75rem]">
+        {view.seats.map((id) => {
+          const count = view.handCounts[id] ?? 0;
+          const active = turn === id || waiting.includes(id);
+          const ready = view.phase === "roundOver" && view.ready.includes(id);
+          const mine = id === view.me;
+          return (
+            <li
+              key={id}
+              className={`flex w-11 flex-col items-center gap-0.5 rounded-xl py-1 transition ${
+                active ? "-translate-y-1 bg-sun/35" : ""
               }`}
+              data-seat={id}
+              data-active={active || undefined}
+              title={nameOf(id)}
+              aria-label={`${nameOf(id)}: ${count} cards${active ? ", their turn" : ""}`}
             >
-              {ready ? "✓" : nameOf(id).slice(0, 1).toUpperCase()}
+              <span
+                className={`flex size-8 items-center justify-center rounded-full font-display font-black text-white ${
+                  mine ? "text-[11px]" : "text-sm"
+                } ${seatColor(view.seats, id)} ${active ? "ring-3 ring-sun motion-safe:animate-pulse" : ""}`}
+              >
+                {ready ? "✓" : mine ? "You" : nameOf(id).slice(0, 1).toUpperCase()}
+              </span>
+              <span className="flex items-center gap-0.5 text-sm font-bold text-ink/70 tabular-nums">
+                <CardBack className="h-3.5 w-2.5" />
+                {count}
+              </span>
+            </li>
+          );
+        })}
+        <li className="flex w-11 flex-col items-center">
+          <button
+            type="button"
+            onClick={onScores}
+            className="flex flex-col items-center gap-0.5 py-1"
+            aria-label="Scores"
+          >
+            <span className="flex size-8 items-center justify-center rounded-full bg-paper text-lg ring-2 ring-ink/10">
+              📋
             </span>
-            <span className="flex items-center gap-0.5 text-sm font-bold text-ink/60 tabular-nums">
-              <CardBack className="h-4 w-3" />
-              {count}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+            <span className="text-[11px] font-bold text-ink/70">Scores</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
   );
+}
+
+/** What a log entry says, in a few words. */
+function moveText(e: LogEvent, me: string, nameOf: (id: string) => string): string {
+  switch (e.t) {
+    case "play":
+      return `${nameOf(e.by)} played ${cardLabel(e.card)}`;
+    case "pass":
+      return `${nameOf(e.by)} passed`;
+    case "call":
+      return `📣 ${nameOf(e.by)} called ${nameOf(e.target)} on ${cardLabel(e.card)} — ${
+        e.correct ? "caught!" : "wrong"
+      }`;
+    case "give":
+      return `🎁 ${nameOf(e.from)} gave ${e.to === me ? "you" : nameOf(e.to)} ${
+        e.card ? cardLabel(e.card) : "a card"
+      }`;
+  }
 }
 
 function ActionBar({
@@ -258,125 +296,80 @@ function ActionBar({
     !readOnly &&
     (myTurn || iOwe || (view.phase === "roundOver" && !!view.me && !view.ready.includes(me)));
   const lit = yourMove || pick?.kind === "call";
-  const confirm = (question: ReactNode, note: ReactNode, button: string, action: BadamAction) => (
-    <Box lit={lit} badge={yourMove}>
-      <p>
-        <span className="font-display text-xl font-black">{question}</span>
-        {note && (
-          <>
-            <br />
-            <span className="text-sm text-ink/60">{note}</span>
-          </>
-        )}
-      </p>
-      <div className="flex w-full gap-2">
-        <Button variant="secondary" className="flex-1" onClick={onCancel}>
-          Change
-        </Button>
-        <Button className="flex-[2]" disabled={!canAct} onClick={() => send(action)}>
-          {button}
-        </Button>
-      </div>
-    </Box>
+  const latest = view.log.at(-1);
+  const lastMove = latest ? moveText(latest, me, nameOf) : null;
+  const line = (title: ReactNode, note: ReactNode, buttons?: ReactNode) => (
+    <Line lit={lit} badge={yourMove} title={title} note={note}>
+      {buttons}
+    </Line>
   );
+  const confirm = (title: ReactNode, note: ReactNode, button: string, action: BadamAction) =>
+    line(
+      title,
+      note,
+      <>
+        <SmallButton onClick={onCancel}>Change</SmallButton>
+        <SmallButton primary disabled={!canAct} onClick={() => send(action)}>
+          {button}
+        </SmallButton>
+      </>,
+    );
 
   if (pick?.kind === "call") {
     const target = view.playedBy[pick.card] as string;
     return confirm(
       `Call ${nameOf(target)} on ${cardLabel(pick.card)}?`,
-      "Right: everyone gives them a card. Wrong: no harm done.",
+      "A wrong call costs nothing",
       "📣 Call",
       { type: "call", target, card: pick.card },
     );
   }
   if (pick?.kind === "play") {
-    return confirm(`Play ${cardLabel(pick.card)}?`, null, `✓ Play ${cardLabel(pick.card)}`, {
+    return confirm(`Play ${cardLabel(pick.card)}?`, "or double-tap next time", "✓ Play", {
       type: "play",
       card: pick.card,
     });
   }
   if (pick?.kind === "give" && view.give) {
-    return confirm(
-      `Give ${cardLabel(pick.card)} to ${nameOf(view.give.target)}?`,
-      null,
-      `🎁 Give ${cardLabel(pick.card)}`,
-      { type: "give", card: pick.card },
-    );
+    return confirm(`Give ${cardLabel(pick.card)}?`, `to ${nameOf(view.give.target)}`, "🎁 Give", {
+      type: "give",
+      card: pick.card,
+    });
   }
 
   switch (view.phase) {
     case "play": {
-      const turn = currentPlayer(view);
       if (!myTurn) {
-        return (
-          <Box lit={lit} badge={yourMove}>
-            <p className="text-ink/60">
-              Waiting for <strong className="text-ink">{nameOf(turn)}</strong>…
-            </p>
-            {view.me && view.log.some((e) => e.t === "play" && e.by !== me) && (
-              <p className="text-xs text-ink/50">
-                Spot a held-back card? Tap it on the table to call.
-              </p>
-            )}
-          </Box>
+        const turn = currentPlayer(view);
+        return line(
+          <>
+            {nameOf(turn)}'s turn<span className="motion-safe:animate-pulse">…</span>
+          </>,
+          lastMove ?? "Waiting for 7♥",
         );
       }
-      if (!view.lanes.H) {
-        return (
-          <Box lit={lit} badge={yourMove}>
-            <p className="font-display text-xl font-black">You have 7♥ — you start!</p>
-            <p className="text-sm text-ink/60">Double-tap it to open the round.</p>
-          </Box>
-        );
-      }
+      if (!view.lanes.H) return line("You start with 7♥!", "Double-tap it to open the round");
       const risky = playable.length > 0;
-      return (
-        <Box lit={lit} badge={yourMove}>
-          <p>
-            <span className="font-display text-xl font-black">
-              {risky ? "Double-tap a glowing card to play it" : "Nothing fits — pass"}
-            </span>
-            {risky && (
-              <>
-                <br />
-                <span className="text-sm text-ink/60">
-                  …or hold back — risky if someone calls you on it.
-                </span>
-              </>
-            )}
-          </p>
-          <Button
-            variant="secondary"
-            className={`w-full ${risky ? "text-berry ring-berry/40" : ""}`}
-            disabled={!canAct}
-            onClick={() => send({ type: "pass" })}
-          >
-            {risky ? "🤫 Pass anyway" : "Pass"}
-          </Button>
-        </Box>
+      return line(
+        "Your turn",
+        risky ? "Double-tap a glowing card" : "Nothing fits — pass",
+        <SmallButton
+          primary={!risky}
+          className={risky ? "text-berry ring-berry/40" : ""}
+          disabled={!canAct}
+          onClick={() => send({ type: "pass" })}
+        >
+          {risky ? "🤫 Pass" : "Pass"}
+        </SmallButton>,
       );
     }
     case "give": {
       const give = view.give;
       if (!give) return null;
-      if (iOwe) {
-        return (
-          <Box lit={lit} badge={yourMove}>
-            <p className="font-display text-xl font-black">{nameOf(give.target)} got caught! 📣</p>
-            <p className="text-sm text-ink/60">Double-tap a card in your hand to give them.</p>
-          </Box>
-        );
-      }
-      return (
-        <Box lit={lit} badge={yourMove}>
-          <p className="text-ink/60">
-            {give.target === me ? (
-              <strong className="text-berry">You got caught holding back! </strong>
-            ) : null}
-            Waiting for <strong className="text-ink">{give.waiting.map(nameOf).join(", ")}</strong>{" "}
-            to give {give.target === me ? "you" : nameOf(give.target)} a card…
-          </p>
-        </Box>
+      if (iOwe) return line(`${nameOf(give.target)} got caught! 📣`, "Double-tap a card to give");
+      return line(
+        give.target === me ? "You got caught! 📣" : "Giving cards…",
+        `Waiting for ${give.waiting.map(nameOf).join(", ")}`,
       );
     }
     case "roundOver": {
@@ -438,56 +431,77 @@ function EndGame({ disabled, onEnd }: { disabled: boolean; onEnd(): void }) {
 }
 
 /**
- * The action area; it lights up when it's on you. Its minimum height keeps the hand below
- * from jumping when a tap swaps the message, so a double tap lands on the same card.
+ * The action area during play: one line of what's happening plus its buttons, always the
+ * same height, so the table above and the hand below never move. (A jump between the two
+ * taps of a double tap would land the second tap on a different card.)
  */
-function Box({ lit, badge, children }: { lit: boolean; badge: boolean; children: ReactNode }) {
+function Line({
+  lit,
+  badge,
+  title,
+  note,
+  children,
+}: {
+  lit: boolean;
+  badge: boolean;
+  title: ReactNode;
+  note: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <div
-      className={`relative flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl p-4 text-center ring-2 transition ${
+      className={`relative flex h-16 shrink-0 items-center gap-2 rounded-2xl px-3 ring-2 transition ${
         lit ? "bg-sun/15 ring-sun" : "bg-white ring-ink/10"
       }`}
       data-action-bar=""
     >
-      {badge && (
-        <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-sun px-3 py-0.5 font-display text-xs font-black tracking-wide uppercase">
-          Your move
-        </span>
-      )}
+      {badge && <YourMove />}
+      <p className="flex min-w-0 flex-1 flex-col leading-tight">
+        <span className="truncate font-display text-lg font-black">{title}</span>
+        <span className="truncate text-sm text-ink/60">{note}</span>
+      </p>
+      {children && <div className="flex shrink-0 gap-1.5">{children}</div>}
+    </div>
+  );
+}
+
+/** Between rounds there's room to spare: a roomier box with full-width buttons. */
+function Box({ lit, badge, children }: { lit: boolean; badge: boolean; children: ReactNode }) {
+  return (
+    <div
+      className={`relative flex flex-col items-center justify-center gap-3 rounded-2xl p-4 text-center ring-2 transition ${
+        lit ? "bg-sun/15 ring-sun" : "bg-white ring-ink/10"
+      }`}
+      data-action-bar=""
+    >
+      {badge && <YourMove />}
       {children}
     </div>
   );
 }
 
-/** The last thing that happened, in one quiet line. */
-function Activity({
-  view,
-  me,
-  nameOf,
-}: {
-  view: BadamView;
-  me: string;
-  nameOf(id: string): string;
-}) {
-  const latest = view.log.at(-1);
-  if (!latest) return null;
-  const text = (e: LogEvent) => {
-    switch (e.t) {
-      case "play":
-        return `${nameOf(e.by)} played ${cardLabel(e.card)}`;
-      case "pass":
-        return `${nameOf(e.by)} passed`;
-      case "call":
-        return `📣 ${nameOf(e.by)} called ${nameOf(e.target)} on ${cardLabel(e.card)} — ${
-          e.correct ? "✅ caught!" : "❌ wrong"
-        }`;
-      case "give":
-        return `🎁 ${nameOf(e.from)} gave ${e.to === me ? "you" : nameOf(e.to)} ${
-          e.card ? cardLabel(e.card) : "a card"
-        }`;
-    }
-  };
-  return <p className="px-1 text-center text-sm text-ink/60">{text(latest)}</p>;
+function YourMove() {
+  return (
+    <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-sun px-3 py-0.5 font-display text-[11px] font-black tracking-wide uppercase">
+      Your move
+    </span>
+  );
+}
+
+function SmallButton({
+  primary = false,
+  className = "",
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={`rounded-xl px-3.5 py-2.5 font-display text-base font-bold transition active:scale-[0.97] disabled:opacity-40 ${
+        primary ? "bg-ink text-paper" : "bg-white ring-2 ring-ink/15"
+      } ${className}`}
+      {...rest}
+    />
+  );
 }
 
 const CONFETTI = ["bg-q-red", "bg-sun", "bg-leaf", "bg-lake", "bg-paper"];

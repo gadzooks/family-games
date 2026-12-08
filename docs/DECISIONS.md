@@ -241,3 +241,12 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **End game asks for a second tap** ("End for everyone"), because it ends the game for the whole table.
 - **The score card is a pop-up**, opened from a 📋 Scores button at any time. It opens by itself once per finished round and at game end, but not on a reload or at a rematch's start.
 - Bot simulations in tests send `finish` after 7 rounds, to keep a fixed-length match for comparing levels.
+
+## Badam Saat one-screen phone layout (M15, 2026-12-07)
+- **The target is a 390×664 screen** (an iPhone 13 with Safari's bars showing). Everything fits there: table 312 px, action line 64, hand fan 112, dock 68. On the 568 px iPhone SE the dock covers the bottom of the fan. The ranks at the top still show, and the page scrolls.
+- **Table cards size themselves from the screen height** (`min(19.6vw, 25dvh − 6.9rem, 5.6rem)`), so taller phones get bigger cards.
+- **The hand is one fan, not one row per suit.** Suits go ♠ ♥ ♣ ♦ so colours alternate. Cards step along by whatever the screen width allows, turn through at most 20° and dip at the ends. Each card's rank sits in its exposed top-left corner (`text-left`, since buttons centre text by default).
+- **Highlighting is by lifting.** Playable cards rise 18 px and glow, and other cards dim only slightly (`brightness 0.88`) so they stay readable. When it isn't your turn the whole hand fades, as a "not now" signal.
+- **Players and scores live in a fixed bottom dock.** It's padded so the floating reactions and chat buttons sit over its corners. The player the game is waiting on is lifted, tinted and ringed.
+- **The action bar is one fixed-height line during play** (`h-16`), so nothing moves between the two taps of a double tap. Between rounds it goes back to a roomier box.
+- **Browser tests tap a card's rank glyph**, which is what a finger can reach in the fan. The glyph's span hugs the text (`self-start`) so its centre really is on the visible corner.

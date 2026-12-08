@@ -15,8 +15,12 @@ import type { BadamEvent } from "./events";
 
 const RANKS = Array.from({ length: 13 }, (_, i) => i + 1);
 
-/** One size for every big card on the table: as wide as the phone allows, up to 4rem. */
-const BIG = "w-[clamp(2.75rem,14vw,4rem)] aspect-[5/7]";
+/**
+ * One size for every big card on the table. The height is the smallest of: five across the
+ * screen width, a quarter of what's left of the screen height once the header, action bar,
+ * hand and dock have their share (so table and hand fit on one phone screen), and 5.6rem.
+ */
+const BIG = "h-[min(19.6vw,calc(25dvh-6.9rem),5.6rem)] min-h-11 aspect-[5/7] shrink-0";
 
 interface TableProps {
   view: BadamView;
@@ -46,9 +50,9 @@ export function Table(props: TableProps) {
   return (
     <section
       aria-label="Table"
-      className="felt relative flex flex-col gap-2 rounded-[1.75rem] px-2 pt-3 pb-4 text-white"
+      className="felt relative flex flex-col gap-1 rounded-[1.5rem] px-1.5 pt-1.5 pb-2 text-white"
     >
-      <div className="flex items-center justify-between px-2 text-sm font-semibold text-white/80">
+      <div className="flex items-center justify-between px-2 text-xs font-semibold text-white/80">
         <span>
           Round <strong className="text-white">{view.round}</strong>
         </span>
@@ -116,7 +120,7 @@ function SuitLane({
   const sevenBy = view.playedBy[seven];
   return (
     <div
-      className="relative flex items-center justify-center gap-1.5 overflow-hidden rounded-2xl bg-black/10 px-1 py-1.5"
+      className="relative flex items-center justify-center gap-1.5 overflow-hidden rounded-2xl bg-black/10 px-1 py-1"
       data-lane={suit}
     >
       {lane ? slot(lane.low - 1) : <span className={BIG} />}
@@ -377,8 +381,10 @@ function PlayedCard({
   const suit = suitOf(card);
   const face = big ? (
     <>
-      <span className="font-display text-2xl leading-none font-black">{card.slice(1)}</span>
-      <SuitIcon suit={suit} className="size-5" />
+      <span className="font-display text-[min(1.5rem,5.5vw)] leading-none font-black">
+        {card.slice(1)}
+      </span>
+      <SuitIcon suit={suit} className="size-[min(1.25rem,4.5vw)]" />
       <span
         className={`absolute bottom-1 left-1 size-2.5 rounded-full ring-1 ring-white ${seatColor(view.seats, by)}`}
       />

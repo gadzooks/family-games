@@ -1,7 +1,7 @@
 // Multi-device Badam Saat checks: three phones start a game, the 7♥ holder opens, everyone
 // sees it on the table, a (wrong) call is announced, and nobody can join to watch.
 // Run with `pnpm test:browser`.
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 
 async function phone(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext(test.info().project.use);
@@ -28,9 +28,17 @@ async function room(browser: Browser, names: string[]): Promise<{ pages: Page[];
   return { pages, url };
 }
 
+/**
+ * Double-tap a card in the fanned hand. Cards overlap, so tap the rank in its corner (the
+ * part a finger can reach), not the middle of the card.
+ */
+async function doubleTap(card: Locator): Promise<void> {
+  await card.locator(":scope > span > span").first().dblclick();
+}
+
 /** The page whose player holds 7♥ (they're told to start). */
 async function opener(pages: Page[]): Promise<Page> {
-  const starts = (p: Page) => p.getByText("You have 7♥ — you start!");
+  const starts = (p: Page) => p.getByText("You start with 7♥!");
   await expect
     .poll(async () => {
       for (const p of pages) if (await starts(p).isVisible()) return true;
@@ -55,7 +63,7 @@ test("three players open the round, call, and keep watchers out", async ({ brows
 
   // The 7♥ holder double-taps it (no confirm step), and it lands on everyone's table.
   const first = await opener(pages);
-  await first.getByRole("button", { name: "7 of hearts, playable" }).dblclick();
+  await doubleTap(first.getByRole("button", { name: "7 of hearts, playable" }));
   for (const p of pages) {
     await expect(p.locator('[data-lane="H"] [data-card="H7"]')).toBeVisible();
   }
@@ -106,7 +114,7 @@ test("one player against two computers: the bots take their turns", async ({ bro
         const bar = asha.locator("[data-action-bar]");
         if (/Your move/.test((await bar.textContent()) ?? "")) {
           const card = asha.locator('[data-hand] button[aria-label$="playable"]').first();
-          if (await card.count()) await card.dblclick();
+          if (await card.count()) await doubleTap(card);
           else await asha.getByRole("button", { name: /Pass/ }).click({ timeout: 2000 });
         }
         return Math.max(await left("Robo Raju"), await left("Chip"));
