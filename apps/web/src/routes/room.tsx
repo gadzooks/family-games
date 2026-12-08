@@ -340,10 +340,11 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
     state.gameId ?? (hasBots ? options.find((g) => g.bot) : options[0])?.id ?? "",
   );
   const def = getGame(gameId);
-  // Adding a computer switches the pick to a game that can seat it.
+  // Adding a computer switches the pick to a game that can seat it, so "is the table
+  // full?" is asked of that game, not of one (like tic-tac-toe) that can't seat bots.
+  const botGame = def?.bot ? def : options.find((g) => g.bot);
   const onAddBot = () => {
-    const botGame = options.find((g) => g.bot)?.id;
-    if (!def?.bot && botGame) setGameId(botGame);
+    if (!def?.bot && botGame) setGameId(botGame.id);
   };
 
   if (!isHost) {
@@ -386,7 +387,11 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
           </button>
         ))}
       </div>
-      <Computers state={state} onAdd={onAddBot} />
+      <Computers
+        state={state}
+        onAdd={onAddBot}
+        full={!!botGame && connected >= botGame.maxPlayers}
+      />
       <Button
         disabled={!fits || conn !== "open"}
         onClick={() => send(isRematch ? { type: "rematch" } : { type: "start", gameId })}
@@ -418,7 +423,16 @@ const levelLabel: Record<BotLevelName, string> = {
 };
 
 /** Host controls for computer players: add one, and pick how well they all play. */
-function Computers({ state, onAdd }: { state: StateMessage; onAdd(): void }) {
+function Computers({
+  state,
+  onAdd,
+  full,
+}: {
+  state: StateMessage;
+  onAdd(): void;
+  /** Every seat of the chosen game is taken: no more computers. */
+  full: boolean;
+}) {
   const send = useRoom((s) => s.send);
   const conn = useRoom((s) => s.conn);
   const hasBots = state.room.players.some((p) => p.bot);
@@ -426,7 +440,8 @@ function Computers({ state, onAdd }: { state: StateMessage; onAdd(): void }) {
     <div className="flex flex-wrap items-center gap-2">
       <button
         type="button"
-        disabled={conn !== "open"}
+        disabled={conn !== "open" || full}
+        title={full ? "Every seat for this game is taken" : undefined}
         onClick={() => {
           send({ type: "addBot" });
           onAdd();
@@ -501,6 +516,16 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
   const conn = useRoom((s) => s.conn);
   const perspective = useRoom((s) => s.perspective);
   const Game = state.gameId ? gameComponents[state.gameId] : undefined;
+  const def = getGame(state.gameId ?? "");
+  // Games with hidden hands send no view to anyone without a seat.
+  if (Game && def && state.view === undefined && def.allowSpectators === false) {
+    return (
+      <Centered>
+        <p className="font-display text-xl font-bold">{def.name} can't be watched</p>
+        <p className="text-ink/60">Hands are secret. You can join the next game.</p>
+      </Centered>
+    );
+  }
   if (!Game || state.view === undefined) return <Centered>Unknown game</Centered>;
   const shown = shownSeat(state, me, perspective);
   const readOnly = shown !== me || isSpectator(state, me);

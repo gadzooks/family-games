@@ -11,6 +11,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@fg/game-badam-saat": "workspace:*",
     "@fg/game-qwixx": "workspace:*",
     "@fg/game-tictactoe": "workspace:*",
     "@fg/games": "workspace:*",

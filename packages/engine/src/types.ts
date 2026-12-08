@@ -35,6 +35,12 @@ export interface GameDefinition<State, Action, View = State, Options = unknown> 
    * Clients may then show the game from any player's perspective ("view as").
    */
   openInformation?: boolean;
+  /**
+   * False when nobody may watch this game without a seat (hidden hands that a watcher
+   * could relay over the phone). While such a game is playing, the room refuses new
+   * spectators and sends existing ones no view. Defaults to true.
+   */
+  allowSpectators?: boolean;
 
   setup(players: PlayerId[], ctx: GameCtx, options?: Options): State;
 

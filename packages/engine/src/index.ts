@@ -1,4 +1,4 @@
-export { createSeededRandom, createTestCtx, rollDie } from "./random";
+export { createSeededRandom, createTestCtx, rollDie, shuffle } from "./random";
 export type {
   AnyGameDefinition,
   BotLevel,

@@ -172,6 +172,7 @@ export const ERROR_CODES = [
   "NOT_OVER",
   "NOTHING_TO_SKIP",
   "BOTS_UNSUPPORTED",
+  "NO_SPECTATORS",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

@@ -1,14 +1,16 @@
 # CLAUDE.md
 
 Online multiplayer board games for family play (players in Pune, India and Seattle, USA).
-First real game: **Qwixx**. Warm-up game: **tic-tac-toe** (used to prove the architecture).
+Games: **Qwixx**, **Badam Saat** (in progress), and **tic-tac-toe** (the warm-up that proved the architecture).
 
 Full spec and milestones: **`docs/PLAN.md`** — read it before starting any work.
+High-level architecture (packages, data flow, DO glue, adding a game): **`docs/ARCHITECTURE.md`**.
 
 ## How to work in this repo
 
 - Work **one milestone at a time** from `docs/PLAN.md`. When a milestone's acceptance criteria pass, stop, summarize what changed, and wait for review before starting the next one.
 - Keep a short running log of decisions in `docs/DECISIONS.md` (date, decision, why).
+- Keep `docs/ARCHITECTURE.md` current when packages, data flow or cross-cutting mechanisms change.
 - Prefer small, readable code over clever abstractions. This is also a learning project — add brief comments where a Cloudflare / Durable Object / WebSocket concept is non-obvious.
 - Do not add dependencies beyond the stack below without asking.
 

@@ -207,6 +207,49 @@ describe("spectators", () => {
     expect(isError(re) && re.error).toBe("WRONG_PLAYER_COUNT");
   });
 
+  describe("in a game that can't be watched (Badam Saat)", () => {
+    function badamWithWatcher() {
+      const watcher = join(createRoom("ABCD", 0), "Watcher", undefined, ident, true);
+      if (isError(watcher)) throw new Error(watcher.message);
+      let room = watcher.room;
+      const ids: string[] = [];
+      const tokens: string[] = [];
+      for (const name of ["Asha", "Ravi", "Kiran"]) {
+        const out = join(room, name, undefined, ident);
+        if (isError(out)) throw new Error(out.message);
+        room = out.room;
+        ids.push(out.player.id);
+        tokens.push(out.player.token);
+      }
+      room = ok(start(room, ids[0] as string, "badamsaat", ctx));
+      return { room, ids, tokens, watcher: watcher.player };
+    }
+
+    it("refuses newcomers and would-be spectators mid-game", () => {
+      const { room } = badamWithWatcher();
+      const late = join(room, "Late", undefined, ident);
+      expect(isError(late) && late.error).toBe("NO_SPECTATORS");
+      const peek = join(room, "Peek", undefined, ident, true);
+      expect(isError(peek) && peek.error).toBe("NO_SPECTATORS");
+    });
+
+    it("still lets players and existing spectators reconnect by token", () => {
+      const { room, ids, tokens, watcher } = badamWithWatcher();
+      const gone = setConnected(room, ids[1] as string, false);
+      const back = join(gone, "Ravi", tokens[1], ident);
+      expect(isError(back)).toBe(false);
+      const w = join(room, "Watcher", watcher.token, ident);
+      expect(!isError(w) && w.role).toBe("spectator");
+    });
+
+    it("sends unseated viewers no game view, but players their own", () => {
+      const { room, ids, watcher } = badamWithWatcher();
+      expect(stateFor(room, watcher.id).view).toBeUndefined();
+      expect(stateFor(room, watcher.id).gameId).toBe("badamsaat");
+      expect(stateFor(room, ids[0] as string).view).toMatchObject({ me: ids[0] });
+    });
+  });
+
   it("rematch leaves remaining spectators out", () => {
     const { room, ids, spec } = withSpectator();
     const over = playTopRowWin(room, ids[0], ids[1]);

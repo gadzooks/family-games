@@ -1,3 +1,5 @@
+import { BadamBoard } from "./badam-saat";
+import { badamRules } from "./badam-saat/how-to-play";
 import { QwixxBoard } from "./qwixx";
 import { qwixxRules } from "./qwixx/how-to-play";
 import { TicTacToeBoard } from "./tictactoe";
@@ -7,9 +9,11 @@ import type { AnyGameComponent, RuleStep } from "./types";
 export const gameComponents: Record<string, AnyGameComponent> = {
   tictactoe: TicTacToeBoard,
   qwixx: QwixxBoard,
+  badamsaat: BadamBoard,
 };
 
 /** "How to play" walkthrough per gameId, for games that have one. */
 export const gameRules: Partial<Record<string, RuleStep[]>> = {
   qwixx: qwixxRules,
+  badamsaat: badamRules,
 };

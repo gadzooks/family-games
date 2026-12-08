@@ -1,0 +1,73 @@
+import { type Card, RANK_LABELS, rankOf, type Suit, suitOf } from "@fg/game-badam-saat";
+
+export const SUIT_NAMES: Record<Suit, string> = {
+  S: "spades",
+  H: "hearts",
+  D: "diamonds",
+  C: "clubs",
+};
+export const SUIT_GLYPH: Record<Suit, string> = { S: "♠", H: "♥", D: "♦", C: "♣" };
+export const isRed = (suit: Suit) => suit === "H" || suit === "D";
+/** Text colour for a suit on a white card. */
+export const suitText = (suit: Suit) => (isRed(suit) ? "text-card-red" : "text-ink");
+
+/** "9♠", "10♥", "A♦". */
+export const cardLabel = (card: Card) => `${RANK_LABELS[rankOf(card)]}${SUIT_GLYPH[suitOf(card)]}`;
+/** "9 of spades" for screen readers. */
+export const cardName = (card: Card) => {
+  const names = ["", "ace", ...Array.from({ length: 9 }, (_, i) => `${i + 2}`), "jack", "queen"];
+  const rank = rankOf(card);
+  return `${rank === 13 ? "king" : names[rank]} of ${SUIT_NAMES[suitOf(card)]}`;
+};
+
+/**
+ * Seat colours (by seat index) — the dot on every card someone played, and their avatar,
+ * so you can tell who put what down (that's what calls are based on).
+ */
+export const SEAT_COLORS = ["bg-lake", "bg-berry", "bg-leaf", "bg-sun"] as const;
+export const seatColor = (seats: readonly string[], id: string) =>
+  SEAT_COLORS[Math.max(0, seats.indexOf(id)) % SEAT_COLORS.length] as string;
+
+/** Hand-drawn suit shapes on a 100×100 canvas, filled with the current colour. */
+export function SuitIcon({ suit, className = "" }: { suit: Suit; className?: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={className} fill="currentColor" aria-hidden="true">
+      {suit === "H" && (
+        <path d="M50 90C20 68 5 52 5 32 5 17 16 7 30 7c9 0 16 5 20 13 4-8 11-13 20-13 14 0 25 10 25 25 0 20-15 36-45 58Z" />
+      )}
+      {suit === "D" && <path d="M50 3Q66 30 90 50 66 70 50 97 34 70 10 50 34 30 50 3Z" />}
+      {suit === "S" && (
+        <path d="M50 5C80 30 95 44 95 61c0 13-10 22-22 22-8 0-15-4-19-10 1 10 5 17 13 22H33c8-5 12-12 13-22-4 6-11 10-19 10C15 83 5 74 5 61 5 44 20 30 50 5Z" />
+      )}
+      {suit === "C" && (
+        <>
+          <circle cx="50" cy="28" r="20" />
+          <circle cx="27" cy="58" r="20" />
+          <circle cx="73" cy="58" r="20" />
+          <path d="M45 50h10c0 22 4 34 13 45H32c9-11 13-23 13-45Z" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** A full-size card face for the hand: corner index plus a big centre pip. */
+export function CardFace({ card, className = "" }: { card: Card; className?: string }) {
+  const suit = suitOf(card);
+  return (
+    <span
+      className={`relative flex h-[4.25rem] w-11 shrink-0 flex-col rounded-lg bg-white p-1 shadow-md ring-1 ring-ink/15 ${suitText(suit)} ${className}`}
+    >
+      <span className="font-display text-sm leading-none font-black">
+        {RANK_LABELS[rankOf(card)]}
+      </span>
+      <SuitIcon suit={suit} className="size-2.5" />
+      <SuitIcon suit={suit} className="absolute right-1 bottom-1 size-5 opacity-90" />
+    </span>
+  );
+}
+
+/** A face-down card. */
+export function CardBack({ className = "" }: { className?: string }) {
+  return <span aria-hidden="true" className={`card-back block shrink-0 rounded ${className}`} />;
+}

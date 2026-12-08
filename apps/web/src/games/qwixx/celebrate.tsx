@@ -1,5 +1,6 @@
-import type { Color, QwixxState } from "@fg/game-qwixx";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import type { QwixxState } from "@fg/game-qwixx";
+import { useEffect, useRef, useState } from "react";
+import { Confetti } from "../../components/confetti";
 import { type GameEvent, gameEvents } from "./events";
 import { ROW } from "./styles";
 
@@ -36,37 +37,6 @@ export function useCelebration(state: QwixxState): Celebration | null {
 
 const CONFETTI_COLORS = ["bg-q-red", "bg-q-yellow", "bg-q-green", "bg-q-blue", "bg-sun"];
 
-function Confetti({ color }: { color?: Color }) {
-  // UI-only randomness, fixed for the life of this burst.
-  const [pieces] = useState(() =>
-    Array.from({ length: 70 }, (_, id) => ({
-      id,
-      look: color ? ROW[color].bg : (CONFETTI_COLORS[id % CONFETTI_COLORS.length] as string),
-      style: {
-        left: `${Math.random() * 100}%`,
-        animationDelay: `${Math.random() * 600}ms`,
-        animationDuration: `${1600 + Math.random() * 1200}ms`,
-        "--drift": `${Math.random() * 160 - 80}px`,
-      } as CSSProperties,
-    })),
-  );
-  return (
-    <div
-      className="pointer-events-none fixed inset-0 z-30 overflow-hidden motion-reduce:hidden"
-      aria-hidden="true"
-      data-confetti=""
-    >
-      {pieces.map((p) => (
-        <span
-          key={p.id}
-          className={`absolute -top-4 h-3 w-2 animate-confetti rounded-sm ${p.look}`}
-          style={p.style}
-        />
-      ))}
-    </div>
-  );
-}
-
 /** Confetti and a banner. Never blocks taps: the game carries on underneath. */
 export function CelebrationOverlay({
   celebration,
@@ -95,7 +65,7 @@ export function CelebrationOverlay({
 
   return (
     <>
-      {(won || lock) && <Confetti color={won ? undefined : lock?.color} />}
+      {(won || lock) && <Confetti colors={lock && !won ? [ROW[lock.color].bg] : CONFETTI_COLORS} />}
       <div
         role="status"
         className="pointer-events-none fixed inset-x-0 top-1/3 z-30 flex flex-col items-center gap-2 px-4"

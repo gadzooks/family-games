@@ -173,3 +173,53 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **Bots move from the Durable Object alarm, not `setTimeout`.** An alarm is stored with the object, so it fires even after hibernation or eviction. The one alarm now does two jobs: a pending bot move (`botDueAt` in storage) or the 24 h idle cleanup. Once a bot move is scheduled, humans acting in the meantime don't push it back. All bots due in a simultaneous phase (Qwixx white dice) move in the same alarm.
 - **Pacing**: 0.9–1.8 s of "thinking", plus 4 s when the dice have just changed, so a bot never crosses a number before the dice land on screen. The room layer spots "dice changed" by duck-typing a `dice` field in the game state. That's the only game-shaped thing it looks at, and games without dice just get the normal pause.
 - Bots don't move while no human (player or spectator) is online, so an abandoned room doesn't play itself to the end.
+
+## Badam Saat (2026-12-07)
+- **House rules, not the classic ones.** The family plays a variant to break the "hold back J/Q/K" habit:
+  - **Mirror scoring:** 7 = 7, with each step away from 7 worth one more, so A and K = 13.
+  - **Pass anytime:** you may pass even with a playable card.
+  - **Calls:** any player can call "you held back ⟨card⟩" at any time. If the call is true, every other player gives the offender a card of their choice. A wrong call costs nothing for now. A penalty can be added later in one place, the `call` branch of `apply`.
+- **Hold-backs are tracked on the server** as `(player, card)` pairs recorded at the moment of each pass, and never sent to clients. Each pair can be called once, which stops endless repeat calls.
+- **3 players:** one random K or A is removed face-down so the deal is even (17 each). It is revealed at round end. Only an end card is removed, so no suit gets stuck in the middle.
+- **7 rounds, lowest total wins**, following the badamsattiplus rules page. The round winner scores 0.
+- **No spectators** for this game. It is the first game with hidden hands, so a watcher could relay cards over the phone. This uses a new optional `GameDefinition.allowSpectators` flag, which keeps the room layer game-agnostic.
+- **Bots play fair.** They work from `viewFor(state, bot)` only, and infer suspects from the public log of passes and plays. They make calls on their own turn, because the server only moves bots that are in `activePlayers`.
+- **Someone down to their last card doesn't give** after a correct call. Otherwise a player with one card left could make a true call, give the card away, and win the round.
+- **Game id `badamsaat`** (registry keys are plain identifiers, like `tictactoe`). The package is `@fg/game-badam-saat`. Card ids are strings such as `"S9"`, `"H10"`, `"DA"`.
+
+## Badam Saat UI (2026-12-07)
+- **The table is CSS and inline SVG, with no images and no new dependencies.**
+  - The felt is radial gradients with a wooden rim drawn by inset shadows.
+  - The four suit emblems are hand-written SVG paths.
+  - Each suit is a 13-slot track (A to K). It fits a 390px-wide phone with no scrolling.
+- **Animations are all derived from consecutive snapshots** (`badam-saat/events.ts`), like the Qwixx celebrations. There is no protocol change.
+  - When a 7 opens a suit, its emblem pops and glows and suit pips burst out of it.
+  - A played card drops in: from above for other players' cards, from below for yours.
+  - A completed suit gets a gold sweep.
+  - A call gets a CAUGHT! or WRONG rubber stamp.
+  - When someone goes out there's confetti, and the hidden card flips face-up.
+  - Everything respects reduced motion.
+- **Every card on the table carries a dot in its player's seat colour.** Calls depend on knowing who played what. Tapping someone else's card is how you call them, and the card keeps a ✓ or ✗ afterwards. There is no separate "call" screen.
+- **Tap-then-confirm** for playing, giving and calling, as in Qwixx. A selection that stops being valid (someone else moved) is dropped. Tapping an unplayable card shows a hint toast.
+- **"Pass anyway" is styled as a risk** when you hold a playable card, so the house rule is visible at the moment it matters.
+- **Reuse:** `Confetti` moved to `components/confetti.tsx` and `useFrames` to `hooks/use-frames.ts`. Qwixx and Badam Saat now share them.
+- **Mid-game joiners are refused, with a clear message.** The room screen also says "can't be watched" if an unseated viewer ever gets no view.
+
+## Badam Saat computer players (2026-12-07)
+- **Bots only see their own view.** `badamBot` begins with `viewFor(state, bot)`, and a test checks that changing other hands or the secret hold-backs never changes its move.
+- **Calls need proof from the public log.** The bot replays the round's log. A pair `(player, card)` counts as proven when the player passed while the card was playable and later played it, with no unseen gift reaching them in between. Cards only enter a hand through gifts, so they must have held the card when they passed. In 300 simulated matches every bot call was correct.
+- **How each level calls:** Easy calls 25% of proven hold-backs, Medium 70%, Hard all of them. The decision is a stable hash per suspect, not a dice roll on every turn, so an Easy bot doesn't eventually call everything just by being asked often.
+- **How each level plays:**
+  - **Easy** plays a random legal card, never holds back, and gives a random card.
+  - **Medium** dumps points while favouring cards that lead to its own cards. It holds back rarely: at most 1 card, only with 9 or more in hand, and only when every option would open 6 or more cards for others.
+  - **Hard** also weighs how many cards a play opens for the other players. It holds back more (up to 2 cards, with 6 or more in hand). When giving, it avoids cards the receiver could play straight away.
+- **Measured strength:** average match totals in 300 seeded three-way matches were Easy 218, Medium 143, Hard 93 (lower wins). The test suite checks the ordering.
+- **Bots call only on their own turn.** The server moves only bots that are in `activePlayers`. Letting them call off-turn would need a room-layer change, which isn't worth it.
+- **The lobby's "Add computer" button turns off when the chosen game's table is full.** That keeps Badam Saat to 3–4 seats (1–3 bots beside at least one human). The server still enforces player counts at `start`.
+
+## Review fixes (2026-12-07)
+- **A call must name a card the target has already put on the table.** Free calls on any card would let a modified client probe which cards someone is still holding, because the answer reveals a hold-back. This matches the family's own example (call after they finally play it) and what the UI already offered.
+- **Skipping an absent player plays their costliest playable card and passes only when nothing fits.** Always passing recorded hold-backs against someone who wasn't there and could stall a round on their cards. Bots use the same fallback.
+- **A bot's hold-back allowance counts every card a pass would record**, since one pass records all playable cards at once.
+- **"Add computer" checks whether the table is full against the game the computer would join**, not tic-tac-toe, which is selected by default and has only 2 seats.
+
