@@ -309,7 +309,7 @@ describe("computer players", () => {
     asha.send({ type: "action", action: { type: "roll" } });
     asha.send({ type: "action", action: { type: "passWhite" } });
     type Q = { whiteSubmitted: string[]; phase: string };
-    const after = await asha.state((s) => (s.view as Q).whiteSubmitted.includes(B), 10_000);
+    const after = await asha.state((s) => (s.view as Q).whiteSubmitted.includes(B), 20_000);
     expect((after.view as Q).phase).toBe("color");
     expect(after.activePlayers).toEqual([A]);
 

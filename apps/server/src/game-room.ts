@@ -225,11 +225,10 @@ export class GameRoom extends DurableObject<Env> {
    */
   override async alarm(): Promise<void> {
     // One alarm, two jobs: a pending bot move, or the idle-room cleanup.
+    // The alarm is only ever set for the bot's due time while one is pending, so just
+    // move. (Don't compare with Date.now(): the Workers clock is coarse, and re-setting
+    // the alarm for the moment that just fired can leave no alarm at all.)
     if (this.botDueAt !== null && this.room) {
-      if (Date.now() < this.botDueAt) {
-        await this.ctx.storage.setAlarm(this.botDueAt); // woke early; go back to sleep
-        return;
-      }
       await this.setBotDue(null);
       const out = botStep(this.room, serverCtx());
       if (out && !isError(out)) await this.commit(out.room);
@@ -277,7 +276,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (this.botDueAt !== null) return;
     const think = BOT_THINK_MS.min + Math.random() * (BOT_THINK_MS.max - BOT_THINK_MS.min);
-    const due = Date.now() + think + (freshRoll(prev, room) ? AFTER_ROLL_MS : 0);
+    const due = Math.round(Date.now() + think + (freshRoll(prev, room) ? AFTER_ROLL_MS : 0));
     await this.setBotDue(due);
     await this.ctx.storage.setAlarm(due);
   }
