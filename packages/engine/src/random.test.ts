@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSeededRandom, createTestCtx, rollDie } from "./random";
+import { createSeededRandom, createTestCtx, rollDie, shuffle } from "./random";
 
 describe("createSeededRandom", () => {
   it("is deterministic for a given seed", () => {
@@ -47,5 +47,24 @@ describe("rollDie", () => {
       expect(v).toBeGreaterThanOrEqual(1);
       expect(v).toBeLessThanOrEqual(3);
     }
+  });
+});
+
+describe("shuffle", () => {
+  it("returns a permutation and leaves the input alone", () => {
+    const input = [1, 2, 3, 4, 5, 6, 7, 8];
+    const out = shuffle(input, createSeededRandom(3));
+    expect(input).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect([...out].sort((a, b) => a - b)).toEqual(input);
+  });
+
+  it("is deterministic for a seed and puts every item everywhere", () => {
+    expect(shuffle([1, 2, 3], createSeededRandom(9))).toEqual(
+      shuffle([1, 2, 3], createSeededRandom(9)),
+    );
+    const r = createSeededRandom(5);
+    const firsts = new Set<number>();
+    for (let i = 0; i < 200; i++) firsts.add(shuffle([1, 2, 3, 4], r)[0] as number);
+    expect(firsts).toEqual(new Set([1, 2, 3, 4]));
   });
 });

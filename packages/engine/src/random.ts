@@ -24,3 +24,16 @@ export function createTestCtx(seed = 1, now = 0): GameCtx {
 export function rollDie(ctx: GameCtx, sides = 6): number {
   return 1 + Math.floor(ctx.random() * sides);
 }
+
+/**
+ * Fisher–Yates shuffle into a new array (the input is untouched). Every order is equally
+ * likely as long as `random` is uniform. Pass `ctx.random` from game code.
+ */
+export function shuffle<T>(items: readonly T[], random: () => number): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j] as T, out[i] as T];
+  }
+  return out;
+}

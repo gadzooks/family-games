@@ -85,9 +85,19 @@ export const botLevel = (room: RoomState): BotLevel => room.botLevel ?? "medium"
 export const MAX_SPECTATORS = 8;
 
 /**
+ * True while a game that can't be watched (hidden hands — see GameDefinition.allowSpectators)
+ * is in progress. Newcomers are turned away and unseated viewers get no game view.
+ */
+export function watchingBlocked(room: RoomState): boolean {
+  const def = room.game && getGame(room.game.id);
+  return room.status === "playing" && def?.allowSpectators === false;
+}
+
+/**
  * Handle `hello`. A known token re-binds the existing seat or spectator entry (any time).
  * Otherwise a new player is seated — unless they asked to watch, a game is in progress,
- * or every seat is taken, in which case they join as a spectator.
+ * or every seat is taken, in which case they join as a spectator (or are refused, if the
+ * game in progress can't be watched).
  * The first seated player becomes host.
  */
 export function join(
@@ -113,6 +123,9 @@ export function join(
 
   const player: Player = { ...newIdentity(), name, connected: true };
   if (wantSpectate || room.status === "playing" || room.players.length >= MAX_ROOM_PLAYERS) {
+    if (watchingBlocked(room)) {
+      return fail("NO_SPECTATORS", "This game can't be watched — join when it's over");
+    }
     if (spectators.length >= MAX_SPECTATORS) return fail("ROOM_FULL", "This room is full");
     return { room: bump(room, { spectators: [...spectators, player] }), player, role: "spectator" };
   }
@@ -372,7 +385,9 @@ export function stateFor(room: RoomState, playerId: PlayerId): StateMessage {
   if (room.game && def) {
     msg.gameId = room.game.id;
     msg.gamePlayers = room.game.players;
-    msg.view = def.viewFor(room.game.state, playerId);
+    // Someone without a seat in a game that can't be watched gets no view at all.
+    const shut = watchingBlocked(room) && !room.game.players.includes(playerId);
+    if (!shut) msg.view = def.viewFor(room.game.state, playerId);
     msg.activePlayers = def.activePlayers(room.game.state);
     msg.result = def.result(room.game.state);
   }

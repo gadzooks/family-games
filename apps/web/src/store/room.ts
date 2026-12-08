@@ -99,7 +99,12 @@ export const useRoom = create<RoomStore>((set, get) => ({
           break;
         }
         case "error":
-          if (!get().me && (msg.code === "GAME_IN_PROGRESS" || msg.code === "ROOM_FULL")) {
+          if (
+            !get().me &&
+            (msg.code === "GAME_IN_PROGRESS" ||
+              msg.code === "ROOM_FULL" ||
+              msg.code === "NO_SPECTATORS")
+          ) {
             // We were never seated; retrying won't help.
             set({ joinError: msg.message });
             socket?.close();

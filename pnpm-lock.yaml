@@ -228,6 +228,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fg/game-badam-saat':
+        specifier: workspace:*
+        version: link:../../packages/games/badam-saat
       '@fg/game-qwixx':
         specifier: workspace:*
         version: link:../../packages/games/qwixx
@@ -286,12 +289,24 @@ importers:
       '@fg/engine':
         specifier: workspace:*
         version: link:../engine
+      '@fg/game-badam-saat':
+        specifier: workspace:*
+        version: link:badam-saat
       '@fg/game-qwixx':
         specifier: workspace:*
         version: link:qwixx
       '@fg/game-tictactoe':
         specifier: workspace:*
         version: link:tictactoe
+
+  packages/games/badam-saat:
+    dependencies:
+      '@fg/engine':
+        specifier: workspace:*
+        version: link:../../engine
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/games/qwixx:
     dependencies:
