@@ -1,6 +1,9 @@
 import type { GameCtx, GameDefinition, PlayerId } from "@fg/engine";
 import { rollDie } from "@fg/engine";
 import { z } from "zod";
+// Circular import (bot.ts uses helpers from here). Safe: sariBot is only called at play
+// time, long after both modules have finished loading.
+import { sariBot } from "./bot";
 
 // Saripat (Chausar) — a race round a cross-shaped board. Rules in docs/PLAN.md §8.6.
 // Nothing is hidden: every player's view is the whole state.
@@ -287,6 +290,7 @@ export const saripat: GameDefinition<SariState, SariAction, SariView, SariOption
   openInformation: true,
   optionsSchema: sariOptionsSchema,
   actionSchema: sariActionSchema,
+  bot: sariBot,
 
   setup(players, _ctx, options = DEFAULT_OPTIONS) {
     const opts = { ...options, partners: options.partners && players.length === 4 };
