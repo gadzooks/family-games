@@ -1,5 +1,11 @@
 import { games, getGame } from "@fg/games";
-import { type PublicPlayer, parseRoomCode, type StateMessage } from "@fg/protocol";
+import {
+  BOT_LEVELS,
+  type BotLevelName,
+  type PublicPlayer,
+  parseRoomCode,
+  type StateMessage,
+} from "@fg/protocol";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
@@ -180,6 +186,7 @@ function RoomHeader({ code, onHelp }: { code: string; onHelp?: () => void }) {
 }
 
 function Players({ state, me }: { state: StateMessage; me: string }) {
+  const send = useRoom((s) => s.send);
   const perspective = useRoom((s) => s.perspective);
   const setPerspective = useRoom((s) => s.setPerspective);
   const active = new Set(state.activePlayers ?? []);
@@ -194,12 +201,18 @@ function Players({ state, me }: { state: StateMessage; me: string }) {
           // Tap a seated player's chip to see the game as they see it; tap yourself to go back.
           const tappable = viewAs && seated.has(p.id);
           const viewing = tappable && shown === p.id && p.id !== me;
+          // The host can take a computer player out between games.
+          const removable = p.bot && state.room.hostId === me && state.room.status !== "playing";
           const chip = (
             <>
-              <span
-                className={`size-2 rounded-full ${p.connected ? "bg-leaf" : "bg-ink/20"}`}
-                title={p.connected ? "online" : "offline"}
-              />
+              {p.bot ? (
+                <span title="computer player">🤖</span>
+              ) : (
+                <span
+                  className={`size-2 rounded-full ${p.connected ? "bg-leaf" : "bg-ink/20"}`}
+                  title={p.connected ? "online" : "offline"}
+                />
+              )}
               {p.name}
               {p.id === me && <span className="text-ink/40">(you)</span>}
               {p.id === state.room.hostId && <span title="host">👑</span>}
@@ -225,7 +238,20 @@ function Players({ state, me }: { state: StateMessage; me: string }) {
                   {chip}
                 </button>
               ) : (
-                <span className={cls}>{chip}</span>
+                <span className={cls}>
+                  {chip}
+                  {removable && (
+                    <button
+                      type="button"
+                      onClick={() => send({ type: "removeBot", playerId: p.id })}
+                      className="-mr-1 rounded-full px-1 text-ink/40 hover:text-berry"
+                      aria-label={`Remove ${p.name}`}
+                      title={`Remove ${p.name}`}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </span>
               )}
             </li>
           );
@@ -306,22 +332,39 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   const send = useRoom((s) => s.send);
   const conn = useRoom((s) => s.conn);
   const isHost = state.room.hostId === me;
-  const connected = state.room.players.filter((p) => p.connected).length;
+  const connected = state.room.players.filter((p) => p.connected).length; // bots count
+  const hasBots = state.room.players.some((p) => p.bot);
   const options = Object.values(games);
-  const [gameId, setGameId] = useState<string>(state.gameId ?? options[0]?.id ?? "");
+  // Default to a game that can seat the computers, if there are any.
+  const [gameId, setGameId] = useState<string>(
+    state.gameId ?? (hasBots ? options.find((g) => g.bot) : options[0])?.id ?? "",
+  );
   const def = getGame(gameId);
+  // Adding a computer switches the pick to a game that can seat it.
+  const onAddBot = () => {
+    const botGame = options.find((g) => g.bot)?.id;
+    if (!def?.bot && botGame) setGameId(botGame);
+  };
 
   if (!isHost) {
     const host = state.room.players.find((p) => p.id === state.room.hostId)?.name ?? "the host";
     const what = state.room.status === "lobby" ? "a game" : "the next game";
     return (
-      <p className="text-center text-ink/60">
-        Waiting for {host} to start {what}…
-      </p>
+      <div className="flex flex-col gap-1 text-center text-ink/60">
+        <p>
+          Waiting for {host} to start {what}…
+        </p>
+        {hasBots && (
+          <p className="text-sm">
+            🤖 Computers play on <strong>{levelLabel[state.room.botLevel]}</strong>
+          </p>
+        )}
+      </div>
     );
   }
 
-  const fits = def && connected >= def.minPlayers && connected <= def.maxPlayers;
+  const botsOk = !hasBots || !!def?.bot;
+  const fits = def && botsOk && connected >= def.minPlayers && connected <= def.maxPlayers;
   // After a game, choosing the same game is a rematch (next player goes first).
   const isRematch = state.room.status === "over" && gameId === state.gameId;
   return (
@@ -343,13 +386,19 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
           </button>
         ))}
       </div>
+      <Computers state={state} onAdd={onAddBot} />
       <Button
         disabled={!fits || conn !== "open"}
         onClick={() => send(isRematch ? { type: "rematch" } : { type: "start", gameId })}
       >
         {isRematch ? "Play again" : label}
       </Button>
-      {def && !fits && (
+      {def && !botsOk && (
+        <p className="text-center text-sm text-ink/60">
+          {def.name} can't be played with computers. Remove them (✕) to play.
+        </p>
+      )}
+      {def && botsOk && !fits && (
         <p className="text-center text-sm text-ink/60">
           {def.name} needs{" "}
           {def.minPlayers === def.maxPlayers
@@ -357,6 +406,57 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
             : `${def.minPlayers}–${def.maxPlayers}`}{" "}
           players online ({connected} now).
         </p>
+      )}
+    </div>
+  );
+}
+
+const levelLabel: Record<BotLevelName, string> = {
+  easy: "Easy",
+  medium: "Medium",
+  hard: "Hard",
+};
+
+/** Host controls for computer players: add one, and pick how well they all play. */
+function Computers({ state, onAdd }: { state: StateMessage; onAdd(): void }) {
+  const send = useRoom((s) => s.send);
+  const conn = useRoom((s) => s.conn);
+  const hasBots = state.room.players.some((p) => p.bot);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={conn !== "open"}
+        onClick={() => {
+          send({ type: "addBot" });
+          onAdd();
+        }}
+        className="rounded-2xl px-3 py-1.5 text-sm font-semibold ring-2 ring-ink/15 disabled:opacity-50"
+      >
+        🤖 Add computer
+      </button>
+      {hasBots && (
+        // biome-ignore lint/a11y/useSemanticElements: a segmented control, not a form fieldset.
+        <div
+          role="group"
+          aria-label="Computer difficulty"
+          className="flex rounded-2xl ring-2 ring-ink/15"
+        >
+          {BOT_LEVELS.map((lvl) => (
+            <button
+              type="button"
+              key={lvl}
+              aria-pressed={state.room.botLevel === lvl}
+              disabled={conn !== "open"}
+              onClick={() => send({ type: "setBotLevel", level: lvl })}
+              className={`px-3 py-1.5 text-sm font-semibold first:rounded-l-2xl last:rounded-r-2xl ${
+                state.room.botLevel === lvl ? "bg-ink text-paper" : "text-ink/70"
+              }`}
+            >
+              {levelLabel[lvl]}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

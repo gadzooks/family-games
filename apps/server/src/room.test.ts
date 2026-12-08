@@ -2,9 +2,12 @@ import { createTestCtx } from "@fg/engine";
 import { describe, expect, it } from "vitest";
 import {
   act,
+  addBot,
+  botStep,
   CHAT_HISTORY,
   chat,
   createRoom,
+  dueBots,
   effectiveHost,
   isError,
   join,
@@ -13,6 +16,8 @@ import {
   type Outcome,
   type RoomState,
   rematch,
+  removeBot,
+  setBotLevel,
   setConnected,
   sit,
   skip,
@@ -385,5 +390,111 @@ describe("chat", () => {
     expect(r.seq).toBe(room.seq);
     expect(r.chat).toHaveLength(CHAT_HISTORY);
     expect(r.chat?.at(-1)).toMatchObject({ from: ids[0], text: `msg ${CHAT_HISTORY + 4}` });
+  });
+});
+
+describe("computer players", () => {
+  /** Asha (host) plus `n` bots. */
+  function withBots(n: number) {
+    const { room, ids } = roomWith(["Asha"]);
+    const host = ids[0] as string;
+    let r = room;
+    const bots: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const out = addBot(r, host, ident);
+      if (isError(out)) throw new Error(out.message);
+      r = out.room;
+      bots.push(out.player.id);
+    }
+    return { room: r, host, bots };
+  }
+
+  it("host adds bots with distinct names; they show as bots and are always online", () => {
+    const { room, bots } = withBots(2);
+    const pub = stateFor(room, "p1").room;
+    const shown = pub.players.filter((p) => bots.includes(p.id));
+    expect(shown.map((p) => p.bot)).toEqual([true, true]);
+    expect(new Set(shown.map((p) => p.name)).size).toBe(2);
+    expect(shown.every((p) => p.connected)).toBe(true);
+    expect(pub.botLevel).toBe("medium");
+  });
+
+  it("only the host can add, remove or change level, and only between games", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const [host, guest] = ids as [string, string];
+    expect(addBot(room, guest, ident)).toMatchObject({ error: "NOT_HOST" });
+    const out = addBot(room, host, ident);
+    if (isError(out)) throw new Error(out.message);
+    const bot = out.player.id;
+    expect(removeBot(out.room, guest, bot)).toMatchObject({ error: "NOT_HOST" });
+    expect(setBotLevel(out.room, guest, "hard")).toMatchObject({ error: "NOT_HOST" });
+    expect(removeBot(out.room, host, guest)).toMatchObject({ error: "BAD_MESSAGE" });
+
+    const playing = ok(start(out.room, host, "qwixx", ctx));
+    expect(addBot(playing, host, ident)).toMatchObject({ error: "GAME_IN_PROGRESS" });
+    expect(removeBot(playing, host, bot)).toMatchObject({ error: "GAME_IN_PROGRESS" });
+    expect(setBotLevel(playing, host, "hard")).toMatchObject({ error: "GAME_IN_PROGRESS" });
+
+    const lvl = ok(setBotLevel(out.room, host, "hard"));
+    expect(stateFor(lvl, host).room.botLevel).toBe("hard");
+    const gone = ok(removeBot(lvl, host, bot));
+    expect(gone.players.map((p) => p.id)).toEqual([host, guest]);
+  });
+
+  it("a bot never becomes host, even when every human is offline", () => {
+    const { room, host } = withBots(2);
+    expect(effectiveHost(setConnected(room, host, false))).toBe(host);
+  });
+
+  it("tic-tac-toe can't start with bots seated", () => {
+    const { room, host } = withBots(1);
+    expect(start(room, host, "tictactoe", ctx)).toMatchObject({ error: "BOTS_UNSUPPORTED" });
+  });
+
+  it("bots play their Qwixx turns; humans' turns wait for the human", () => {
+    const { room, host, bots } = withBots(2);
+    let r = ok(start(room, host, "qwixx", ctx));
+    expect(dueBots(r)).toEqual([]); // Asha must roll
+    expect(botStep(r, ctx)).toBeNull();
+    r = ok(act(r, host, { type: "roll" }, ctx));
+    // White phase: both bots are due together and move in one step.
+    expect(dueBots(r)).toEqual(bots);
+    r = ok(botStep(r, ctx) as Outcome);
+    expect(dueBots(r)).toEqual([]);
+    const state = r.game?.state as { whiteSubmitted: string[] };
+    expect(state.whiteSubmitted).toEqual(bots);
+  });
+
+  it("bots don't move while no human is online", () => {
+    const { room, host, bots } = withBots(1);
+    let r = ok(start(room, host, "qwixx", ctx));
+    r = ok(act(r, host, { type: "roll" }, ctx));
+    expect(dueBots(r)).toEqual(bots);
+    expect(dueBots(setConnected(r, host, false))).toEqual([]);
+  });
+
+  it("a game with only bots for opponents plays to the end", () => {
+    const { room, host } = withBots(3);
+    let r = ok(start(room, host, "qwixx", ctx));
+    for (let i = 0; r.status === "playing"; i++) {
+      if (i > 3000) throw new Error("game did not end");
+      const step = botStep(r, ctx);
+      if (step) {
+        r = ok(step);
+        continue;
+      }
+      // Asha's turn: roll if she can, otherwise pass.
+      for (const action of [{ type: "roll" }, { type: "passWhite" }, { type: "passColor" }]) {
+        const out = act(r, host, action, ctx);
+        if (!isError(out)) {
+          r = out.room;
+          break;
+        }
+      }
+    }
+    expect(r.status).toBe("over");
+    // Rematch keeps the bots.
+    const again = ok(rematch(r, host, ctx));
+    expect(again.game?.players).toHaveLength(4);
   });
 });

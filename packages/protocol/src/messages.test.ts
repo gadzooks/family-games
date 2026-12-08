@@ -16,6 +16,11 @@ describe("clientMessageSchema", () => {
     expect(ok({ type: "hello", name: "Asha", spectate: true })).toBe(true);
     expect(ok({ type: "hello", name: "Asha", spectate: "yes" })).toBe(false);
     expect(ok({ type: "skip" })).toBe(true);
+    expect(ok({ type: "addBot" })).toBe(true);
+    expect(ok({ type: "removeBot", playerId: "b1" })).toBe(true);
+    expect(ok({ type: "removeBot" })).toBe(false);
+    expect(ok({ type: "setBotLevel", level: "hard" })).toBe(true);
+    expect(ok({ type: "setBotLevel", level: "genius" })).toBe(false);
   });
 
   it("trims names and rejects blank or overlong ones", () => {

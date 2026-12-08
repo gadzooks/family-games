@@ -57,6 +57,25 @@ export const skipSchema = z.object({ type: z.literal("skip") });
 /** Spectator only, between games: take a seat for the next game. */
 export const sitSchema = z.object({ type: z.literal("sit") });
 
+/** How well computer players play (mirrors `BotLevel` in @fg/engine). */
+export const BOT_LEVELS = ["easy", "medium", "hard"] as const;
+export type BotLevelName = (typeof BOT_LEVELS)[number];
+
+/** Host only, between games: seat a computer player. */
+export const addBotSchema = z.object({ type: z.literal("addBot") });
+
+/** Host only, between games: remove a computer player. */
+export const removeBotSchema = z.object({
+  type: z.literal("removeBot"),
+  playerId: z.string().min(1).max(50),
+});
+
+/** Host only, between games: difficulty for every computer player in the room. */
+export const setBotLevelSchema = z.object({
+  type: z.literal("setBotLevel"),
+  level: z.enum(BOT_LEVELS),
+});
+
 export const clientMessageSchema = z.discriminatedUnion("type", [
   helloSchema,
   startSchema,
@@ -66,6 +85,9 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   rematchSchema,
   skipSchema,
   sitSchema,
+  addBotSchema,
+  removeBotSchema,
+  setBotLevelSchema,
 ]);
 
 export type HelloMessage = z.infer<typeof helloSchema>;
@@ -76,6 +98,9 @@ export type ReactMessage = z.infer<typeof reactSchema>;
 export type RematchMessage = z.infer<typeof rematchSchema>;
 export type SkipMessage = z.infer<typeof skipSchema>;
 export type SitMessage = z.infer<typeof sitSchema>;
+export type AddBotMessage = z.infer<typeof addBotSchema>;
+export type RemoveBotMessage = z.infer<typeof removeBotSchema>;
+export type SetBotLevelMessage = z.infer<typeof setBotLevelSchema>;
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
 // ---------------------------------------------------------------------------
@@ -88,6 +113,8 @@ export interface PublicPlayer {
   id: string;
   name: string;
   connected: boolean;
+  /** A computer player (always connected, never host). */
+  bot?: true;
 }
 
 export interface PublicRoom {
@@ -97,6 +124,8 @@ export interface PublicRoom {
   /** Watching, not seated. They get state and chat but can't act. */
   spectators: PublicPlayer[];
   status: RoomStatus;
+  /** Difficulty of the room's computer players. */
+  botLevel: BotLevelName;
 }
 
 export interface WelcomeMessage {
@@ -142,6 +171,7 @@ export const ERROR_CODES = [
   "ILLEGAL_ACTION",
   "NOT_OVER",
   "NOTHING_TO_SKIP",
+  "BOTS_UNSUPPORTED",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

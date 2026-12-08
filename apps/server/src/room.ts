@@ -4,7 +4,7 @@
 // Every function takes the current RoomState and returns either a *new* RoomState
 // (with seq bumped) or an error. Nothing here mutates its input.
 
-import type { GameCtx, PlayerId } from "@fg/engine";
+import type { BotLevel, GameCtx, PlayerId } from "@fg/engine";
 import { getGame } from "@fg/games";
 import type { ChatBroadcast, ErrorCode, PublicRoom, RoomStatus, StateMessage } from "@fg/protocol";
 
@@ -19,6 +19,8 @@ export interface Player {
   /** Secret that lets this player reclaim their seat after reconnecting. Never broadcast. */
   token: string;
   connected: boolean;
+  /** A computer player: always "connected", never host, moved by the server. */
+  bot?: true;
 }
 
 export interface RoomState {
@@ -39,6 +41,8 @@ export interface RoomState {
   spectators?: Player[];
   /** Recent chat, oldest first. Optional so rooms saved before chat existed still load. */
   chat?: ChatBroadcast[];
+  /** Difficulty for every bot in the room. Optional for older saved rooms (→ medium). */
+  botLevel?: BotLevel;
 }
 
 export type Role = "player" | "spectator";
@@ -67,8 +71,15 @@ export function createRoom(code: string, now: number): RoomState {
 export function effectiveHost(room: RoomState): PlayerId | null {
   const host = room.players.find((p) => p.id === room.hostId);
   if (host?.connected) return host.id;
-  return room.players.find((p) => p.connected)?.id ?? room.hostId;
+  return room.players.find((p) => p.connected && !p.bot)?.id ?? room.hostId;
 }
+
+/** Is any human (seated or watching) online? Bots only play while someone is. */
+export const humansOnline = (room: RoomState): boolean =>
+  room.players.some((p) => p.connected && !p.bot) ||
+  (room.spectators ?? []).some((p) => p.connected);
+
+export const botLevel = (room: RoomState): BotLevel => room.botLevel ?? "medium";
 
 /** Spectator cap, separate from seats. */
 export const MAX_SPECTATORS = 8;
@@ -165,6 +176,93 @@ export function rematch(room: RoomState, by: PlayerId, ctx: GameCtx): Outcome {
   return startWith(room, room.game.id, players, ctx);
 }
 
+/** Names for computer players, used in order, skipping any already taken. */
+export const BOT_NAMES = [
+  "Robo Raju",
+  "Chip",
+  "Bolt",
+  "Pixel",
+  "Gizmo",
+  "Sprocket",
+  "Widget",
+  "Byte",
+];
+
+/** Handle `addBot` (host only, between games): seat a computer player at the end. */
+export function addBot(
+  room: RoomState,
+  by: PlayerId,
+  newIdentity: () => { id: PlayerId; token: string },
+): Outcome<{ player: Player }> {
+  if (effectiveHost(room) !== by) return fail("NOT_HOST", "Only the host can add computers");
+  if (room.status === "playing") return fail("GAME_IN_PROGRESS", "Wait for this game to finish");
+  if (room.players.length >= MAX_ROOM_PLAYERS) return fail("ROOM_FULL", "Every seat is taken");
+  const taken = new Set(room.players.map((p) => p.name));
+  const name = BOT_NAMES.find((n) => !taken.has(n)) ?? `Bot ${room.players.length + 1}`;
+  // The token is never sent to anyone, so nobody can claim a bot's seat.
+  const player: Player = { ...newIdentity(), name, connected: true, bot: true };
+  return { room: bump(room, { players: [...room.players, player] }), player };
+}
+
+/** Handle `removeBot` (host only, between games). */
+export function removeBot(room: RoomState, by: PlayerId, botId: PlayerId): Outcome {
+  if (effectiveHost(room) !== by) return fail("NOT_HOST", "Only the host can remove computers");
+  if (room.status === "playing") return fail("GAME_IN_PROGRESS", "Wait for this game to finish");
+  if (!room.players.some((p) => p.id === botId && p.bot)) {
+    return fail("BAD_MESSAGE", "No such computer player");
+  }
+  return { room: bump(room, { players: room.players.filter((p) => p.id !== botId) }) };
+}
+
+/** Handle `setBotLevel` (host only, between games). */
+export function setBotLevel(room: RoomState, by: PlayerId, level: BotLevel): Outcome {
+  if (effectiveHost(room) !== by) return fail("NOT_HOST", "Only the host can change difficulty");
+  if (room.status === "playing") return fail("GAME_IN_PROGRESS", "Wait for this game to finish");
+  return { room: bump(room, { botLevel: level }) };
+}
+
+/** Bots the current game is waiting on (empty if none, or if no human is around to watch). */
+export function dueBots(room: RoomState): PlayerId[] {
+  const game = room.game;
+  const def = game && getGame(game.id);
+  if (room.status !== "playing" || !game || !def?.bot || !humansOnline(room)) return [];
+  const bots = new Set(room.players.filter((p) => p.bot).map((p) => p.id));
+  return def.activePlayers(game.state).filter((p) => bots.has(p));
+}
+
+/**
+ * Let every bot the game is waiting on *right now* make its move (several at once in
+ * a simultaneous phase like Qwixx's white dice). Bots that only become active because
+ * of these moves wait for the next step, so humans can follow along.
+ * Returns null if no bot moved.
+ */
+export function botStep(room: RoomState, ctx: GameCtx): Outcome | null {
+  const def = room.game && getGame(room.game.id);
+  const due = dueBots(room);
+  if (!def?.bot || due.length === 0) return null;
+  let r = room;
+  let moved = false;
+  for (const id of due) {
+    const game = r.game;
+    if (r.status !== "playing" || !game || !def.activePlayers(game.state).includes(id)) continue;
+    // The bot's move goes through the same checks as a human's. If it somehow picks
+    // something illegal, fall back to the game's skip action so the game can't stall.
+    const choices = [
+      def.bot(game.state, id, botLevel(r), ctx),
+      def.skipAction?.(game.state, id) ?? null,
+    ];
+    for (const action of choices) {
+      if (action === null) continue;
+      const out = act(r, id, action, ctx);
+      if (isError(out)) continue;
+      r = out.room;
+      moved = true;
+      break;
+    }
+  }
+  return moved ? { room: r } : null;
+}
+
 function startWith(room: RoomState, gameId: string, players: PlayerId[], ctx: GameCtx): Outcome {
   const def = getGame(gameId);
   if (!def) return fail("UNKNOWN_GAME", `Unknown game "${gameId}"`);
@@ -174,6 +272,13 @@ function startWith(room: RoomState, gameId: string, players: PlayerId[], ctx: Ga
         ? `${def.minPlayers}`
         : `${def.minPlayers}–${def.maxPlayers}`;
     return fail("WRONG_PLAYER_COUNT", `${def.name} needs ${range} players`);
+  }
+  const bots = room.players.filter((p) => p.bot && players.includes(p.id));
+  if (bots.length > 0 && !def.bot) {
+    return fail(
+      "BOTS_UNSUPPORTED",
+      `${def.name} can't be played with computers — remove them first`,
+    );
   }
   // Note: client-sent `options` are deliberately not passed to setup() until a game
   // defines a schema for them (see DECISIONS.md).
@@ -251,9 +356,12 @@ export function publicRoom(room: RoomState): PublicRoom {
   return {
     code: room.code,
     hostId: effectiveHost(room),
-    players: room.players.map(({ id, name, connected }) => ({ id, name, connected })),
+    players: room.players.map(({ id, name, connected, bot }) =>
+      bot ? { id, name, connected, bot } : { id, name, connected },
+    ),
     spectators: (room.spectators ?? []).map(({ id, name, connected }) => ({ id, name, connected })),
     status: room.status,
+    botLevel: botLevel(room),
   };
 }
 

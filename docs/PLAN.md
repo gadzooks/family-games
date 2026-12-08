@@ -7,7 +7,7 @@
 - Stay on free tiers (Cloudflare Workers Free plan).
 - Design a small, reusable **game framework** so new games are just a rules module + a UI component.
 
-Non-goals for MVP: accounts/login, matchmaking, persistence of finished games, AI players.
+Non-goals for MVP: accounts/login, matchmaking, persistence of finished games. (Computer players came later: M8.)
 
 ## 2. Architecture overview
 
@@ -122,6 +122,9 @@ Client → server:
 | `action` | `{ action: unknown }`                    | validated with the game's `actionSchema` |
 | `chat`   | `{ text: string }`                       | max 300 chars (milestone 7) |
 | `rematch`| `{}`                                     | host only, after game over |
+| `addBot` | `{}`                                     | host only, between games (M8) |
+| `removeBot` | `{ playerId }`                        | host only, between games (M8) |
+| `setBotLevel` | `{ level: "easy" \| "medium" \| "hard" }` | host only, between games; one level for every bot in the room (M8) |
 
 Server → client:
 
@@ -250,4 +253,6 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
 - **M6 — Qwixx UI.** As described in 8.2.
   *Accept:* a 3-tab local game plays to completion with correct scores.
 - **M7 — Polish.** Chat, rematch, "your turn" cue (title flash/vibration), connection indicator, room idle cleanup alarm.
+- **M8 — Computer players.** Host adds 1–4 bots in the lobby (any mix with humans), one difficulty per room (Easy / Medium / Hard). Qwixx only, through the optional `GameDefinition.bot` hook; the server moves bots from the Durable Object alarm, with a short "thinking" pause plus time for the dice animation.
+  *Accept:* solo vs 4 Hard bots plays to the end; bots-only simulations of every level always move legally; Hard outscores Medium outscores Easy on average.
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.
