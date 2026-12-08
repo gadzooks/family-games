@@ -53,10 +53,9 @@ test("three players open the round, call, and keep watchers out", async ({ brows
     await expect(p.getByText("1 card out")).toBeVisible();
   }
 
-  // The 7♥ holder taps it, confirms, and it lands on everyone's table.
+  // The 7♥ holder double-taps it (no confirm step), and it lands on everyone's table.
   const first = await opener(pages);
-  await first.getByRole("button", { name: "7 of hearts, playable" }).click();
-  await first.getByRole("button", { name: "✓ Play 7♥" }).click();
+  await first.getByRole("button", { name: "7 of hearts, playable" }).dblclick();
   for (const p of pages) {
     await expect(p.locator('[data-lane="H"] [data-card="H7"]')).toBeVisible();
   }

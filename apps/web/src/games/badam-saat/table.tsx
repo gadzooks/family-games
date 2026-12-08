@@ -23,6 +23,8 @@ export function Table({
   callable,
   picked,
   onPick,
+  mine,
+  onSlot,
 }: {
   view: BadamView;
   /** The latest change's events, to animate (empty once they've played). */
@@ -32,6 +34,9 @@ export function Table({
   callable(card: Card): boolean;
   picked: Card | null;
   onPick(card: Card): void;
+  /** Cards from my hand that fit right now: their glowing slots can be tapped to play them. */
+  mine: Card[];
+  onSlot(card: Card): void;
 }) {
   const revealed = view.phase === "roundOver" || view.phase === "over";
   const removed = revealed ? view.lastRound?.removed : null;
@@ -72,6 +77,8 @@ export function Table({
           callable={callable}
           picked={picked}
           onPick={onPick}
+          mine={mine}
+          onSlot={onSlot}
         />
       ))}
     </section>
@@ -87,6 +94,8 @@ function SuitLane({
   callable,
   picked,
   onPick,
+  mine,
+  onSlot,
 }: {
   suit: Suit;
   lane: Lane | null;
@@ -96,6 +105,8 @@ function SuitLane({
   callable(card: Card): boolean;
   picked: Card | null;
   onPick(card: Card): void;
+  mine: Card[];
+  onSlot(card: Card): void;
 }) {
   const opened = events.some((e) => e.type === "open" && e.suit === suit);
   const completed = events.some((e) => e.type === "complete" && e.suit === suit);
@@ -113,6 +124,20 @@ function SuitLane({
           const onTable = !!lane && rank >= lane.low && rank <= lane.high;
           if (!onTable || !by) {
             const next = live && isPlayable(view.lanes, card);
+            if (mine.includes(card)) {
+              return (
+                <button
+                  type="button"
+                  key={rank}
+                  aria-label={`Play ${cardName(card)}`}
+                  onClick={() => onSlot(card)}
+                  className="flex h-9 touch-manipulation items-center justify-center rounded-[5px] bg-sun/40 text-[10px] font-black text-white ring-2 ring-sun motion-safe:animate-slot-glow"
+                  data-slot={card}
+                >
+                  {RANK_LABELS[rank]}
+                </button>
+              );
+            }
             return (
               <span
                 key={rank}

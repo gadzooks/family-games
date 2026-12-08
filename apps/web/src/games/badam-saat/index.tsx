@@ -10,6 +10,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Confetti } from "../../components/confetti";
 import { Button } from "../../components/ui";
+import { useDoubleTap } from "../../hooks/use-double-tap";
 import { useRoom } from "../../store/room";
 import type { GameProps } from "../types";
 import { CardBack, cardLabel, seatColor } from "./cards";
@@ -68,6 +69,20 @@ export function BadamBoard({
     sendAction(action);
   };
 
+  // A double tap on a card you could play (or owe) sends it straight away; a single tap
+  // selects it and the action bar asks to confirm.
+  const doubleTap = useDoubleTap();
+  const tapOwn = (card: Card) => {
+    if (!canAct) return;
+    const kind = iOwe ? "give" : "play";
+    if (kind === "play" && !playable.includes(card)) {
+      showToast(`${cardLabel(card)} can't go down yet`, "hint");
+      return;
+    }
+    if (doubleTap(card)) send({ type: kind, card });
+    else toggle({ kind, card });
+  };
+
   const showSummary = view.phase === "roundOver" || view.phase === "over";
 
   return (
@@ -81,6 +96,8 @@ export function BadamBoard({
         callable={callable}
         picked={pick?.kind === "call" ? pick.card : null}
         onPick={(card) => toggle({ kind: "call", card })}
+        mine={canAct ? playable : []}
+        onSlot={tapOwn}
       />
       <ActionBar
         view={view}
@@ -104,11 +121,7 @@ export function BadamBoard({
             playable={playable}
             tappable={canAct && (myTurn || iOwe)}
             selected={pick && pick.kind !== "call" ? pick.card : null}
-            onSelect={(card) => {
-              if (!iOwe && !playable.includes(card)) {
-                showToast(`${cardLabel(card)} can't go down yet`, "hint");
-              } else toggle({ kind: iOwe ? "give" : "play", card });
-            }}
+            onSelect={tapOwn}
           />
           <Activity view={view} me={me} nameOf={nameOf} />
           <ScoresByRound view={view} nameOf={nameOf} />
@@ -297,7 +310,7 @@ function ActionBar({
         return (
           <Box lit={lit} badge={yourMove}>
             <p className="font-display text-xl font-black">You have 7♥ — you start!</p>
-            <p className="text-sm text-ink/60">Tap it in your hand to open the round.</p>
+            <p className="text-sm text-ink/60">Double-tap it to open the round.</p>
           </Box>
         );
       }
@@ -306,7 +319,7 @@ function ActionBar({
         <Box lit={lit} badge={yourMove}>
           <p>
             <span className="font-display text-xl font-black">
-              {risky ? "Tap a glowing card to play it" : "Nothing fits — pass"}
+              {risky ? "Double-tap a glowing card to play it" : "Nothing fits — pass"}
             </span>
             {risky && (
               <>
@@ -335,7 +348,7 @@ function ActionBar({
         return (
           <Box lit={lit} badge={yourMove}>
             <p className="font-display text-xl font-black">{nameOf(give.target)} got caught! 📣</p>
-            <p className="text-sm text-ink/60">Tap a card in your hand to give them.</p>
+            <p className="text-sm text-ink/60">Double-tap a card in your hand to give them.</p>
           </Box>
         );
       }

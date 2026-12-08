@@ -3,7 +3,8 @@ import { CardFace, cardName } from "./cards";
 
 /**
  * Your cards, one overlapping row per suit. When it's your turn the playable ones stand
- * up; tapping a card selects it (the action bar confirms), tapping again deselects.
+ * up; tapping a card selects it (the action bar confirms), tapping again deselects, and a
+ * double tap plays it at once (the board decides which).
  */
 export function Hand({
   cards,
@@ -37,7 +38,7 @@ export function Hand({
                 aria-pressed={isSelected}
                 aria-label={`${cardName(card)}${up ? ", playable" : ""}`}
                 onClick={() => onSelect(card)}
-                className={`relative rounded-lg transition-transform duration-150 ${i ? "-ml-4" : ""} ${
+                className={`relative touch-manipulation rounded-lg transition-transform duration-150 ${i ? "-ml-4" : ""} ${
                   isSelected ? "z-10 -translate-y-4" : up ? "-translate-y-2" : ""
                 } ${tappable ? "hover:-translate-y-3" : "cursor-default"}`}
                 data-card={card}

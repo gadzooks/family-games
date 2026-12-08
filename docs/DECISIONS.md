@@ -223,3 +223,8 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **A bot's hold-back allowance counts every card a pass would record**, since one pass records all playable cards at once.
 - **"Add computer" checks whether the table is full against the game the computer would join**, not tic-tac-toe, which is selected by default and has only 2 seats.
 
+
+## Badam Saat double-tap (M12, 2026-12-07)
+- **Double-tap plays straight away; a single tap still selects and confirms.** Older players asked for fewer steps, but a stray single tap shouldn't play a card they meant to hold back.
+- **Double-tap is detected by hand** (`useDoubleTap`: same card twice within 400 ms) rather than with `dblclick`, which iOS Safari doesn't reliably fire on buttons. Cards use `touch-action: manipulation` so the second tap doesn't zoom the page.
+- **Only your own playable cards light up as tappable slots on the table.** Slots for cards you don't hold still shimmer but do nothing. Calls keep their confirm step, since a call isn't undoable and affects everyone.
