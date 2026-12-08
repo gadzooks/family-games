@@ -501,6 +501,16 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
   const conn = useRoom((s) => s.conn);
   const perspective = useRoom((s) => s.perspective);
   const Game = state.gameId ? gameComponents[state.gameId] : undefined;
+  const def = getGame(state.gameId ?? "");
+  // Games with hidden hands send no view to anyone without a seat.
+  if (Game && def && state.view === undefined && def.allowSpectators === false) {
+    return (
+      <Centered>
+        <p className="font-display text-xl font-bold">{def.name} can't be watched</p>
+        <p className="text-ink/60">Hands are secret. You can join the next game.</p>
+      </Centered>
+    );
+  }
   if (!Game || state.view === undefined) return <Centered>Unknown game</Centered>;
   const shown = shownSeat(state, me, perspective);
   const readOnly = shown !== me || isSpectator(state, me);

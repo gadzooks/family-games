@@ -186,3 +186,22 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **Bots play fair.** They work from `viewFor(state, bot)` only, and infer suspects from the public log of passes and plays. They make calls on their own turn, because the server only moves bots that are in `activePlayers`.
 - **Someone down to their last card doesn't give** after a correct call. Otherwise a player with one card left could make a true call, give the card away, and win the round.
 - **Game id `badamsaat`** (registry keys are plain identifiers, like `tictactoe`). The package is `@fg/game-badam-saat`. Card ids are strings such as `"S9"`, `"H10"`, `"DA"`.
+
+## Badam Saat UI (2026-12-07)
+- **The table is CSS and inline SVG, with no images and no new dependencies.**
+  - The felt is radial gradients with a wooden rim drawn by inset shadows.
+  - The four suit emblems are hand-written SVG paths.
+  - Each suit is a 13-slot track (A to K). It fits a 390px-wide phone with no scrolling.
+- **Animations are all derived from consecutive snapshots** (`badam-saat/events.ts`), like the Qwixx celebrations. There is no protocol change.
+  - When a 7 opens a suit, its emblem pops and glows and suit pips burst out of it.
+  - A played card drops in: from above for other players' cards, from below for yours.
+  - A completed suit gets a gold sweep.
+  - A call gets a CAUGHT! or WRONG rubber stamp.
+  - When someone goes out there's confetti, and the hidden card flips face-up.
+  - Everything respects reduced motion.
+- **Every card on the table carries a dot in its player's seat colour.** Calls depend on knowing who played what. Tapping someone else's card is how you call them, and the card keeps a ✓ or ✗ afterwards. There is no separate "call" screen.
+- **Tap-then-confirm** for playing, giving and calling, as in Qwixx. A selection that stops being valid (someone else moved) is dropped. Tapping an unplayable card shows a hint toast.
+- **"Pass anyway" is styled as a risk** when you hold a playable card, so the house rule is visible at the moment it matters.
+- **Reuse:** `Confetti` moved to `components/confetti.tsx` and `useFrames` to `hooks/use-frames.ts`. Qwixx and Badam Saat now share them.
+- **Mid-game joiners are refused, with a clear message.** The room screen also says "can't be watched" if an unseated viewer ever gets no view.
+

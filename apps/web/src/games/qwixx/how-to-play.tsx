@@ -5,37 +5,13 @@
 // Everything here is scripted: no game state, no server.
 
 import { type Color, ROW_NUMBERS } from "@fg/game-qwixx";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { useFrames } from "../../hooks/use-frames";
 import type { RuleStep } from "../types";
 import { Die } from "./dice";
 import type { DieTiming } from "./roll";
 import { Cross, LockIcon } from "./sheet";
 import { ROW } from "./styles";
-
-const prefersReducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/**
- * Steps through a demo's frames (each shown for its own number of ms), then starts over.
- * Returns the current frame and how many times it has looped (starting at 1, so a die can
- * use it as its roll counter). With reduced motion, it just shows the last frame.
- */
-function useFrames(durations: readonly number[]): { frame: number; loop: number } {
-  const [still] = useState(prefersReducedMotion);
-  const [at, setAt] = useState({ frame: 0, loop: 1 });
-  useEffect(() => {
-    if (still) return;
-    const id = setTimeout(
-      () =>
-        setAt(({ frame, loop }) =>
-          frame + 1 < durations.length ? { frame: frame + 1, loop } : { frame: 0, loop: loop + 1 },
-        ),
-      durations[at.frame],
-    );
-    return () => clearTimeout(id);
-  }, [at, durations, still]);
-  return still ? { frame: durations.length - 1, loop: 0 } : at;
-}
 
 type CellLook = "hot" | "bad";
 

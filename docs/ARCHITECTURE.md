@@ -73,6 +73,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 - **`net/socket.ts`** is the reconnecting WebSocket: backoff with jitter, ping every 25 s, and a reconnect when the tab comes back online or visible. **`store/room.ts`** is the Zustand store holding the last snapshot.
 - **`games/registry.ts`** maps a gameId to a React component (`GameProps`: `view`, `me`, `activePlayers`, `players`, `canAct`, `sendAction`, …) and to "How to play" cards.
   - Simple games are one file (`tictactoe.tsx`). Richer games get a folder (`qwixx/`) with board pieces, `legal.ts` (highlights via `validate`) and `events.ts` (celebrations derived from consecutive snapshots).
+- **Shared pieces:** `components/confetti.tsx` and `hooks/use-frames.ts`, which drives the looping demos in the "How to play" cards.
 - **Styling** uses Tailwind v4 tokens in `index.css` (`@theme`). Animations are CSS keyframes and CSS 3D, with no images or WebGL, and they respect reduced motion.
 
 ## Testing and delivery
