@@ -10,6 +10,8 @@ describe("game registry", () => {
     expect(getGame("tictactoe")?.name).toBe("Tic-tac-toe");
     expect(getGame("qwixx")?.name).toBe("Qwixx");
     expect(getGame("badamsaat")?.name).toBe("Badam Saat");
+    expect(getGame("fivethreetwo")?.name).toBe("5-3-2");
+    expect(getGame("mendicot")?.name).toBe("Mendicot");
     expect(getGame("chess")).toBeUndefined();
     // Inherited object keys must not count as games.
     expect(isGameId("toString")).toBe(false);

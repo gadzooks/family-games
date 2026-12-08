@@ -3,8 +3,8 @@
 
 import { type Card, cardPoints, makeCard, type Suit, suitOf } from "@fg/game-badam-saat";
 import { useFrames } from "../../hooks/use-frames";
+import { CardBack, CardFace, cardLabel, SuitIcon, suitText } from "../shared/cards";
 import type { RuleStep } from "../types";
-import { CardBack, CardFace, cardLabel, SuitIcon, suitText } from "./cards";
 
 /** A miniature lane: the suit medallion and the run of ranks on the table. */
 /** `run` is the [low, high] ranks on the table, or undefined while the suit is closed. */

@@ -1,7 +1,7 @@
 import { type BadamView, cardPoints, leaders, suitOf } from "@fg/game-badam-saat";
 import { useEffect, useRef } from "react";
 import { Button } from "../../components/ui";
-import { cardLabel, seatColor, suitText } from "./cards";
+import { cardLabel, seatColor, suitText } from "../shared/cards";
 
 /** End of a round: everyone's leftover cards face-up, with what each card cost them. */
 export function RoundSummary({ view, nameOf }: { view: BadamView; nameOf(id: string): string }) {

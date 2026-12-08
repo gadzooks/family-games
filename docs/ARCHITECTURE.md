@@ -8,10 +8,12 @@ A one-page map. The full spec and milestones are in `PLAN.md`, and the reasons b
 packages/
   engine/        @fg/engine     GameDefinition interface, GameCtx, BotLevel, seeded RNG, dice helpers (+ shuffle, M9)
   protocol/      @fg/protocol   client→server Zod schemas, server→client TS types, error codes, room codes
-  games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat } keyed by gameId
+  games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat, fivethreetwo, mendicot } keyed by gameId
     tictactoe/   @fg/game-tictactoe
     qwixx/       @fg/game-qwixx      rules + bot.ts
     badam-saat/  @fg/game-badam-saat rules (hidden hands, allowSpectators: false) + bot.ts
+    mendicot/    @fg/game-mendicot   Mendicot / Dehla Pakad: 2 teams, centre pile, tens (hidden hands) + bot.ts
+    five-three-two/ @fg/game-five-three-two  5-3-2 trick-taking rules (hidden hands, face-down pulls) + bot.ts
 apps/
   server/        @fg/server     Cloudflare Worker (Hono) + GameRoom Durable Object
   web/           @fg/web        React + Vite + Tailwind + Zustand SPA, served by the same Worker
@@ -72,6 +74,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 
 - `routes/home.tsx` creates or joins a room. `routes/room.tsx` covers the lobby: game picker, computers, start and rematch.
 - **`net/socket.ts`** is the reconnecting WebSocket: backoff with jitter, ping every 25 s, and a reconnect when the tab comes back online or visible. **`store/room.ts`** is the Zustand store holding the last snapshot.
+- **`games/shared/`** holds what the card games share: card faces and names (`cards.tsx`, which only parses the common card id format "SA"/"H10", never a game's rules), the fanned `Hand`, the one-line action bar pieces (`action-bar.tsx`), and the trick-taking felt pieces — big card, trump badge, trump picker, felt height (`felt.tsx`).
 - **`games/registry.ts`** maps a gameId to a React component (`GameProps`: `view`, `me`, `activePlayers`, `players`, `canAct`, `sendAction`, …) and to "How to play" cards. A game listed in `ownSeats` draws its own player strip, so the room hides its name chips while that game is played.
   - Simple games are one file (`tictactoe.tsx`). Richer games get a folder (`qwixx/`) with board pieces, `legal.ts` (highlights via `validate`) and `events.ts` (celebrations derived from consecutive snapshots).
 - **Shared pieces:** `components/confetti.tsx` and `hooks/use-frames.ts`, which drives the looping demos in the "How to play" cards.
@@ -92,6 +95,6 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 2. **Server side.** Register it in `packages/games/registry.ts`, add it to `packages/games/package.json`, and update `registry.test.ts`.
 3. **Web side.**
    - Add the dependency in `apps/web/package.json`.
-   - Put the component in `apps/web/src/games/<id>`.
+   - Put the component in `apps/web/src/games/<id>`. A card game reuses `games/shared/` (card faces, fanned hand, action bar, felt pieces).
    - Register it in `apps/web/src/games/registry.ts`, with its rules cards.
 4. **Docs.** Add a §8 entry and milestones to `PLAN.md`, add rule choices to `DECISIONS.md`, and update this file if a new cross-cutting mechanism was needed.

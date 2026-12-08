@@ -231,6 +231,12 @@ importers:
       '@fg/game-badam-saat':
         specifier: workspace:*
         version: link:../../packages/games/badam-saat
+      '@fg/game-five-three-two':
+        specifier: workspace:*
+        version: link:../../packages/games/five-three-two
+      '@fg/game-mendicot':
+        specifier: workspace:*
+        version: link:../../packages/games/mendicot
       '@fg/game-qwixx':
         specifier: workspace:*
         version: link:../../packages/games/qwixx
@@ -292,6 +298,12 @@ importers:
       '@fg/game-badam-saat':
         specifier: workspace:*
         version: link:badam-saat
+      '@fg/game-five-three-two':
+        specifier: workspace:*
+        version: link:five-three-two
+      '@fg/game-mendicot':
+        specifier: workspace:*
+        version: link:mendicot
       '@fg/game-qwixx':
         specifier: workspace:*
         version: link:qwixx
@@ -300,6 +312,24 @@ importers:
         version: link:tictactoe
 
   packages/games/badam-saat:
+    dependencies:
+      '@fg/engine':
+        specifier: workspace:*
+        version: link:../../engine
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/games/five-three-two:
+    dependencies:
+      '@fg/engine':
+        specifier: workspace:*
+        version: link:../../engine
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/games/mendicot:
     dependencies:
       '@fg/engine':
         specifier: workspace:*
