@@ -87,3 +87,32 @@ test("a move waits with an Undo bar: Undo cancels it, ✕ sends it at once", asy
   await expect(bar).toBeHidden();
   await expect(ravi.getByRole("button", { name: /^Cell 5, Asha/ })).toBeVisible();
 });
+
+test("tapping a game offers solo with computers or a room to wait in", async ({ browser }) => {
+  const asha = await phone(browser);
+  await asha.goto("/");
+  await asha.getByRole("textbox", { name: "Your name" }).fill("Asha");
+
+  // Solo: the room fills with computers and the game starts on its own.
+  await asha.locator("[data-game-tile=fivethreetwo]").click();
+  await asha.getByRole("button", { name: /Play now with computers/ }).click();
+  await asha.waitForURL(/\/room\/[A-Z]{4}$/);
+  await expect(asha.locator("[data-hand] button").first()).toBeVisible({ timeout: 10_000 });
+  await expect(asha.locator("[data-game-panel]")).toHaveCount(0);
+  await asha.screenshot({ path: test.info().outputPath("solo.png"), fullPage: true });
+
+  // With family: lobby with the game already picked, and computers can still be added.
+  await asha.goto("/");
+  await asha.locator("[data-game-tile=qwixx]").click();
+  await asha.getByRole("button", { name: /invite family/ }).click();
+  await asha.waitForURL(/\/room\/[A-Z]{4}$/);
+  await expect(asha.locator("[data-game-panel=qwixx]")).toHaveAttribute("aria-pressed", "true");
+  await asha.getByRole("button", { name: /Add computer/ }).click();
+  await expect(asha.getByRole("button", { name: "Start game" })).toBeEnabled();
+
+  // Tic-tac-toe has no computer players, so only the room option shows.
+  await asha.goto("/");
+  await asha.locator("[data-game-tile=tictactoe]").click();
+  await expect(asha.getByRole("button", { name: /Play now with computers/ })).toHaveCount(0);
+  await expect(asha.getByRole("button", { name: /invite family/ })).toBeVisible();
+});

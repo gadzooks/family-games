@@ -7,7 +7,7 @@ import {
   type StateMessage,
 } from "@fg/protocol";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
 import { Reactions } from "../components/reactions";
@@ -19,6 +19,7 @@ import { GAME_BLURB, GameArt } from "../games/art";
 import { gameComponents, gameRules, ownSeats, undoLabel } from "../games/registry";
 import type { AnyGameComponent, GameProps } from "../games/types";
 import { useTurnCue } from "../hooks/use-turn-cue";
+import { readPlayIntent, soloSeats } from "../play-intent";
 import {
   hasSeenRules,
   markRulesSeen,
@@ -61,6 +62,35 @@ export default function Room() {
   return <Connected code={code} name={name} spectate={spectate} />;
 }
 
+/**
+ * "Play now with computers" from the home page: once we're the host of the fresh room,
+ * seat enough computers and start the game. Runs once; the intent is then dropped from
+ * the history entry so Back or a reload lands in a normal lobby.
+ */
+function useSoloStart(state: StateMessage | null, me: string | null) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const send = useRoom((s) => s.send);
+  const conn = useRoom((s) => s.conn);
+  const intent = readPlayIntent(location.state);
+  const botsSent = useRef(false);
+  useEffect(() => {
+    if (!intent?.solo || !state || !me || conn !== "open") return;
+    if (state.room.hostId !== me || state.room.status !== "lobby") return;
+    const target = soloSeats(intent.gameId);
+    const seated = state.room.players.length;
+    if (!botsSent.current) {
+      botsSent.current = true;
+      for (let i = seated; i < target; i++) send({ type: "addBot" });
+      if (seated < target) return; // start once the server shows them seated
+    }
+    if (seated >= target) {
+      send({ type: "start", gameId: intent.gameId });
+      navigate(location.pathname, { replace: true, state: { gameId: intent.gameId } });
+    }
+  }, [intent, state, me, conn, send, navigate, location.pathname]);
+}
+
 /** Is `me` watching rather than seated? */
 const isSpectator = (state: StateMessage, me: string) =>
   state.room.spectators.some((p) => p.id === me);
@@ -81,6 +111,8 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
   useEffect(() => {
     if (me) saveLastRoom(code);
   }, [me, code]);
+
+  useSoloStart(state, me);
 
   useTurnCue(!!me && state?.room.status === "playing" && (state.activePlayers ?? []).includes(me));
 
@@ -352,9 +384,10 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   const connected = state.room.players.filter((p) => p.connected).length; // bots count
   const hasBots = state.room.players.some((p) => p.bot);
   const options = Object.values(games);
-  // Default to a game that can seat the computers, if there are any.
+  // The game picked on the home page, if any; else one that can seat the computers.
+  const picked = readPlayIntent(useLocation().state)?.gameId;
   const [gameId, setGameId] = useState<string>(
-    state.gameId ?? (hasBots ? options.find((g) => g.bot) : options[0])?.id ?? "",
+    state.gameId ?? picked ?? (hasBots ? options.find((g) => g.bot) : options[0])?.id ?? "",
   );
   const def = getGame(gameId);
   // Adding a computer switches the pick to a game that can seat it, so "is the table
