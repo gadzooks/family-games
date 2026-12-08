@@ -1,6 +1,5 @@
-import { type Card, rankOf, type Suit, suitOf } from "@fg/game-badam-saat";
 import type { CSSProperties } from "react";
-import { CardFace, cardName } from "./cards";
+import { type Card, CardFace, cardName, rankLabel, type Suit, suitOf } from "./cards";
 
 /** Suits alternate black and red, so neighbouring suits never look alike. */
 const FAN_ORDER: Suit[] = ["S", "H", "C", "D"];
@@ -14,10 +13,25 @@ const MAX_FAN_DEG = 20;
 /** How far the outermost cards dip, for the arc of a hand held in your fingers. */
 const ARC_DROP_PX = 10;
 
-export const fanOrder = (cards: readonly Card[]): Card[] =>
-  [...cards].sort(
-    (a, b) => FAN_ORDER.indexOf(suitOf(a)) - FAN_ORDER.indexOf(suitOf(b)) || rankOf(a) - rankOf(b),
+/** Rank order within a suit: Aces low (Badam Saat), or high (trick-taking games). */
+const ACE_LOW = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+const ACE_HIGH = [...ACE_LOW.slice(1), "A"];
+
+/**
+ * Cards in fan order: suit by suit (♠ ♥ ♣ ♦ unless `suits` says otherwise), low to high.
+ * A trick-taking game passes its trumps first so they sit together at the left.
+ */
+export const fanOrder = (
+  cards: readonly Card[],
+  { aceHigh = false, suits = FAN_ORDER }: { aceHigh?: boolean; suits?: readonly Suit[] } = {},
+): Card[] => {
+  const ranks = aceHigh ? ACE_HIGH : ACE_LOW;
+  return [...cards].sort(
+    (a, b) =>
+      suits.indexOf(suitOf(a)) - suits.indexOf(suitOf(b)) ||
+      ranks.indexOf(rankLabel(a)) - ranks.indexOf(rankLabel(b)),
   );
+};
 
 /**
  * Your cards as one fan, the way you'd hold them: overlapping so each card's corner shows,
@@ -32,8 +46,13 @@ export function Hand({
   mode,
   selected,
   onSelect,
+  aceHigh = false,
+  suits,
 }: {
   cards: Card[];
+  /** Fan order (see fanOrder): Aces high, and the suit order, e.g. trumps first. */
+  aceHigh?: boolean;
+  suits?: readonly Suit[];
   /** Cards that could go on the table right now. */
   playable: Card[];
   /** play: your turn; give: you owe someone a card; idle: nothing to do. */
@@ -42,7 +61,7 @@ export function Hand({
   onSelect(card: Card): void;
 }) {
   if (cards.length === 0) return null;
-  const fan = fanOrder(cards);
+  const fan = fanOrder(cards, { aceHigh, ...(suits ? { suits } : {}) });
   const n = fan.length;
   const mid = (n - 1) / 2;
   const degPer = n > 1 ? Math.min(3, MAX_FAN_DEG / (n - 1)) : 0;

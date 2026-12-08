@@ -1,4 +1,12 @@
-import { type Card, RANK_LABELS, rankOf, type Suit, suitOf } from "@fg/game-badam-saat";
+// Card faces and names shared by the card games. Every game spells a card the same way —
+// suit letter then rank label ("S9", "H10", "DA") — so nothing here depends on a game's rules.
+
+export type Card = string;
+export const SUITS = ["S", "H", "D", "C"] as const;
+export type Suit = (typeof SUITS)[number];
+export const suitOf = (card: Card): Suit => card[0] as Suit;
+/** "A", "9", "10", "K". */
+export const rankLabel = (card: Card): string => card.slice(1);
 
 export const SUIT_NAMES: Record<Suit, string> = {
   S: "spades",
@@ -12,13 +20,11 @@ export const isRed = (suit: Suit) => suit === "H" || suit === "D";
 export const suitText = (suit: Suit) => (isRed(suit) ? "text-card-red" : "text-ink");
 
 /** "9♠", "10♥", "A♦". */
-export const cardLabel = (card: Card) => `${RANK_LABELS[rankOf(card)]}${SUIT_GLYPH[suitOf(card)]}`;
+export const cardLabel = (card: Card) => `${rankLabel(card)}${SUIT_GLYPH[suitOf(card)]}`;
 /** "9 of spades" for screen readers. */
-export const cardName = (card: Card) => {
-  const names = ["", "ace", ...Array.from({ length: 9 }, (_, i) => `${i + 2}`), "jack", "queen"];
-  const rank = rankOf(card);
-  return `${rank === 13 ? "king" : names[rank]} of ${SUIT_NAMES[suitOf(card)]}`;
-};
+const RANK_NAMES: Record<string, string> = { A: "ace", K: "king", Q: "queen", J: "jack" };
+export const cardName = (card: Card) =>
+  `${RANK_NAMES[rankLabel(card)] ?? rankLabel(card)} of ${SUIT_NAMES[suitOf(card)]}`;
 
 /**
  * Seat colours (by seat index) — the dot on every card someone played, and their avatar,
@@ -59,7 +65,7 @@ export function CardFace({ card, className = "" }: { card: Card; className?: str
       className={`relative flex h-[4.75rem] w-[3.25rem] shrink-0 flex-col rounded-lg bg-white px-0.5 py-1 text-left shadow-md ring-1 ring-ink/15 ${suitText(suit)} ${className}`}
     >
       <span className="self-start font-display text-lg leading-none font-black tracking-tighter">
-        {RANK_LABELS[rankOf(card)]}
+        {rankLabel(card)}
       </span>
       <SuitIcon suit={suit} className="mt-0.5 size-3.5" />
       <SuitIcon suit={suit} className="absolute right-1 bottom-1 size-6 opacity-90" />

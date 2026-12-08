@@ -10,7 +10,15 @@ import {
   suitOf,
 } from "@fg/game-badam-saat";
 import { type CSSProperties, useState } from "react";
-import { CardBack, cardLabel, cardName, SUIT_NAMES, SuitIcon, seatColor, suitText } from "./cards";
+import {
+  CardBack,
+  cardLabel,
+  cardName,
+  SUIT_NAMES,
+  SuitIcon,
+  seatColor,
+  suitText,
+} from "../shared/cards";
 import type { BadamEvent } from "./events";
 
 const RANKS = Array.from({ length: 13 }, (_, i) => i + 1);

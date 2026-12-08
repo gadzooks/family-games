@@ -317,6 +317,87 @@ interface BadamState {
 - A modal lets you pick a gift card.
 - A round summary shows the revealed hands and running totals.
 
+### 8.4 5-3-2 (exactly 3 players, trick-taking with targets)
+
+Also called Teen-Do-Paanch. Rules from pagat.com ("3-2-5"), with family choices noted. Hidden hands, so **no spectators**; 1–2 computer players allowed.
+
+**Deck** — 30 cards: A K Q J 10 9 8 of every suit, plus 7♥ and 7♠. Aces are high: A K Q J 10 9 8 7.
+
+**Roles** — one player deals. Going round the table from the dealer, the next player must win **5** tricks (they pick trumps and lead first), the one after them **3**, and the dealer **2**. That's all 10 tricks. The deal moves one seat on each round, so the roles rotate (the 5 becomes the dealer's 2, and so on). The first dealer is drawn at random.
+
+**Deal and trumps**
+- Everyone gets 5 cards. The 5-trick player looks at theirs and **names trumps**. Then the other 5 cards each are dealt (pagat deals 3 then 2; online there's no difference).
+- While trumps are being chosen, every player sees only their first 5 cards.
+
+**Pulling** (from round 2 on) — before play, last round's results are settled:
+- Everyone who won more than their target **pulls** one card per extra trick from someone who fell short (who loses one card per missing trick).
+- A pull: the short player's cards are shown **face down** in a random order; the puller taps one and takes it. Then the puller gives back any card they don't want — even the one just taken. There is no minimum-suit rule. Only those two players see which cards moved.
+- Order: pullers go 5-player, 3-player, dealer; each pulls from the dealer first, then the 3-player, then the 5-player (pagat's order).
+
+**Play** — the 5-trick player leads. Follow suit if you can; otherwise play anything (no need to trump or overtrump). Highest trump wins, else the highest card of the suit led. The winner leads next.
+
+**Scoring** (family choice) — each round scores **tricks won minus target**: making your target exactly is 0, each extra trick +1, each missing trick −1. (Pagat just counts tricks, but that favours whoever happened to be the 5-player more often.) As in Badam Saat there's no fixed number of rounds: after each round everyone taps Ready, or anyone taps **End game**. The highest total wins; ties share it.
+
+**State sketch**
+```ts
+type Phase = "trump" | "pull" | "play" | "roundOver" | "over";
+interface FiveState {
+  seats: PlayerId[]; round: number; phase: Phase; dealer: number; turn: number;
+  hands: Record<PlayerId, Card[]>; firstFive: Record<PlayerId, Card[]>; trump: Suit | null;
+  pull: { steps: { taker: PlayerId; victim: PlayerId }[]; faceDown: Card[]; taken: Card | null } | null; // faceDown SECRET
+  trick: { by: PlayerId; card: Card }[]; tricks: Record<PlayerId, number>;
+  log: LogEvent[];                 // trump / take / give (cards hidden from third parties) / trick
+  ready: PlayerId[]; roundScores: Record<PlayerId, number>[]; totals: Record<PlayerId, number>; lastRound: RoundResult | null;
+}
+```
+- **Actions:** `trump{suit}`, `take{index}`, `give{card}`, `play{card}`, `ready`, `finish`.
+- **`activePlayers()`:** trump → 5-player; pull → the current puller; play → player on turn; roundOver → not ready.
+
+**Required unit tests** — 30-card deck and 10-card hands; targets per role and their rotation; only 5 cards visible while choosing trumps; follow-suit and trick winner (trump, off-suit, led suit); 10 tricks end the round with tricks − target scoring; pull schedule (one and two pullers, order); take is face-down and the give-back (any card, the taken one included); views hide other hands, the face-down order and third-party pull cards; `finish` and ties; no mutation.
+
+**UI** (phones, older players)
+- Big cards, few words. The 5 / 3 / 2 target sits on each player's disc with a tick for each trick won, so "how am I doing" is a glance.
+- The trick in the middle of a felt table, each card placed toward the player who played it; the finished trick lingers, then slides to the winner.
+- A big trump badge always visible. Choosing trumps: four large suit buttons under your 5 cards.
+- Pulling: a full-width panel that says in plain words what's happening ("You won 2 extra — pick 2 cards from Ravi"), face-down cards to tap, then "Give one back" with only the allowed cards lit.
+- Same patterns as Badam Saat: fanned hand with legal cards lifted, double-tap to play, one-line action bar, bottom dock, score card pop-up.
+
+### 8.5 Mendicot / Dehla Pakad (4 players in 2 teams)
+
+Rules from pagat.com ("Dehla Pakad"), with family choices noted. Hidden hands, so **no spectators**; 1–3 computer players allowed.
+
+**Teams** — partners sit opposite: seats 1 & 3 against seats 2 & 4. Play goes to the right, so turns alternate between the teams.
+
+**Deck and deal** — 52 cards, Aces high. The dealer deals 5 each; the player after the dealer looks at theirs and **names trumps** (pagat's method 2; family choice, the same flow as 5-3-2). Then 8 more each (13 in all). While trumps are chosen everyone sees only their first 5. The trump-maker leads.
+
+**Play** — follow suit if you can, otherwise play anything. Highest trump wins, else the highest card of the suit led. The winner leads next.
+
+**The centre pile** — won tricks are not taken straight away; they go into a pile in the middle. When the **same player wins two tricks in a row**, they take the whole pile for their team. After a take the next trick starts a fresh pile, so it needs two more wins in a row. Two wins in a row by partners don't count. Whoever wins the **last trick** takes whatever is left.
+
+**Winning a hand** — it's all about the **four tens** ("dehla pakad" = catch the tens):
+- The dealing team needs 3 tens. The other team needs only 2 (so a 2–2 split goes to the non-dealers).
+- All 4 tens is a **Kot**. **Seven hands in a row** by one team is also a Kot, and either kind of Kot starts the run count again.
+- Next dealer: if the dealing team won, the deal passes to the right. If the other team won, the same dealer deals again. If the other team won a Kot on tens, the dealer's partner deals.
+- No fixed length (family choice, like the other games): after each hand everyone taps Ready, or anyone taps **End game**. Most Kots wins, then most hands won; a tie after that is shared.
+
+**State sketch**
+```ts
+type Phase = "trump" | "play" | "handOver" | "over";
+interface MendiState {
+  seats: PlayerId[]; hand: number; phase: Phase; dealer: number; turn: number;
+  hands: Record<PlayerId, Card[]>; firstFive: Record<PlayerId, Card[]>; trump: Suit | null;
+  trick: Play[]; pile: Card[]; pileTricks: number; streak: PlayerId | null;  // last winner in this pile
+  taken: [Card[], Card[]]; tricksTaken: [number, number];                  // per team
+  log: LogEvent[]; ready: PlayerId[];
+  results: HandResult[]; kots: [number, number]; run: { team: 0 | 1; count: number } | null;
+}
+```
+- **Actions:** `trump{suit}`, `play{card}`, `ready`, `finish`.
+
+**Required unit tests** — teams and turn order; 5 visible while choosing trumps, then 13; follow suit and trick winner; the pile: two in a row by one player takes it, partners don't, a fresh pile after a take, the last trick takes the rest; hand winner by tens for dealing and non-dealing teams (incl. 2–2); Kot on 4 tens and on 7 in a row, and the run reset; next dealer in each case; views hide other hands; `finish`, ranking and ties; no mutation.
+
+**UI** (phones, older players) — your partner across the felt, opponents left and right; the trick in the middle and the centre pile in the corner showing how many tricks and **which tens** are in it, with a 🔥 on whoever won the last trick ("takes the pile if they win again" in the action bar). The dock has one panel per team: its players, tens caught this hand out of the tens it needs ("1/3 tens"), and Kots. It leaves room at the sides for the room's reactions and chat buttons, so 📋 Scores sits on the felt header. Same patterns as 5-3-2: trump badge, trump picker on the felt, fanned hand with legal cards lifted, double-tap, one-line action bar, hand summary in place of the felt, score card. Banners only for a pile taken with tens in it, a Kot, and the winner.
+
 ## 9. Milestones
 
 Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and a short summary. Stop after each one for review.
@@ -364,4 +445,20 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   - Your hand is one fan, as you'd hold it, with suits ordered ♠ ♥ ♣ ♦ so black and red alternate. On your turn playable cards lift out of the fan and glow, and the rest dim slightly. Otherwise the whole hand rests greyed out.
   - The action bar is one fixed-height line during play. Table cards size themselves from the screen height.
   *Accept:* on an iPhone 13 screen (390×664) table, action bar and hand are all visible without scrolling; browser tests double-tap cards in the fan.
+- **M16 — 5-3-2 rules.** `@fg/game-five-three-two` with the 8.4 test list, registered as `fivethreetwo`, `allowSpectators: false`.
+  *Accept:* tests green; no UI yet.
+- **M17 — 5-3-2 computer players.** Easy, Medium and Hard bots (trump choice, pulls, give-backs, card play) using only their own view; the lobby seats 1–2 bots with 3 players.
+  *Accept:* bots-only simulations always move legally through pulls and many rounds; Hard beats Medium beats Easy on average.
+- **M18 — 5-3-2 table UI.** As in 8.4: one phone screen during play (table, action bar, hand, dock), trump picker, trick area, pulling panel, round summary and score card.
+  *Accept:* a game against 2 bots plays several rounds with pulls in a phone-sized browser.
+- **M19 — 5-3-2 how to play + browser test.** A short illustrated "How to play" walkthrough and a Playwright test with 3 phones (trump choice, a played trick, spectators refused).
+  *Accept:* `pnpm test:browser` passes.
+- **M20 — Mendicot rules.** `@fg/game-mendicot` with the 8.5 test list, registered as `mendicot`, `allowSpectators: false`.
+  *Accept:* tests green; no UI yet.
+- **M21 — Mendicot computer players.** Easy, Medium and Hard bots that play with their partner (don't overtake a winning partner, feed tens to a partner who's winning, fight for a pile full of tens).
+  *Accept:* bots-only simulations always move legally; Hard teams beat Medium teams beat Easy teams on average.
+- **M22 — Mendicot table UI.** As in 8.5, on one phone screen during play.
+  *Accept:* a game with 3 bots plays several hands in a phone-sized browser.
+- **M23 — Mendicot how to play + browser test.** Walkthrough cards and a Playwright test with 4 phones (trumps, a trick, spectators refused) plus a vs-bots run.
+  *Accept:* `pnpm test:browser` passes.
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.
