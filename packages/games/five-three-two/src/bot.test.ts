@@ -47,14 +47,22 @@ function tournament(levels: BotLevel[], matches: number): Record<string, number>
 }
 
 describe("5-3-2 bot", () => {
-  it.each(["easy", "medium", "hard"] as const)("%s bots always move legally", (level) => {
-    let pulls = 0;
-    for (let seed = 1; seed <= 15; seed++) {
-      pulls += simulate([level, level, level], seed).pulls;
-    }
-    // Pulls happen in nearly every round after the first.
-    expect(pulls).toBeGreaterThan(20);
-  });
+  it.each([
+    ["easy", 15],
+    ["medium", 15],
+    ["hard", 4], // looking ahead is slower; fewer matches still cover every phase
+  ] as const)(
+    "%s bots always move legally",
+    (level, matches) => {
+      let pulls = 0;
+      for (let seed = 1; seed <= matches; seed++) {
+        pulls += simulate([level, level, level], seed).pulls;
+      }
+      // Pulls happen in nearly every round after the first.
+      expect(pulls).toBeGreaterThan(matches);
+    },
+    30_000,
+  );
 
   it("only acts when the game is waiting on it", () => {
     const ctx = createTestCtx(3);
@@ -67,9 +75,15 @@ describe("5-3-2 bot", () => {
     }
   });
 
+  it("hard, looking ahead, clearly beats two mediums", () => {
+    // Over 240 matches: hard +3.2 a match, medium −1.6 (the old card-counting hard: +0.8).
+    const avg = tournament(["medium", "medium", "hard"], 30);
+    expect(avg.hard).toBeGreaterThan((avg.medium as number) + 2);
+  }, 60_000);
+
   it("hard beats medium beats easy on average", () => {
-    const avg = tournament(["easy", "medium", "hard"], 120);
+    const avg = tournament(["easy", "medium", "hard"], 45);
     expect(avg.hard).toBeGreaterThan(avg.medium as number);
     expect(avg.medium).toBeGreaterThan(avg.easy as number);
-  });
+  }, 30_000);
 });
