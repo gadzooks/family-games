@@ -1,17 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { DOUBLE_TAP_MS, isDoubleTap } from "./use-double-tap";
+import { DOUBLE_TAP_MS, doubleTapOf } from "./use-double-tap";
 
-describe("isDoubleTap", () => {
+describe("doubleTapOf", () => {
   it("needs an earlier tap", () => {
-    expect(isDoubleTap(null, "H7", 100)).toBe(false);
+    expect(doubleTapOf(null, 100)).toBeNull();
   });
-  it("counts a quick second tap on the same key", () => {
-    expect(isDoubleTap({ key: "H7", at: 100 }, "H7", 100 + DOUBLE_TAP_MS)).toBe(true);
+  it("counts a quick second tap and names the first tap", () => {
+    expect(doubleTapOf({ key: "H7", at: 100 }, 100 + DOUBLE_TAP_MS)).toBe("H7");
   });
   it("ignores a slow second tap", () => {
-    expect(isDoubleTap({ key: "H7", at: 100 }, "H7", 101 + DOUBLE_TAP_MS)).toBe(false);
-  });
-  it("ignores a quick tap on a different key", () => {
-    expect(isDoubleTap({ key: "H7", at: 100 }, "H8", 150)).toBe(false);
+    expect(doubleTapOf({ key: "H7", at: 100 }, 101 + DOUBLE_TAP_MS)).toBeNull();
   });
 });

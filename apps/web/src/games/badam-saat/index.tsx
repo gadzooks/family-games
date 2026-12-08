@@ -75,12 +75,18 @@ export function BadamBoard({
   const tapOwn = (card: Card) => {
     if (!canAct) return;
     const kind = iOwe ? "give" : "play";
+    // The second tap may land on a neighbouring card if the first moved things; the card
+    // that was tapped first is the one meant.
+    const first = doubleTap(card);
+    if (first !== null && (kind === "give" || playable.includes(first))) {
+      send({ type: kind, card: first });
+      return;
+    }
     if (kind === "play" && !playable.includes(card)) {
       showToast(`${cardLabel(card)} can't go down yet`, "hint");
       return;
     }
-    if (doubleTap(card)) send({ type: kind, card });
-    else toggle({ kind, card });
+    toggle({ kind, card });
   };
 
   const showSummary = view.phase === "roundOver" || view.phase === "over";
@@ -153,65 +159,46 @@ function useBadamEvents(view: BadamView): { id: number; events: BadamEvent[] } |
   return current;
 }
 
-/** Everyone around the table: colour dot, cards left, whose turn, what they did last. */
+/**
+ * The other players, kept small: a disc in their colour (the same colour as the dots on
+ * the cards they played) with how many cards they have left. A ring marks whose go it is.
+ * Names stay off the table on purpose — the bar below says whose turn it is.
+ */
 function Seats({ view, nameOf }: { view: BadamView; nameOf(id: string): string }) {
   const turn = view.phase === "play" ? currentPlayer(view) : null;
   const waiting = view.phase === "give" ? (view.give?.waiting ?? []) : [];
+  const others = view.seats.filter((id) => id !== view.me);
   return (
-    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Players">
-      {view.seats.map((id) => {
+    <ul className="flex items-center justify-center gap-5" aria-label="Players">
+      {others.map((id) => {
         const count = view.handCounts[id] ?? 0;
         const active = turn === id || waiting.includes(id);
-        const last = lastMove(view.log, id);
+        const ready = view.phase === "roundOver" && view.ready.includes(id);
         return (
           <li
             key={id}
-            className={`flex items-center gap-2 rounded-2xl bg-white p-2 ring-2 transition ${
-              active ? "ring-sun shadow-md" : "ring-ink/5"
-            }`}
+            className="flex items-center gap-1.5"
             data-seat={id}
             data-active={active || undefined}
+            title={nameOf(id)}
+            aria-label={`${nameOf(id)}: ${count} cards${active ? ", their turn" : ""}`}
           >
             <span
-              className={`flex size-8 shrink-0 items-center justify-center rounded-full font-display font-black text-white ${seatColor(view.seats, id)}`}
+              className={`flex size-7 items-center justify-center rounded-full font-display text-sm font-black text-white ring-offset-2 ring-offset-paper transition ${seatColor(view.seats, id)} ${
+                active ? "ring-3 ring-sun motion-safe:animate-pulse" : ""
+              }`}
             >
-              {nameOf(id).slice(0, 1).toUpperCase()}
+              {ready ? "✓" : nameOf(id).slice(0, 1).toUpperCase()}
             </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate font-display text-sm font-bold">{nameOf(id)}</span>
-              <span className="truncate text-xs text-ink/55">
-                {view.phase === "roundOver"
-                  ? view.ready.includes(id)
-                    ? "✓ ready"
-                    : ""
-                  : turn === id
-                    ? "🎴 turn"
-                    : waiting.includes(id)
-                      ? "giving a card"
-                      : last}
-              </span>
-            </span>
-            <span className="flex items-center" title={`${count} cards`}>
-              {Array.from({ length: Math.min(count, 4) }, (_, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: identical card backs.
-                <CardBack key={i} className={`h-6 w-4 ${i ? "-ml-3" : ""}`} />
-              ))}
-              <span className="ml-1 font-display text-sm font-black tabular-nums">{count}</span>
+            <span className="flex items-center gap-0.5 text-sm font-bold text-ink/60 tabular-nums">
+              <CardBack className="h-4 w-3" />
+              {count}
             </span>
           </li>
         );
       })}
     </ul>
   );
-}
-
-function lastMove(log: LogEvent[], id: string): string {
-  for (let i = log.length - 1; i >= 0; i--) {
-    const e = log[i] as LogEvent;
-    if (e.t === "play" && e.by === id) return `played ${cardLabel(e.card)}`;
-    if (e.t === "pass" && e.by === id) return "passed";
-  }
-  return "";
 }
 
 function ActionBar({
@@ -392,11 +379,14 @@ function ActionBar({
   }
 }
 
-/** The action area; it lights up when it's on you. */
+/**
+ * The action area; it lights up when it's on you. Its minimum height keeps the hand below
+ * from jumping when a tap swaps the message, so a double tap lands on the same card.
+ */
 function Box({ lit, badge, children }: { lit: boolean; badge: boolean; children: ReactNode }) {
   return (
     <div
-      className={`relative flex min-h-24 flex-col items-center justify-center gap-3 rounded-2xl p-4 text-center ring-2 transition ${
+      className={`relative flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl p-4 text-center ring-2 transition ${
         lit ? "bg-sun/15 ring-sun" : "bg-white ring-ink/10"
       }`}
       data-action-bar=""
@@ -411,7 +401,7 @@ function Box({ lit, badge, children }: { lit: boolean; badge: boolean; children:
   );
 }
 
-/** The last few things that happened, newest first — handy for following fast bots. */
+/** The last thing that happened, in one quiet line. */
 function Activity({
   view,
   me,
@@ -421,8 +411,8 @@ function Activity({
   me: string;
   nameOf(id: string): string;
 }) {
-  const recent = view.log.slice(-3).reverse();
-  if (recent.length === 0) return null;
+  const latest = view.log.at(-1);
+  if (!latest) return null;
   const text = (e: LogEvent) => {
     switch (e.t) {
       case "play":
@@ -439,16 +429,7 @@ function Activity({
         }`;
     }
   };
-  return (
-    <ol className="flex flex-col gap-0.5 px-1 text-sm text-ink/60" aria-label="Recent moves">
-      {recent.map((e, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a moving window over the log.
-        <li key={view.log.length - i} className={i === 0 ? "font-semibold text-ink" : ""}>
-          {text(e)}
-        </li>
-      ))}
-    </ol>
-  );
+  return <p className="px-1 text-center text-sm text-ink/60">{text(latest)}</p>;
 }
 
 const CONFETTI = ["bg-q-red", "bg-sun", "bg-leaf", "bg-lake", "bg-paper"];

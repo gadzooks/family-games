@@ -56,13 +56,13 @@ export function CardFace({ card, className = "" }: { card: Card; className?: str
   const suit = suitOf(card);
   return (
     <span
-      className={`relative flex h-[4.25rem] w-11 shrink-0 flex-col rounded-lg bg-white p-1 shadow-md ring-1 ring-ink/15 ${suitText(suit)} ${className}`}
+      className={`relative flex h-[5rem] w-[3.25rem] shrink-0 flex-col rounded-lg bg-white p-1 shadow-md ring-1 ring-ink/15 ${suitText(suit)} ${className}`}
     >
-      <span className="font-display text-sm leading-none font-black">
+      <span className="font-display text-xl leading-none font-black">
         {RANK_LABELS[rankOf(card)]}
       </span>
-      <SuitIcon suit={suit} className="size-2.5" />
-      <SuitIcon suit={suit} className="absolute right-1 bottom-1 size-5 opacity-90" />
+      <SuitIcon suit={suit} className="size-3.5" />
+      <SuitIcon suit={suit} className="absolute right-1 bottom-1 size-6 opacity-90" />
     </span>
   );
 }

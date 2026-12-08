@@ -38,7 +38,7 @@ export function Hand({
                 aria-pressed={isSelected}
                 aria-label={`${cardName(card)}${up ? ", playable" : ""}`}
                 onClick={() => onSelect(card)}
-                className={`relative touch-manipulation rounded-lg transition-transform duration-150 ${i ? "-ml-4" : ""} ${
+                className={`relative touch-manipulation rounded-lg transition-transform duration-150 ${i ? overlap(row.length) : ""} ${
                   isSelected ? "z-10 -translate-y-4" : up ? "-translate-y-2" : ""
                 } ${tappable ? "hover:-translate-y-3" : "cursor-default"}`}
                 data-card={card}
@@ -57,3 +57,6 @@ export function Hand({
     </section>
   );
 }
+
+/** Overlap cards more only when a suit's row is long, so the corner index stays readable. */
+const overlap = (n: number) => (n > 9 ? "-ml-7" : n > 6 ? "-ml-6" : "-ml-4");

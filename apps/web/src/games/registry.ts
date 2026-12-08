@@ -17,3 +17,9 @@ export const gameRules: Partial<Record<string, RuleStep[]>> = {
   qwixx: qwixxRules,
   badamsaat: badamRules,
 };
+
+/**
+ * Games whose board shows the players itself, in its own quieter way: the room's row of
+ * name chips is hidden while one of these is being played (it comes back between games).
+ */
+export const ownSeats: ReadonlySet<string> = new Set(["badamsaat"]);

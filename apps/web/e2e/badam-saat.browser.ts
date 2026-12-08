@@ -96,30 +96,33 @@ test("one player against two computers: the bots take their turns", async ({ bro
   await expect(asha.getByRole("button", { name: "🤖 Add computer" })).toBeEnabled();
   await asha.getByRole("button", { name: "Start game" }).click();
 
-  // Asha plays (or passes) whenever it's her turn, until six cards are on the table.
-  const tableCards = asha.locator("[data-lane] [data-card]");
+  // Asha double-taps a card (or passes) whenever it's her turn, until both computers have
+  // put cards down too.
+  const left = async (bot: string) =>
+    Number((await asha.locator(`[data-seat][title="${bot}"]`).textContent())?.match(/\d+/)?.[0]);
   await expect
     .poll(
       async () => {
         const bar = asha.locator("[data-action-bar]");
         if (/Your move/.test((await bar.textContent()) ?? "")) {
           const card = asha.locator('[data-hand] button[aria-label$="playable"]').first();
-          if (await card.count()) {
-            await card.click();
-            await asha.getByRole("button", { name: /^✓ Play/ }).click({ timeout: 2000 });
-          } else {
-            await asha.getByRole("button", { name: /Pass/ }).click({ timeout: 2000 });
-          }
+          if (await card.count()) await card.dblclick();
+          else await asha.getByRole("button", { name: /Pass/ }).click({ timeout: 2000 });
         }
-        return tableCards.count();
+        return Math.max(await left("Robo Raju"), await left("Chip"));
       },
       { timeout: 60_000, intervals: [500] },
     )
-    .toBeGreaterThanOrEqual(6);
-  // Each table card says who played it: both computers have put cards down.
-  for (const bot of ["Robo Raju", "Chip"]) {
-    await expect(
-      asha.locator(`[data-lane] [aria-label*="played by ${bot}"]`).first(),
-    ).toBeVisible();
-  }
+    .toBeLessThan(17);
+
+  // Names stay off the table: the room's name chips are hidden while playing.
+  await expect(asha.getByText("(you)")).toBeHidden();
+
+  // A stack beside a 7 opens into the whole suit, where a card can be picked to call, and closes.
+  const stack = asha.locator("[data-stack]").first();
+  await expect(stack).toBeVisible();
+  await stack.click();
+  await expect(asha.getByText("Tap a card to call whoever played it")).toBeVisible();
+  await asha.getByRole("button", { name: "Close ✕" }).click();
+  await expect(asha.getByText("Tap a card to call whoever played it")).toBeHidden();
 });

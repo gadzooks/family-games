@@ -228,3 +228,9 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **Double-tap plays straight away; a single tap still selects and confirms.** Older players asked for fewer steps, but a stray single tap shouldn't play a card they meant to hold back.
 - **Double-tap is detected by hand** (`useDoubleTap`: same card twice within 400 ms) rather than with `dblclick`, which iOS Safari doesn't reliably fire on buttons. Cards use `touch-action: manipulation` so the second tap doesn't zoom the page.
 - **Only your own playable cards light up as tappable slots on the table.** Slots for cards you don't hold still shimmer but do nothing. Calls keep their confirm step, since a call isn't undoable and affects everyone.
+
+## Badam Saat big-card table (M13, 2026-12-07)
+- **Each suit is three piles: low stack, the 7, high stack**, with the next slot on each side. Only the end card of a stack shows, with up to three card edges beneath it, so table cards grow from ~25 px to up to 4 rem wide.
+- **Tapping a stack opens the whole suit as a small 13-card row.** That's the only place buried cards can be tapped to call, which keeps calls possible without cluttering the big view.
+- **Names are off the table.** Opponents are colour discs (initial, card count, turn ring). The room's name chips hide while a game in the web registry's `ownSeats` set is being played. The action bar still says whose turn it is by name, since that's the one thing players ask.
+- **The action bar keeps a fixed minimum height, and a double tap counts wherever the second tap lands.** Testing showed the first tap swaps the bar's message, which made it shorter. The hand jumped up, and the second tap hit the card below.
