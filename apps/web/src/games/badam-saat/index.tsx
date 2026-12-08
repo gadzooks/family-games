@@ -16,7 +16,7 @@ import type { GameProps } from "../types";
 import { CardBack, cardLabel, seatColor } from "./cards";
 import { type BadamEvent, badamEvents } from "./events";
 import { Hand } from "./hand";
-import { RoundSummary, ScoresByRound } from "./summary";
+import { RoundSummary, ScoreCard } from "./summary";
 import { Table } from "./table";
 
 type Pick = { kind: "play" | "give" | "call"; card: Card };
@@ -90,11 +90,22 @@ export function BadamBoard({
   };
 
   const showSummary = view.phase === "roundOver" || view.phase === "over";
+  const [scoresOpen, setScoresOpen] = useScoreCard(view);
 
   return (
     <div className="flex flex-col gap-4">
       {celebration && <Banners key={celebration.id} events={events} nameOf={nameOf} />}
-      <Seats view={view} nameOf={nameOf} />
+      {scoresOpen && <ScoreCard view={view} nameOf={nameOf} onClose={() => setScoresOpen(false)} />}
+      <div className="flex items-center justify-between gap-2">
+        <Seats view={view} nameOf={nameOf} />
+        <button
+          type="button"
+          onClick={() => setScoresOpen(true)}
+          className="shrink-0 rounded-full bg-white px-4 py-2 font-display font-bold ring-2 ring-ink/10"
+        >
+          📋 Scores
+        </button>
+      </div>
       <Table
         view={view}
         events={events}
@@ -130,7 +141,6 @@ export function BadamBoard({
             onSelect={tapOwn}
           />
           <Activity view={view} me={me} nameOf={nameOf} />
-          <ScoresByRound view={view} nameOf={nameOf} />
         </>
       )}
     </div>
@@ -138,6 +148,24 @@ export function BadamBoard({
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * Whether the score card pop-up is open. It opens by itself when a round (or the game)
+ * ends, once per round — not again on a reload while the summary is still showing.
+ */
+function useScoreCard(view: BadamView): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(false);
+  const seen = useRef(view.lastRound?.round ?? 0);
+  const ended = view.phase === "over" ? -1 : (view.lastRound?.round ?? 0);
+  useEffect(() => {
+    if (ended !== seen.current) {
+      seen.current = ended;
+      // A rematch starts with no finished round: nothing to show yet.
+      if (ended !== 0) setOpen(true);
+    }
+  }, [ended]);
+  return [open, setOpen];
+}
 
 const SHOW_MS = 3500;
 
@@ -169,7 +197,7 @@ function Seats({ view, nameOf }: { view: BadamView; nameOf(id: string): string }
   const waiting = view.phase === "give" ? (view.give?.waiting ?? []) : [];
   const others = view.seats.filter((id) => id !== view.me);
   return (
-    <ul className="flex items-center justify-center gap-5" aria-label="Players">
+    <ul className="flex flex-1 items-center justify-center gap-5" aria-label="Players">
       {others.map((id) => {
         const count = view.handCounts[id] ?? 0;
         const active = turn === id || waiting.includes(id);
@@ -352,12 +380,14 @@ function ActionBar({
       );
     }
     case "roundOver": {
+      const end = view.me && <EndGame disabled={!canAct} onEnd={() => send({ type: "finish" })} />;
       if (view.me && !view.ready.includes(me)) {
         return (
           <Box lit={lit} badge={yourMove}>
             <Button className="w-full" disabled={!canAct} onClick={() => send({ type: "ready" })}>
               Deal round {view.round + 1} ▶
             </Button>
+            {end}
           </Box>
         );
       }
@@ -367,6 +397,7 @@ function ActionBar({
           <p className="text-ink/60">
             Waiting for: <strong className="text-ink">{notReady.map(nameOf).join(", ")}</strong>
           </p>
+          {end}
         </Box>
       );
     }
@@ -377,6 +408,33 @@ function ActionBar({
         </Box>
       );
   }
+}
+
+/** "End game", with a second tap to confirm: it ends the evening's game for everyone. */
+function EndGame({ disabled, onEnd }: { disabled: boolean; onEnd(): void }) {
+  const [sure, setSure] = useState(false);
+  if (!sure) {
+    return (
+      <Button
+        variant="secondary"
+        className="w-full"
+        disabled={disabled}
+        onClick={() => setSure(true)}
+      >
+        🏁 End game
+      </Button>
+    );
+  }
+  return (
+    <div className="flex w-full gap-2">
+      <Button variant="secondary" className="flex-1" onClick={() => setSure(false)}>
+        Keep playing
+      </Button>
+      <Button className="flex-1 bg-berry hover:bg-berry/85" disabled={disabled} onClick={onEnd}>
+        End for everyone
+      </Button>
+    </div>
+  );
 }
 
 /**

@@ -260,17 +260,17 @@ Sevens with house rules. The game has hidden hands and **no spectators**, and al
 - Each `(target, card)` pair can be called once. Results are public.
 - The board shows who played each card, which is what makes a call possible ("they passed when 8♠ was down, then later played 9♠").
 
-**Round end and scoring**
-- A round ends the instant someone empties their hand. That player scores 0.
-- Everyone else scores their remaining cards with **mirror values**, so the ends are costliest:
+**Round end and scoring** (changed in M14)
+- A round ends the instant someone empties their hand. That player wins the round and scores 0.
+- Everyone else scores each remaining card by its **distance from 7**, so the ends are costliest:
 
   | rank | 7 | 6 / 8 | 5 / 9 | 4 / 10 | 3 / J | 2 / Q | A / K |
   |------|---|-------|-------|--------|-------|-------|-------|
-  | pts  | 7 | 8     | 9     | 10     | 11    | 12    | 13    |
+  | pts  | 0 | 1     | 2     | 3      | 4     | 5     | 6     |
 
-- All hands and the removed card are then revealed.
-- Each player taps Ready (bots are ready at once; the host can Skip an offline player).
-- **7 rounds.** The lowest total wins, and ties share the win.
+- All hands and the removed card are then revealed, and the score card pops up.
+- Each player taps Ready to deal the next round (bots are ready at once; the host can Skip an offline player).
+- **No fixed number of rounds.** Between rounds any player can tap **End game**. The lowest total wins, and ties share the win.
 
 **State sketch**
 ```ts
@@ -287,7 +287,7 @@ interface BadamState {
   ready: PlayerId[]; roundScores: Record<PlayerId, number>[]; totals: Record<PlayerId, number>;
 }
 ```
-- **Actions:** `play{card}`, `pass`, `call{target, card}`, `give{card}`, `ready`.
+- **Actions:** `play{card}`, `pass`, `call{target, card}`, `give{card}`, `ready`, `finish`.
 - **`activePlayers()`:**
   - play phase: the player on turn
   - give phase: givers who haven't given yet
@@ -301,8 +301,8 @@ interface BadamState {
 - Pass records exactly the playable cards.
 - True and false calls; a repeat call is rejected.
 - Gifts move cards and are hidden from third parties.
-- Round ends on an empty hand, with mirror scoring.
-- 7 rounds and the winner, including ties.
+- Round ends on an empty hand, with distance-from-7 scoring.
+- Open-ended rounds, `finish`, and the winner, including ties.
 - `viewFor` leaks no hold-backs, other hands or removed card.
 - No mutation of the previous state.
 

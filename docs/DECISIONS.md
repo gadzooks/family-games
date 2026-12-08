@@ -234,3 +234,10 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **Tapping a stack opens the whole suit as a small 13-card row.** That's the only place buried cards can be tapped to call, which keeps calls possible without cluttering the big view.
 - **Names are off the table.** Opponents are colour discs (initial, card count, turn ring). The room's name chips hide while a game in the web registry's `ownSeats` set is being played. The action bar still says whose turn it is by name, since that's the one thing players ask.
 - **The action bar keeps a fixed minimum height, and a double tap counts wherever the second tap lands.** Testing showed the first tap swaps the bar's message, which made it shorter. The hand jumped up, and the second tap hit the card below.
+
+## Badam Saat open-ended scoring (M14, 2026-12-07)
+- **Cards cost their distance from 7** (7 = 0 … A/K = 6), replacing the mirror values (7 … 13). The ordering between cards is the same, so the bots' weights and skip choices didn't need retuning. The bot tournament still ranks Hard < Medium < Easy.
+- **No fixed number of rounds.** A new `finish` action, valid only between rounds from any seated player, ends the game. Bots never send it, so a table never ends without a human choosing to. The state shape is unchanged, so games in progress during the deploy carry on.
+- **End game asks for a second tap** ("End for everyone"), because it ends the game for the whole table.
+- **The score card is a pop-up**, opened from a 📋 Scores button at any time. It opens by itself once per finished round and at game end, but not on a reload or at a rematch's start.
+- Bot simulations in tests send `finish` after 7 rounds, to keep a fixed-length match for comparing levels.

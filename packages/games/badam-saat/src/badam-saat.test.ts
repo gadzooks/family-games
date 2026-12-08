@@ -13,7 +13,6 @@ import {
   isPlayable,
   type Lanes,
   OPENER,
-  ROUNDS,
 } from "./badam-saat";
 
 const [A, B, C, D] = ["asha", "ravi", "kiran", "dev"] as const;
@@ -221,18 +220,18 @@ describe("passing and calling", () => {
 });
 
 describe("rounds and scoring", () => {
-  it("uses mirror values: 7 is 7, A and K are 13", () => {
-    expect(cardPoints("H7")).toBe(7);
-    expect(cardPoints("S6")).toBe(8);
-    expect(cardPoints("S8")).toBe(8);
-    expect(cardPoints("D10")).toBe(10);
-    expect(cardPoints("D4")).toBe(10);
-    expect(cardPoints("CJ")).toBe(11);
-    expect(cardPoints("C3")).toBe(11);
-    expect(cardPoints("SQ")).toBe(12);
-    expect(cardPoints("S2")).toBe(12);
-    expect(cardPoints("HA")).toBe(13);
-    expect(cardPoints("HK")).toBe(13);
+  it("scores each card by its distance from 7: 7 is free, A and K cost 6", () => {
+    expect(cardPoints("H7")).toBe(0);
+    expect(cardPoints("S6")).toBe(1);
+    expect(cardPoints("S8")).toBe(1);
+    expect(cardPoints("D10")).toBe(3);
+    expect(cardPoints("D4")).toBe(3);
+    expect(cardPoints("CJ")).toBe(4);
+    expect(cardPoints("C3")).toBe(4);
+    expect(cardPoints("SQ")).toBe(5);
+    expect(cardPoints("S2")).toBe(5);
+    expect(cardPoints("HA")).toBe(6);
+    expect(cardPoints("HK")).toBe(6);
   });
 
   it("ends the round when a hand empties, scores the rest, and reveals hands", () => {
@@ -240,8 +239,9 @@ describe("rounds and scoring", () => {
     s = { ...s, removed: "DA" };
     s = act(s, A, { type: "play", card: "H8" });
     expect(s.phase).toBe("roundOver");
-    expect(s.roundScores).toEqual([{ [A]: 0, [B]: 20, [C]: 29 }]);
-    expect(s.totals).toEqual({ [A]: 0, [B]: 20, [C]: 29 });
+    // B: K♥ 6 + 7♠ 0. C: A♣ 6 + 7♣ 0 + 9♦ 2.
+    expect(s.roundScores).toEqual([{ [A]: 0, [B]: 6, [C]: 8 }]);
+    expect(s.totals).toEqual({ [A]: 0, [B]: 6, [C]: 8 });
     expect(s.lastRound).toMatchObject({ round: 1, winner: A, removed: "DA" });
     expect(s.lastRound?.hands[C]).toEqual(["CA", "C7", "D9"]);
     expect(badamSaat.activePlayers(s)).toEqual([A, B, C]);
@@ -261,19 +261,34 @@ describe("rounds and scoring", () => {
     expect(s.log).toEqual([]);
     expect(s.lanes).toEqual(emptyLanes());
     expect(Object.values(s.hands).map((h) => h.length)).toEqual([17, 17, 17]);
-    expect(s.totals).toEqual({ [A]: 0, [B]: 13, [C]: 13 });
+    expect(s.totals).toEqual({ [A]: 0, [B]: 6, [C]: 6 });
   });
 
-  it("ends after round 7 with the lowest total winning (ties share)", () => {
+  it("keeps dealing rounds for as long as the table wants", () => {
     let s = position([["H8"], ["HK"], ["CK"]]);
-    s = { ...s, round: ROUNDS, totals: { [A]: 30, [B]: 17, [C]: 20 } };
+    s = { ...s, round: 12 };
     s = act(s, A, { type: "play", card: "H8" });
+    expect(s.phase).toBe("roundOver");
+    for (const p of [A, B, C]) s = act(s, p, { type: "ready" });
+    expect(s.round).toBe(13);
+  });
+
+  it("ends when anyone taps End game between rounds; lowest total wins (ties share)", () => {
+    let s = position([["H8"], ["HK"], ["CK"]]);
+    s = { ...s, totals: { [A]: 31, [B]: 24, [C]: 24 } };
+    expect(why(s, B, { type: "finish" })).toMatch(/between rounds/);
+    s = act(s, A, { type: "play", card: "H8" });
+    s = act(s, C, { type: "ready" });
+    expect(badamSaat.result(s).over).toBe(false);
+    s = act(s, B, { type: "finish" });
     expect(s.phase).toBe("over");
     expect(badamSaat.activePlayers(s)).toEqual([]);
+    expect(why(s, A, { type: "finish" })).toMatch(/between rounds/);
+    // A went out (+0); B and C each held a king (+6) and tie on 30.
     expect(badamSaat.result(s)).toEqual({
       over: true,
-      winners: [A, B],
-      scores: { [A]: 30, [B]: 30, [C]: 33 },
+      winners: [B, C],
+      scores: { [A]: 31, [B]: 30, [C]: 30 },
     });
   });
 });

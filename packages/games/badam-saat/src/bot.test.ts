@@ -7,9 +7,11 @@ import {
   type Card,
   emptyLanes,
   type Lanes,
-  ROUNDS,
 } from "./badam-saat";
 import { badamBot, provenHoldbacks } from "./bot";
+
+/** Rounds per simulated match: the game itself goes on until someone taps End game. */
+const ROUNDS = 7;
 
 /** Play a whole match with bots only. Every bot move must be legal. */
 function simulate(levels: BotLevel[], seed: number) {
@@ -19,6 +21,10 @@ function simulate(levels: BotLevel[], seed: number) {
   let calls = 0;
   for (let steps = 0; !badamSaat.result(state).over; steps++) {
     if (steps > 20_000) throw new Error("match did not end");
+    if (state.phase === "roundOver" && state.roundScores.length >= ROUNDS) {
+      state = badamSaat.apply(state, { type: "finish" }, seats[0] as PlayerId, ctx);
+      continue;
+    }
     const [p] = badamSaat.activePlayers(state) as [PlayerId];
     const action = badamBot(state, p, levels[seats.indexOf(p)] as BotLevel, ctx);
     if (!action) throw new Error(`${p} had no move in phase ${state.phase}`);
