@@ -84,8 +84,9 @@ export function FiveBoard({
     setPick(pick?.card === card ? null : { kind, card });
   };
 
-  const showSummary = view.phase === "roundOver" || view.phase === "over";
-  const [scoresOpen, setScoresOpen] = useScoreCard(view);
+  const [holding, releaseHold] = useLastTrickHold(view);
+  const showSummary = !holding && (view.phase === "roundOver" || view.phase === "over");
+  const [scoresOpen, setScoresOpen] = useScoreCard(view, holding);
   const choosing = view.phase === "trump" && view.seats[(view.dealer + 1) % 3] === me;
   const handMode = !canAct ? "idle" : myTurn || iGive ? "play" : choosing ? "give" : "idle";
 
@@ -97,6 +98,24 @@ export function FiveBoard({
       {scoresOpen && <ScoreCard view={view} nameOf={nameOf} onClose={() => setScoresOpen(false)} />}
       {showSummary ? (
         <RoundSummary view={view} nameOf={nameOf} />
+      ) : holding ? (
+        // The round's last trick stays on the felt until the player taps to see the scores.
+        <button
+          type="button"
+          onClick={releaseHold}
+          aria-label="Last trick — tap to see the scores"
+          className="block w-full touch-manipulation text-left"
+          data-last-trick=""
+        >
+          <Table
+            view={view}
+            me={me}
+            nameOf={nameOf}
+            canAct={false}
+            onTrump={() => {}}
+            onTake={() => {}}
+          />
+        </button>
       ) : (
         <Table
           view={view}
@@ -117,8 +136,10 @@ export function FiveBoard({
         nameOf={nameOf}
         send={send}
         onCancel={() => setPick(null)}
+        holding={holding}
+        onSeeScores={releaseHold}
       />
-      {!showSummary && (
+      {!showSummary && !holding && (
         <Hand
           cards={view.hand}
           playable={lit}
@@ -136,17 +157,39 @@ export function FiveBoard({
 
 // ---------------------------------------------------------------------------
 
-/** The score card opens by itself once at the end of each round (and of the game). */
-function useScoreCard(view: FiveView): [boolean, (open: boolean) => void] {
+/**
+ * When a round ends while we're watching, keep its last trick on the felt until the player
+ * taps to move on (a reload or late join goes straight to the scores). Client-only: the
+ * server is already in `roundOver`, this just delays what we draw.
+ */
+function useLastTrickHold(view: FiveView): [boolean, () => void] {
+  const [prevPhase, setPrevPhase] = useState(view.phase);
+  const [heldRound, setHeldRound] = useState<number | null>(null);
+  // Adjusted during render (not in an effect) so the very render that reaches `roundOver`
+  // already holds — otherwise the score card's effect would see "not holding" and open.
+  if (prevPhase !== view.phase) {
+    setPrevPhase(view.phase);
+    if (prevPhase === "play" && view.phase === "roundOver") setHeldRound(view.round);
+  }
+  const holding = heldRound === view.round && view.phase === "roundOver";
+  return [holding, () => setHeldRound(null)];
+}
+
+/**
+ * The score card opens by itself once at the end of each round (and of the game) — after
+ * the last trick has been dismissed.
+ */
+function useScoreCard(view: FiveView, holding: boolean): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(false);
   const seen = useRef(view.lastRound?.round ?? 0);
   const ended = view.phase === "over" ? -1 : (view.lastRound?.round ?? 0);
   useEffect(() => {
+    if (holding) return;
     if (ended !== seen.current) {
       seen.current = ended;
       if (ended !== 0) setOpen(true);
     }
-  }, [ended]);
+  }, [ended, holding]);
   return [open, setOpen];
 }
 
@@ -265,6 +308,8 @@ function ActionBar({
   nameOf,
   send,
   onCancel,
+  holding,
+  onSeeScores,
 }: {
   view: FiveView;
   me: string;
@@ -275,6 +320,9 @@ function ActionBar({
   nameOf(id: string): string;
   send(a: FiveAction): void;
   onCancel(): void;
+  /** The round's last trick is still on the felt, waiting for a tap. */
+  holding: boolean;
+  onSeeScores(): void;
 }) {
   const pull = view.pull;
   const maker = view.seats[(view.dealer + 1) % view.seats.length] as string;
@@ -305,6 +353,21 @@ function ActionBar({
           {pick.kind === "play" ? "✓ Play" : "🎁 Give"}
         </SmallButton>
       </>,
+    );
+  }
+
+  if (holding) {
+    const { winner } = tableTrick(view);
+    return line(
+      winner
+        ? winner === me
+          ? "You won the last trick"
+          : `${nameOf(winner)} won the last trick`
+        : "Round over",
+      "Tap the table or the button when you're ready",
+      <SmallButton primary onClick={onSeeScores}>
+        Scores ▶
+      </SmallButton>,
     );
   }
 

@@ -41,9 +41,15 @@ async function move(p: Page): Promise<boolean> {
     await choice.click();
     return true;
   }
-  const down = p.locator("[data-face-down] button:enabled").first();
+  // The face-down cards overlap; the last one is on top, so nothing covers it.
+  const down = p.locator("[data-face-down] button:enabled").last();
   if (await down.isVisible()) {
     await down.click();
+    return true;
+  }
+  const scores = p.getByRole("button", { name: "Scores ▶" });
+  if (await scores.isVisible()) {
+    await scores.click();
     return true;
   }
   const deal = p.getByRole("button", { name: /^Deal round/ });
@@ -136,7 +142,10 @@ test("one player against two computers plays rounds with pulls", async ({ browse
           await asha.getByRole("button", { name: "Close" }).click();
         }
         await move(asha);
-        return Number((await asha.locator("section[aria-label=Table] strong").textContent()) ?? 0);
+        // Between rounds (last trick dismissed, scores showing) there is no felt to read.
+        const round = asha.locator("section[aria-label=Table] strong");
+        if (!(await round.isVisible())) return 0;
+        return Number((await round.textContent()) ?? 0);
       },
       { timeout: 130_000, intervals: [250] },
     )
