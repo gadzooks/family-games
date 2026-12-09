@@ -290,6 +290,15 @@ describe("start", () => {
     expect(isError(out) && out.error).toBe("WRONG_PLAYER_COUNT");
   });
 
+  it("rejects a count outside a game's playerCounts", () => {
+    const five = roomWith(["Asha", "Ravi", "Meera", "Dev", "Isha"]);
+    const out = start(five.room, five.ids[0] as string, "connectfive", ctx);
+    expect(isError(out) && out.error).toBe("WRONG_PLAYER_COUNT");
+    expect(isError(out) && out.message).toBe("Connect 5 needs 2, 3, 4 or 6 players");
+    const four = roomWith(["Asha", "Ravi", "Meera", "Dev"]);
+    expect(isError(start(four.room, four.ids[0] as string, "connectfive", ctx))).toBe(false);
+  });
+
   it("seats only connected players", () => {
     const { room, ids } = roomWith(["Asha", "Gone", "Ravi"]);
     const r = setConnected(room, ids[1] as string, false);

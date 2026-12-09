@@ -301,6 +301,9 @@ importers:
       '@fg/game-badam-saat':
         specifier: workspace:*
         version: link:badam-saat
+      '@fg/game-connect-five':
+        specifier: workspace:*
+        version: link:connect-five
       '@fg/game-five-three-two':
         specifier: workspace:*
         version: link:five-three-two
@@ -318,6 +321,15 @@ importers:
         version: link:tictactoe
 
   packages/games/badam-saat:
+    dependencies:
+      '@fg/engine':
+        specifier: workspace:*
+        version: link:../../engine
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/games/connect-five:
     dependencies:
       '@fg/engine':
         specifier: workspace:*

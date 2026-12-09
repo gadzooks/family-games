@@ -437,6 +437,46 @@ interface SariState {
 
 **Required unit tests** — board geometry (68-square loop, 12 safe squares, each arm's path ends in the centre, entry squares); entering on a double six only (and on any 6 with Quick start); moving by each die, either order, same token twice; exact count to home; captures send tokens back, never on safe squares or home columns, own tokens stack; a lost die and an automatic pass; Must capture sends an uncaptured token round again; partners don't capture each other, a finished player moves their partner's tokens, the team wins together; options rejected when invalid; views are the same for everyone; no mutation.
 
+### 8.7 Connect 5 (2, 3, 4 or 6 players; teams when 4 or 6)
+
+A card-driven board game: play a card, cover one of its two spaces on the board, race to make lines of five. Rules from the family's description; the board layout is our own. Hidden hands, so **no spectators**.
+
+**Sides** — 2 players = 1v1, 3 = three solo colours, 4 = 2 teams (seats 1 & 3 against 2 & 4), 6 = 3 teams of 2 (seats 1 & 4, 2 & 5, 3 & 6). `team = seat % teams`, so turns alternate between teams. Five players can't split evenly and are refused (`GameDefinition.playerCounts`).
+
+**Deck and deal** — two 52-card decks (104). Hands: 7 cards with 2 players, 6 with 3 or 4, 5 with 6. Seat 1 starts.
+
+**Board** — 10×10. The 4 corners are free spaces that count as everyone's chip. The other 96 show the 48 non-Jack cards twice. Our layout: the top five rows take the cards in reading order, suit by suit (♠ A–K without J, then ♥ ♣ ♦); the bottom five are the top turned half a circle, so a card's **twin is the space opposite** (cell `i` and `99 − i`).
+
+**Turn**
+- First, optionally, swap **one dead card** (both its spaces covered): discard it and draw.
+- Then play a card face up and:
+  - a normal card: put a chip on one of its two spaces, if open;
+  - a **two-eyed Jack** (♦J, ♣J): a chip on any open space;
+  - a **one-eyed Jack** (♥J, ♠J): remove an opponent's chip (never one in a finished line); no chip is placed.
+- Draw back up. An empty draw pile is refilled by shuffling the discards.
+- Chips never move except by a one-eyed Jack. Only when nothing can be played (all dead, swap used) may a player pass.
+
+**Lines** — five in a row across, down or diagonally, corners counting. After each chip, the run through it in each direction is checked and 5-cell windows containing it are accepted from one end, each sharing at most one chip with the team's earlier lines (so a run of 9 is two lines). Chips in finished lines are locked.
+
+**Winning** — 2 lines with two sides, 1 line with three. The first team to reach it wins at once. Scores are lines per player (their team's).
+
+**State sketch**
+```ts
+interface C5State {
+  seats: PlayerId[]; teams: 2 | 3; target: 1 | 2; handSize: number;
+  hands: Record<PlayerId, Card[]>; deck: Card[]; discard: Card[];
+  chips: (Team | null)[];            // 100 cells; corners stay null
+  lines: { team: Team; cells: number[] }[];
+  turn: number; swapped: boolean; lastPlayed: Record<PlayerId, Card | null>;
+  log: C5Event[]; winner: Team | null;
+}
+```
+- **Actions:** `swap{card}`, `play{card, cell}`, `pass`.
+
+**Required unit tests** — board (each card twice, twins opposite, corners free, no Jacks); setup for 2/3/4/6 (sides, target, hand sizes, 104 cards), 5 refused; normal play on either twin, refused when covered; two-eyed Jack anywhere open but corners; one-eyed Jack only on an opponent's chip outside a finished line; draw and reshuffle; dead-card swap once a turn; pass only when stuck; lines in all four directions, corners, a run of 9 = 2 lines, overlap of 2 refused; winning with 2 and 3 sides, partners together; views hide hands and the deck; no mutation; random games always legal and finish.
+
+**UI** (phones, older players) — the 10×10 board of mini cards fills the width; chips in team colours, finished lines outlined. The fanned hand below: tap a card to light its spaces (both twins, any open space for a wild Jack, removable chips for a one-eyed Jack), then tap a lit space, or double-tap. A dead card shows a "Swap" tag. The dock shows each team with its lines out of the target and whose turn it is.
+
 ## 9. Milestones
 
 Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and a short summary. Stop after each one for review.
@@ -519,4 +559,12 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   - **5-3-2**: the round's last trick stays 4.5 s with each player's result over the felt and "Deal round N" already in the action bar; the score card no longer pops up after each round. The hand is always ♠ ♥ ♣ ♦ with trumps marked (blue border, ★). Each trick card sits toward the player who played it, overlapping in playing order, the first marked "Led"; a cut (trump on another suit) flashes gold. Picking trumps asks "Make ♥ trumps?" first. **Rule:** a trump may only be led by the player who chose trumps, once someone has cut, or by a player with nothing but trumps.
   - **Qwixx**: every player's score (yours first) in one Scores list under your sheet, for easy comparison.
   *Accept:* lint, typecheck, unit tests and `pnpm test:browser` pass (new `quick-play.browser.ts`).
+- **M30 — Connect 5 rules.** `GameDefinition.playerCounts` (the room refuses other table sizes with `WRONG_PLAYER_COUNT`); `@fg/game-connect-five` with the 8.7 test list, registered as `connectfive`, `allowSpectators: false`.
+  *Accept:* tests green; no UI yet.
+- **M31 — Connect 5 computer players.** Easy: a random legal move. Medium: scores each space by its best 5-window for itself plus blocking the opponents' best, keeps two-eyed Jacks for when they matter, uses a one-eyed Jack on an opponent's 4-in-a-window. Hard: weighs every open 5-window through a space (by chips in it, for itself and every opponent), holds Jacks to complete or block lines, swaps dead cards first.
+  *Accept:* bots-only simulations always move legally and finish for 2/3/4/6 players; Hard beats Medium beats Easy on average.
+- **M32 — Connect 5 board UI.** As in 8.7, on one phone screen; the lobby respects `playerCounts`; a picture panel in `games/art.tsx`.
+  *Accept:* a game against 3 bots plays to the end in a phone-sized browser.
+- **M33 — Connect 5 how to play + browser test.** Walkthrough cards, keyboard shortcuts, a Playwright test with 2 phones (a play, a wild Jack, a removal, spectators refused).
+  *Accept:* `pnpm test:browser` passes.
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.

@@ -8,12 +8,14 @@ A one-page map. The full spec and milestones are in `PLAN.md`, and the reasons b
 packages/
   engine/        @fg/engine     GameDefinition interface, GameCtx, BotLevel, seeded RNG, dice helpers (+ shuffle, M9)
   protocol/      @fg/protocol   client→server Zod schemas, server→client TS types, error codes, room codes
-  games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat, fivethreetwo, mendicot, saripat } keyed by gameId
+  games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat, fivethreetwo, mendicot, saripat, connectfive } keyed by gameId
     tictactoe/   @fg/game-tictactoe
     qwixx/       @fg/game-qwixx      rules + bot.ts
     badam-saat/  @fg/game-badam-saat rules (hidden hands, allowSpectators: false) + bot.ts
     mendicot/    @fg/game-mendicot   Mendicot / Dehla Pakad: 2 teams, centre pile, tens (hidden hands) + bot.ts
     five-three-two/ @fg/game-five-three-two  5-3-2 trick-taking rules (hidden hands, face-down pulls) + bot.ts
+    saripat/     @fg/game-saripat    cross-board race game with house rules (optionsSchema) + bot.ts
+    connect-five/ @fg/game-connect-five  Connect 5: cards → chips on a 10×10 board, teams, lines of five (hidden hands)
 apps/
   server/        @fg/server     Cloudflare Worker (Hono) + GameRoom Durable Object
   web/           @fg/web        React + Vite + Tailwind + Zustand SPA, served by the same Worker
@@ -95,7 +97,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 ## Adding a game (checklist)
 
 1. **Rules package.** Create `packages/games/<id>/` (`@fg/game-<id>`) exporting one named `GameDefinition` with `setup`, `activePlayers`, `validate`, `apply`, `viewFor`, `result` and `actionSchema`.
-   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators` (M9), `optionsSchema` (M24: house rules; the room parses `start.options` with it, refuses misfits with `BAD_OPTIONS`, passes the result to `setup()` and keeps it in `room.game.options` for rematches).
+   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators` (M9), `optionsSchema` (M24: house rules; the room parses `start.options` with it, refuses misfits with `BAD_OPTIONS`, passes the result to `setup()` and keeps it in `room.game.options` for rematches), `playerCounts` (M30: when only some sizes between min and max work; the room refuses the rest with `WRONG_PLAYER_COUNT`).
    - Tests go next to the source.
 2. **Server side.** Register it in `packages/games/registry.ts`, add it to `packages/games/package.json`, and update `registry.test.ts`.
 3. **Web side.**

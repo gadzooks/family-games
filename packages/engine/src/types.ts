@@ -31,6 +31,11 @@ export interface GameDefinition<State, Action, View = State, Options = unknown> 
   minPlayers: number;
   maxPlayers: number;
   /**
+   * Optional. The only table sizes this game can be played with, when not every count from
+   * minPlayers to maxPlayers works (Connect 5: 2, 3, 4 or 6 — five can't split into teams).
+   */
+  playerCounts?: readonly number[];
+  /**
    * True when viewFor() returns the same thing for every player (nothing hidden).
    * Clients may then show the game from any player's perspective ("view as").
    */

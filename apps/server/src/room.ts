@@ -336,6 +336,11 @@ function startWith(
         : `${def.minPlayers}–${def.maxPlayers}`;
     return fail("WRONG_PLAYER_COUNT", `${def.name} needs ${range} players`);
   }
+  if (def.playerCounts && !def.playerCounts.includes(players.length)) {
+    const counts = def.playerCounts;
+    const list = `${counts.slice(0, -1).join(", ")} or ${counts.at(-1)}`;
+    return fail("WRONG_PLAYER_COUNT", `${def.name} needs ${list} players`);
+  }
   const bots = room.players.filter((p) => p.bot && players.includes(p.id));
   if (bots.length > 0 && !def.bot) {
     return fail(

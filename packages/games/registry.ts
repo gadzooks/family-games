@@ -2,6 +2,7 @@
 // To add a game: add its package as a dependency and list it here.
 import type { AnyGameDefinition } from "@fg/engine";
 import { badamSaat } from "@fg/game-badam-saat";
+import { connectFive } from "@fg/game-connect-five";
 import { fiveThreeTwo } from "@fg/game-five-three-two";
 import { mendicot } from "@fg/game-mendicot";
 import { qwixx } from "@fg/game-qwixx";
@@ -15,6 +16,7 @@ export const games = {
   fivethreetwo: fiveThreeTwo,
   mendicot,
   saripat,
+  connectfive: connectFive,
 } as const satisfies Record<string, AnyGameDefinition>;
 
 export type GameId = keyof typeof games;
