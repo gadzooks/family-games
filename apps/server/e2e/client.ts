@@ -125,7 +125,7 @@ export class Client {
 
 /**
  * Moves a player might try, read off their own view only: dice and pass buttons, trump
- * suits, each card in hand, each of their tokens. Most are illegal at any given moment;
+ * suits, each card in hand, each of their tokens with each die. Most are illegal at any given moment;
  * the server's validate() decides, as it does for a phone. Covers every game except
  * Connect 5 (whose moves need a board space), which plays in full in room.test.ts.
  */
@@ -142,7 +142,10 @@ export function candidateMoves(view: unknown, me: string): unknown[] {
       { type: "play", card },
       { type: "give", card },
     ]),
-    ...[0, 1, 2, 3].map((token) => ({ type: "move", owner: me, token })),
+    // Saripat: each token with each die (the move names the die it uses).
+    ...[0, 1, 2, 3].flatMap((token) =>
+      [0, 1].map((die) => ({ type: "move", owner: me, token, die })),
+    ),
     { type: "pass" },
   ];
 }

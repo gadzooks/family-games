@@ -8,6 +8,15 @@ import { doubleTap, playNow, room } from "./helpers";
 
 const cards = (p: Page) => p.locator("[data-hand] button");
 
+/** The host taps a game in the room and picks Play now (everyone here fits: no computers). */
+async function startGame(host: Page, gameId: string) {
+  await host.locator(`[data-game-panel="${gameId}"]`).click();
+  await host
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Play now/ })
+    .click();
+}
+
 /**
  * Against computers: choose trumps if asked, then double-tap a playable card once it's our
  * turn. Done when our hand is down to `left` cards (the server took the card).
@@ -31,8 +40,7 @@ test("Qwixx: a roll on one phone shows on the other, and a reload keeps the seat
 }) => {
   const { pages } = await room(browser, ["Asha", "Ravi"], { seen: ["qwixx"] });
   const [asha, ravi] = pages as [Page, Page];
-  await asha.getByRole("button", { name: /^Qwixx/ }).click();
-  await asha.getByRole("button", { name: "Start game" }).click();
+  await startGame(asha, "qwixx");
   await asha.getByRole("button", { name: /Roll the dice/ }).click();
   await expect(ravi.getByText(/White dice: \d+/)).toBeVisible();
 
@@ -44,8 +52,7 @@ test("Qwixx: a roll on one phone shows on the other, and a reload keeps the seat
 test("Badam Saat: the 7♥ played on one phone opens the round on all three", async ({ browser }) => {
   const { pages } = await room(browser, ["Asha", "Ravi", "Kiran"], { seen: ["badamsaat"] });
   const [asha] = pages as [Page, Page, Page];
-  await asha.getByRole("button", { name: /^Badam Saat/ }).click();
-  await asha.getByRole("button", { name: "Start game" }).click();
+  await startGame(asha, "badamsaat");
 
   let opener: Page | undefined;
   await expect(async () => {
@@ -71,8 +78,7 @@ test("Mendicot: Play now with computers, and play a card", async ({ browser }) =
 test("Connect 5: a chip placed on one phone shows on the other", async ({ browser }) => {
   const { pages } = await room(browser, ["Asha", "Ravi"], { seen: ["connectfive"] });
   const [asha, ravi] = pages as [Page, Page];
-  await asha.locator('[data-game-panel="connectfive"]').click();
-  await asha.getByRole("button", { name: "Start game" }).click();
+  await startGame(asha, "connectfive");
 
   await expect(asha.locator("[data-action-bar]")).toContainText("Your turn");
   await asha.locator('[data-hand] button[aria-label$="playable"]').first().click();

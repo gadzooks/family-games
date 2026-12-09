@@ -1,4 +1,13 @@
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  type FocusEvent,
+  type PointerEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { PokerChip } from "./connect-five/poker-chip";
 import { Die } from "./qwixx/dice";
 import type { DieTiming } from "./qwixx/roll";
@@ -7,8 +16,8 @@ import { CardFace, SUIT_GLYPH, suitOf } from "./shared/cards";
 // Little pictures of each game, drawn with the same card faces and dice the games use.
 // Shown on the home page collage and on the room's game panels. Decorative only.
 //
-// `play` counts how often the picture has been asked to come alive (each hover of a tile
-// on the home page): 0 sits still; each bump shuffles the cards, rolls the dice, and so on.
+// `play` counts how often the picture has been asked to come alive (each hover of a tile,
+// see `useLivelyArt`): 0 sits still; each bump shuffles the cards, rolls the dice, and so on.
 // Randomness here is fine: it's only a picture, not a game rule.
 
 /** `list` in a new random order (never the same order, when there's more than one). */
@@ -282,6 +291,33 @@ const ART: Record<string, (props: ArtProps) => ReactNode> = {
   saripat: SaripatArt,
   tictactoe: TicTacToeArt,
 };
+
+/**
+ * Game tiles whose pictures come alive: pointing a mouse at a tile (or tabbing to it)
+ * shuffles its cards, rolls its dice, and so on. Spread `liven(id)` on the tile and pass
+ * `play(id)` to its `GameArt`. Used wherever game tiles show: the home page and the
+ * room's game list.
+ */
+export function useLivelyArt() {
+  const [plays, setPlays] = useState<Record<string, number>>({});
+  /** Bring `id`'s picture to life once more (stable, so effects can call it). */
+  const bump = useCallback((id: string) => setPlays((p) => ({ ...p, [id]: (p[id] ?? 0) + 1 })), []);
+  return {
+    bump,
+    play: (id: string) => plays[id] ?? 0,
+    liven: (id: string) => ({
+      // Mouse only: on a phone the tap itself is the action.
+      onPointerEnter: (e: PointerEvent) => {
+        if (e.pointerType === "mouse") bump(id);
+      },
+      // Keyboard focus only: a tap also focuses, and re-rendering the picture between
+      // its press and release would swallow the click.
+      onFocus: (e: FocusEvent<HTMLElement>) => {
+        if (e.currentTarget.matches(":focus-visible")) bump(id);
+      },
+    }),
+  };
+}
 
 /**
  * The picture for `gameId` on its coloured background, filling its box (`small`: shrunk).

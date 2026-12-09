@@ -6,18 +6,12 @@ import {
   parseRoomCode,
   type StateMessage,
 } from "@fg/protocol";
-import {
-  type FormEvent,
-  type MouseEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
 import { GameIntro } from "../components/game-intro";
+import { Choice, LevelPicker, PlaySheet } from "../components/play-sheet";
 import { Reactions } from "../components/reactions";
 import { RulesDialog } from "../components/rules-dialog";
 import { SettingsDialog } from "../components/settings-dialog";
@@ -25,7 +19,7 @@ import { ShortcutsDialog } from "../components/shortcuts-dialog";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
 import { UndoBar } from "../components/undo-bar";
-import { GAME_BLURB, GameArt } from "../games/art";
+import { GAME_BLURB, GameArt, useLivelyArt } from "../games/art";
 import {
   gameComponents,
   gameOptions,
@@ -42,11 +36,13 @@ import { DOUBLE_TAP_MS } from "../hooks/use-double-tap";
 import { ignoreKey, useGameKeys } from "../hooks/use-game-keys";
 import { useQuickPlay } from "../hooks/use-quick-play";
 import { useTurnCue } from "../hooks/use-turn-cue";
-import { readPlayIntent, soloSeats } from "../play-intent";
+import { playNowSeats, readPlayIntent, soloSeats } from "../play-intent";
 import { countFits, countLabel } from "../player-counts";
 import {
   hasSeenRules,
   markRulesSeen,
+  saveBotLevel,
+  savedBotLevel,
   savedName,
   saveLastRoom,
   saveName,
@@ -499,9 +495,18 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   const onAddBot = () => {
     if (!def?.bot && botGame) setGameId(botGame.id);
   };
-  // After a game, tapping a game asks "Start it?" straight away instead of only selecting it.
-  const [confirming, setConfirming] = useState(false);
+  // Tapping a game opens the sheet: play now (with computers if needed) or wait for family.
+  const [sheetOpen, setSheetOpen] = useState(false);
   const over = state.room.status === "over";
+  // As on the home page: pointing at a game brings its picture to life.
+  const art = useLivelyArt();
+  // "Play now" that needed computers: start once the server shows them all seated.
+  const [pending, setPending] = useState<{ gameId: string; seats: number } | null>(null);
+  useEffect(() => {
+    if (!pending || connected < pending.seats) return;
+    setPending(null);
+    send({ type: "start", gameId: pending.gameId, options: startOptions(pending.gameId) });
+  }, [pending, connected, send]);
 
   if (!isHost) {
     const host = state.room.players.find((p) => p.id === state.room.hostId)?.name ?? "the host";
@@ -534,6 +539,16 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
       : def && !fits
         ? `${def.name} needs ${countLabel(def)} players online (${connected} now).`
         : undefined;
+  // Play now: the seats the game gets, the rest filled with computers (null: it can't).
+  const seats = botsOk ? playNowSeats(gameId, connected) : null;
+  const playNow = (level?: BotLevelName) => {
+    setSheetOpen(false);
+    if (seats === null) return;
+    if (seats === connected) return startIt();
+    if (level && level !== state.room.botLevel) send({ type: "setBotLevel", level });
+    for (let i = connected; i < seats; i++) send({ type: "addBot" });
+    setPending({ gameId, seats });
+  };
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
@@ -548,8 +563,9 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
               aria-pressed={chosen}
               onClick={() => {
                 setGameId(g.id);
-                if (over) setConfirming(true);
+                setSheetOpen(true);
               }}
+              {...art.liven(g.id)}
               className={`relative flex flex-col-reverse overflow-hidden rounded-2xl bg-white text-left shadow-sm transition active:scale-[0.97] ${
                 chosen ? "-translate-y-0.5 shadow-lg ring-4 ring-ink" : "ring-2 ring-ink/10"
               }`}
@@ -562,7 +578,7 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
                 </span>
                 <span className="truncate text-xs text-ink/60">{GAME_BLURB[g.id]}</span>
               </span>
-              <GameArt gameId={g.id} className="h-24" />
+              <GameArt gameId={g.id} play={art.play(g.id)} className="h-24" />
               {chosen && (
                 <span
                   aria-hidden="true"
@@ -575,8 +591,8 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
           );
         })}
       </div>
-      {/* Unmounted while the dialog shows its own copy, so it re-reads the saved choices. */}
-      {!isRematch && !confirming && <HouseRules gameId={gameId} players={connected} />}
+      {/* Unmounted while the sheet shows its own copy, so it re-reads the saved choices. */}
+      {!isRematch && !sheetOpen && <HouseRules gameId={gameId} players={connected} />}
       <Computers
         state={state}
         onAdd={onAddBot}
@@ -586,79 +602,118 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
         {isRematch ? "Play again" : label}
       </Button>
       {why && <p className="text-center text-sm text-ink/60">{why}</p>}
-      {confirming && def && (
-        <StartDialog
-          name={def.name}
+      {sheetOpen && def && (
+        <RoomSheet
+          state={state}
+          me={me}
+          gameId={gameId}
           rematch={isRematch}
+          seats={seats}
           why={why}
-          canStart={!!fits && conn === "open"}
-          onStart={startIt}
-          onClose={() => setConfirming(false)}
-        >
-          {!isRematch && <HouseRules gameId={gameId} players={connected} />}
-        </StartDialog>
+          online={conn === "open"}
+          onPlayNow={playNow}
+          onRematch={() => {
+            setSheetOpen(false);
+            startIt();
+          }}
+          onClose={() => setSheetOpen(false)}
+        />
       )}
     </div>
   );
 }
 
 /**
- * "Start <game>?" — shown when the host taps a game after one has finished. A native
- * <dialog> (showModal gives the backdrop, focus trap and Esc for free).
+ * The sheet when the host taps a game in the room, like the home page's: "Play now" seats
+ * computers in any empty places the game needs (asking how good they should be) and
+ * starts; "Wait for family" just picks the game. Tapping the game that just ended offers
+ * a rematch instead.
  */
-function StartDialog({
-  name,
+function RoomSheet({
+  state,
+  me,
+  gameId,
   rematch,
+  seats,
   why,
-  canStart,
-  onStart,
+  online,
+  onPlayNow,
+  onRematch,
   onClose,
-  children,
 }: {
-  name: string;
+  state: StateMessage;
+  me: string;
+  gameId: string;
   rematch: boolean;
-  /** Why it can't start yet, if it can't. */
+  /** Seats for Play now (see `playNowSeats`), or null when it can't start. */
+  seats: number | null;
+  /** Why the game can't start with the people here, if it can't. */
   why?: string;
-  canStart: boolean;
-  onStart(): void;
+  online: boolean;
+  onPlayNow(level?: BotLevelName): void;
+  onRematch(): void;
   onClose(): void;
-  children?: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    // No cleanup: unmounting removes the dialog (see components/rules-dialog.tsx).
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
+  const [askLevel, setAskLevel] = useState(false);
+  const def = getGame(gameId);
+  if (!def) return null;
+  // Who's here, you first: an initial per person, 🤖 per computer already seated.
+  const here = state.room.players.filter((p) => p.connected);
+  const table = [...here.filter((p) => p.id === me), ...here.filter((p) => p.id !== me)].map((p) =>
+    p.bot ? "🤖" : p.name,
+  );
+  const computers = seats === null ? 0 : seats - here.length;
+  const waiting = Math.max(0, def.minPlayers - here.length);
   return (
-    <dialog
-      ref={ref}
-      aria-label={`Start ${name}`}
-      onClose={onClose}
-      className="m-auto w-[min(24rem,calc(100vw-2rem))] rounded-3xl bg-paper p-5 text-ink shadow-2xl backdrop:bg-ink/50"
-      data-start-dialog=""
-    >
-      <div className="flex flex-col gap-4">
-        <h2 className="text-center font-display text-2xl font-black">
-          {rematch ? `Play ${name} again?` : `Start ${name}?`}
-        </h2>
-        {children}
-        {why && <p className="text-center text-sm text-ink/60">{why}</p>}
-        <div className="grid grid-cols-2 gap-3">
-          <Button variant="secondary" onClick={() => ref.current?.close()}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!canStart}
-            onClick={() => {
-              onStart();
-              ref.current?.close();
-            }}
-          >
-            {rematch ? "Play again" : "Start"}
-          </Button>
-        </div>
-      </div>
-    </dialog>
+    <PlaySheet gameId={gameId} onClose={onClose}>
+      <p className="text-xs font-bold uppercase tracking-[0.12em] text-ink/45">
+        {countLabel(def)} players
+      </p>
+      {rematch ? (
+        <Choice
+          primary
+          title="Play again"
+          note="Same table; the next player goes first"
+          seats={table}
+          disabled={!online || !!why}
+          onClick={onRematch}
+        />
+      ) : askLevel ? (
+        <LevelPicker
+          last={savedBotLevel()}
+          busy={!online}
+          onPick={(level) => {
+            saveBotLevel(level);
+            onPlayNow(level);
+          }}
+          onBack={() => setAskLevel(false)}
+        />
+      ) : (
+        <>
+          <HouseRules gameId={gameId} players={seats ?? here.length} />
+          <Choice
+            primary
+            title="Play now"
+            note={
+              computers > 0
+                ? `${computers} computer${computers === 1 ? "" : "s"} join, starts now`
+                : "Everyone here plays, starts now"
+            }
+            seats={[...table, ...Array<string>(computers).fill("🤖")]}
+            disabled={!online || seats === null}
+            onClick={() => (computers > 0 ? setAskLevel(true) : onPlayNow())}
+          />
+          <Choice
+            title="Wait for family"
+            note={`Share the code ${state.room.code}; start when they're here`}
+            seats={[...table, ...Array<string>(waiting).fill("")]}
+            disabled={false}
+            onClick={onClose}
+          />
+        </>
+      )}
+      {seats === null && why && !askLevel && <p className="text-sm text-ink/60">{why}</p>}
+    </PlaySheet>
   );
 }
 
