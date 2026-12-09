@@ -1,5 +1,5 @@
 import { getGame } from "@fg/games";
-import type { CreateRoomResponse } from "@fg/protocol";
+import type { BotLevelName, CreateRoomResponse } from "@fg/protocol";
 import { parseRoomCode } from "@fg/protocol";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -7,7 +7,15 @@ import { Button, inputClass } from "../components/ui";
 import { GAME_BG, GAME_BLURB, GameArt } from "../games/art";
 import { shownGames } from "../games/registry";
 import { type PlayIntent, soloSeats } from "../play-intent";
-import { forgetEverything, savedLastRoom, savedName, saveName } from "../storage";
+import {
+  forgetEverything,
+  saveBotLevel,
+  savedBotLevel,
+  savedLastGame,
+  savedLastRoom,
+  savedName,
+  saveName,
+} from "../storage";
 
 /** Where each collage tile sits: a tilt, and a nudge so the grid looks tossed down. */
 const TOSS = [
@@ -23,6 +31,7 @@ export default function Home() {
   const navigate = useNavigate();
   const [name, setName] = useState(savedName);
   const [lastRoom, setLastRoom] = useState(savedLastRoom);
+  const lastGame = getGame(savedLastGame() ?? "")?.name;
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,8 +92,11 @@ export default function Home() {
           <span className="flex flex-col leading-tight">
             <span className="text-sm text-paper/60">
               {trimmed ? `Welcome back, ${trimmed}` : "Welcome back"}
+              {lastGame && ` · room ${lastRoom}`}
             </span>
-            <span className="font-display text-xl font-black">Back to room {lastRoom}</span>
+            <span className="font-display text-xl font-black">
+              {lastGame ? `Back to ${lastGame}` : `Back to room ${lastRoom}`}
+            </span>
           </span>
           <span className="text-2xl" aria-hidden="true">
             ▶
@@ -152,7 +164,7 @@ export default function Home() {
           onName={setName}
           busy={busy}
           error={error}
-          onPlay={(solo) => create({ gameId: picked, solo })}
+          onPlay={(solo, level) => create({ gameId: picked, solo, ...(level ? { level } : {}) })}
           onClose={() => {
             setPicked(null);
             setError(null);
@@ -170,6 +182,9 @@ const COLLAGE_ORDER = ["badamsaat", "fivethreetwo", "mendicot", "qwixx", "tictac
 function Collage({ onPick }: { onPick(gameId: string): void }) {
   const rank = (id: string) => (COLLAGE_ORDER.indexOf(id) + 99) % 99;
   const list = [...shownGames].sort((a, b) => rank(a.id) - rank(b.id));
+  // Pointing at a tile (or tabbing to it) brings its picture to life: cards shuffle, dice roll.
+  const [plays, setPlays] = useState<Record<string, number>>({});
+  const liven = (id: string) => setPlays((p) => ({ ...p, [id]: (p[id] ?? 0) + 1 }));
   return (
     <section className="grid grid-cols-3 gap-2.5 px-1" aria-label="Games you can play">
       {list.map((g, i) => {
@@ -181,6 +196,10 @@ function Collage({ onPick }: { onPick(gameId: string): void }) {
             type="button"
             key={g.id}
             onClick={() => onPick(g.id)}
+            onPointerEnter={(e) => e.pointerType === "mouse" && liven(g.id)}
+            // Keyboard focus only: a tap also focuses, and re-rendering the picture between
+            // its press and release would swallow the click.
+            onFocus={(e) => e.currentTarget.matches(":focus-visible") && liven(g.id)}
             aria-label={`Play ${g.name}`}
             data-game-tile={g.id}
             className={`text-left transition active:scale-95 motion-safe:animate-tile-in ${wide ? "col-span-2" : ""}`}
@@ -193,7 +212,12 @@ function Collage({ onPick }: { onPick(gameId: string): void }) {
             }
           >
             <div className="overflow-hidden rounded-2xl bg-white p-1 shadow-lg ring-1 ring-ink/10">
-              <GameArt gameId={g.id} small={!wide} className="h-24 rounded-xl" />
+              <GameArt
+                gameId={g.id}
+                small={!wide}
+                play={plays[g.id] ?? 0}
+                className="h-24 rounded-xl"
+              />
               <span className="block truncate px-1 pt-1 text-center font-display text-sm font-black">
                 {g.name}
               </span>
@@ -226,10 +250,13 @@ function PlaySheet({
   onName(name: string): void;
   busy: boolean;
   error: string | null;
-  onPlay(solo: boolean): void;
+  onPlay(solo: boolean, level?: BotLevelName): void;
   onClose(): void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // "Play now" first asks how good the computers should be.
+  const [askLevel, setAskLevel] = useState(false);
+  const lastLevel = savedBotLevel();
   // Ask for a name only if there wasn't one when the sheet opened (so it doesn't vanish
   // after the first letter).
   const [askName] = useState(() => !name.trim());
@@ -304,24 +331,38 @@ function PlaySheet({
             />
           )}
 
-          {def.bot && (
-            <Choice
-              primary
-              title="Play now"
-              note={`${computers} computer${computers === 1 ? "" : "s"}, starts now`}
-              seats={[me, ...Array<string>(computers).fill("🤖")]}
-              disabled={busy}
-              onClick={() => onPlay(true)}
+          {askLevel ? (
+            <LevelPicker
+              last={lastLevel}
+              busy={busy}
+              onPick={(level) => {
+                saveBotLevel(level);
+                onPlay(true, level);
+              }}
+              onBack={() => setAskLevel(false)}
             />
+          ) : (
+            <>
+              {def.bot && (
+                <Choice
+                  primary
+                  title="Play now"
+                  note={`${computers} computer${computers === 1 ? "" : "s"}, starts now`}
+                  seats={[me, ...Array<string>(computers).fill("🤖")]}
+                  disabled={busy}
+                  onClick={() => setAskLevel(true)}
+                />
+              )}
+              <Choice
+                primary={!def.bot}
+                title="Wait for family"
+                note={def.bot ? "Share a code; add computers later" : "Share a room code"}
+                seats={[me, ...Array<string>(def.minPlayers - 1).fill("")]}
+                disabled={busy}
+                onClick={() => onPlay(false)}
+              />
+            </>
           )}
-          <Choice
-            primary={!def.bot}
-            title="Wait for family"
-            note={def.bot ? "Share a code; add computers later" : "Share a room code"}
-            seats={[me, ...Array<string>(def.minPlayers - 1).fill("")]}
-            disabled={busy}
-            onClick={() => onPlay(false)}
-          />
 
           {error && (
             <p role="alert" className="font-medium text-berry">
@@ -338,6 +379,68 @@ function PlaySheet({
  * One way to sit down. The row of seats shows the table you'll get: your initial, a 🤖
  * per computer, or a dashed empty chair waiting for family.
  */
+const LEVELS: { level: BotLevelName; title: string; note: string }[] = [
+  { level: "easy", title: "Easy", note: "Relaxed: good for learning" },
+  { level: "medium", title: "Medium", note: "A fair game" },
+  { level: "hard", title: "Hard", note: "They play to win" },
+];
+
+/** After "Play now": how well should the computers play? Tapping one starts the game. */
+function LevelPicker({
+  last,
+  busy,
+  onPick,
+  onBack,
+}: {
+  /** The level picked last time, if any; Medium is suggested until then. */
+  last: string | null;
+  busy: boolean;
+  onPick(level: BotLevelName): void;
+  onBack(): void;
+}) {
+  return (
+    <section className="flex flex-col gap-2.5" aria-label="Computer level">
+      <div className="flex items-baseline justify-between">
+        <h3 className="font-display text-xl font-black">How good should the computers be?</h3>
+      </div>
+      {LEVELS.map((l) => {
+        const lit = (last ?? "medium") === l.level;
+        return (
+          <button
+            type="button"
+            key={l.level}
+            disabled={busy}
+            onClick={() => onPick(l.level)}
+            className={`flex items-center justify-between gap-3 rounded-3xl px-4 py-3 text-left transition active:scale-[0.98] disabled:opacity-50 ${
+              lit ? "bg-ink text-paper shadow-lg" : "ring-2 ring-ink/12 hover:ring-ink/30"
+            }`}
+            data-level={l.level}
+          >
+            <span>
+              <span className="block font-display text-xl font-black leading-tight">{l.title}</span>
+              <span className={`block text-sm ${lit ? "text-paper/65" : "text-ink/55"}`}>
+                {l.note}
+              </span>
+            </span>
+            {lit && (
+              <span className="text-xs font-bold uppercase tracking-wide text-paper/60">
+                {last ? "Last time" : "Suggested"}
+              </span>
+            )}
+          </button>
+        );
+      })}
+      <button
+        type="button"
+        onClick={onBack}
+        className="self-start pt-1 text-sm font-semibold text-ink/55 underline"
+      >
+        ← Back
+      </button>
+    </section>
+  );
+}
+
 function Choice({
   primary = false,
   title,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { setQuickPlay, useQuickPlay } from "../hooks/use-quick-play";
 import {
   fastComputers,
   saveFastComputers,
@@ -9,15 +10,22 @@ import {
 import { useRoom } from "../store/room";
 
 /**
- * This phone's play settings: how long a move waits with an Undo bar, and whether the
- * computers should hurry. Saved on the device; nothing here changes anyone else's game.
+ * This phone's play settings: Quick play, how long a move waits with an Undo bar, and
+ * whether the computers should hurry. Saved on the device; nothing here changes anyone else's game.
  * Native <dialog>, like the rules walkthrough: backdrop, focus trap and Esc for free.
  */
-export function SettingsDialog({ onClose }: { onClose(): void }) {
+export function SettingsDialog({
+  onClose,
+  onShortcuts,
+}: {
+  onClose(): void;
+  onShortcuts?: () => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const send = useRoom((s) => s.send);
   const [undo, setUndo] = useState(undoDelayMs);
   const [fast, setFast] = useState(fastComputers);
+  const quick = useQuickPlay();
 
   useEffect(() => {
     if (ref.current && !ref.current.open) ref.current.showModal();
@@ -56,6 +64,13 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
           </button>
         </div>
 
+        <Toggle
+          title="Quick play"
+          note="For players who know the game: one tap plays a card or crosses a box, the dice roll themselves, and when there's only one thing you can do, it's done for you."
+          on={quick}
+          onToggle={() => setQuickPlay(!quick)}
+        />
+
         <section className="flex flex-col gap-2">
           <h3 className="font-display text-lg font-black leading-tight">Undo time</h3>
           <p className="text-sm text-ink/60">
@@ -79,42 +94,67 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
           </div>
         </section>
 
-        <section className="flex items-start justify-between gap-4">
-          <div>
-            <h3 className="font-display text-lg font-black leading-tight">Fast computers</h3>
-            <p className="text-sm text-ink/60">
-              Computers move quicker when everyone at the table has this on.
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={fast}
-            aria-label="Fast computers"
-            onClick={toggleFast}
-            className={`relative mt-1 h-8 w-14 shrink-0 rounded-full transition-colors ${
-              fast ? "bg-leaf" : "bg-ink/20"
-            }`}
-          >
-            <span
-              className={`absolute top-1 left-1 size-6 rounded-full bg-paper shadow transition-transform ${
-                fast ? "translate-x-6" : ""
-              }`}
-            />
-          </button>
-        </section>
+        <Toggle
+          title="Fast computers"
+          note="Computers move quicker when everyone at the table has this on."
+          on={fast}
+          onToggle={toggleFast}
+        />
 
         <section className="flex flex-col gap-1 rounded-2xl bg-ink/5 p-3 text-sm text-ink/70">
           <p>
             <strong className="text-ink">Triple-tap</strong> a card to play it straight away, with
             no Undo.
           </p>
-          <p>
-            <strong className="text-ink">Space bar</strong> sends a waiting move now — and when
-            you're playing alone, makes the computer move at once.
-          </p>
+          {onShortcuts && (
+            <p>
+              On a computer?{" "}
+              <button type="button" onClick={onShortcuts} className="font-semibold underline">
+                Keyboard shortcuts
+              </button>{" "}
+              (or press H).
+            </p>
+          )}
         </section>
       </div>
     </dialog>
+  );
+}
+
+/** An on/off switch with a title and a line of explanation. */
+function Toggle({
+  title,
+  note,
+  on,
+  onToggle,
+}: {
+  title: string;
+  note: string;
+  on: boolean;
+  onToggle(): void;
+}) {
+  return (
+    <section className="flex items-start justify-between gap-4">
+      <div>
+        <h3 className="font-display text-lg font-black leading-tight">{title}</h3>
+        <p className="text-sm text-ink/60">{note}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={title}
+        onClick={onToggle}
+        className={`relative mt-1 h-8 w-14 shrink-0 rounded-full transition-colors ${
+          on ? "bg-leaf" : "bg-ink/20"
+        }`}
+      >
+        <span
+          className={`absolute top-1 left-1 size-6 rounded-full bg-paper shadow transition-transform ${
+            on ? "translate-x-6" : ""
+          }`}
+        />
+      </button>
+    </section>
   );
 }

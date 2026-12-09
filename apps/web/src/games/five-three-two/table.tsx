@@ -1,8 +1,8 @@
-import { type FiveView, type Play, type Suit, trumpMaker } from "@fg/game-five-three-two";
+import { type FiveView, type Suit, suitOf, trumpMaker } from "@fg/game-five-three-two";
 import { type CSSProperties, useEffect, useState } from "react";
-import { CardBack, seatColor } from "../shared/cards";
+import { CardBack, SuitIcon, seatColor, suitText } from "../shared/cards";
 import { BigCard, FELT_H, FeltNote, TrumpBadge, TrumpPicker } from "../shared/felt";
-import { seatsAround, tableTrick } from "./logic";
+import { isCut, seatsAround, tableTrick } from "./logic";
 
 /** Face-down card width in a pull. */
 const FACE_DOWN_W = "5rem";
@@ -15,6 +15,8 @@ interface TableProps {
   canAct: boolean;
   onTrump(suit: Suit): void;
   onTake(index: number): void;
+  /** What's picked with the keyboard: a suit, or `take:<i>` for a face-down card. */
+  cursor?: string | null;
 }
 
 /**
@@ -48,12 +50,11 @@ export function Table(props: TableProps) {
   );
 }
 
-/** Where a seat's card lands, and where it slides in from. */
-const SPOTS = {
-  left: { card: "top-[16%] left-[5%] -rotate-6", tag: "top-0 left-[5%]", from: "-40px" },
-  right: { card: "top-[16%] right-[5%] rotate-6", tag: "top-0 right-[5%]", from: "-40px" },
-  bottom: { card: "bottom-[2%] left-1/2 -translate-x-1/2", tag: "", from: "70px" },
-} as const;
+/** Where the left and right players' name tags sit. */
+const TAGS = { left: "top-0 left-[5%]", right: "top-0 right-[5%]" } as const;
+
+/** How far each card in the trick sits along from the one before, in card widths. */
+const STEP = 0.55;
 
 /** How long a won trick stays on the felt before it's swept away for the next lead. */
 export const TRICK_SHOW_MS = 4500;
@@ -74,54 +75,105 @@ function useTrickSwept(view: FiveView): boolean {
   return showing && swept === key;
 }
 
-/** The trick being played — or, between tricks, the one just won, with its winner. */
+/**
+ * The trick being played — or, between tricks, the one just won, with its winner. The cards
+ * overlap in the order they were played, so the first (the suit to follow) is underneath
+ * at the left; each one still shows its rank and suit, with its player's name below. A
+ * trump played on another suit (a cut) flashes gold as it lands.
+ */
 function Trick({ view, me, nameOf }: TableProps) {
   const seats = seatsAround(view.seats, me);
   // The last trick of a round never sweeps: it waits for the player's tap (see index.tsx).
   const swept = useTrickSwept(view);
   const { plays, winner } = swept ? { plays: [], winner: null } : tableTrick(view);
   const waiting = view.phase === "play" ? view.seats[view.turn] : null;
-  const cardOf = (id: string): Play | undefined => plays.find((p) => p.by === id);
+  const n = view.seats.length;
+  // The pile is as wide as n cards stepped along; each card's left edge in % of that.
+  const span = 1 + STEP * (n - 1);
+  const leftOf = (i: number) => `${((i * STEP) / span) * 100}%`;
+  // A card slides in from its player's side of the table.
+  const from = (id: string) =>
+    id === seats.bottom
+      ? ["0px", "70px"]
+      : id === seats.left
+        ? ["-70px", "-10px"]
+        : ["70px", "-10px"];
+  const next = !winner && waiting && plays.length < n ? plays.length : null;
   return (
     <div className="absolute inset-0" data-trick={winner ? "done" : "live"}>
-      {(["left", "right", "bottom"] as const).map((spot) => {
+      {(["left", "right"] as const).map((spot) => {
         const id = seats[spot];
-        const play = cardOf(id);
-        const won = winner === id;
-        const turn = waiting === id && !play;
+        const turn = waiting === id && !plays.some((p) => p.by === id);
         return (
-          <div key={spot}>
-            {spot !== "bottom" && (
-              <span
-                className={`absolute z-10 flex max-w-[40%] items-center gap-1 rounded-full bg-black/30 px-2 py-0.5 text-sm font-bold ${SPOTS[spot].tag} ${
-                  turn ? "ring-2 ring-sun" : ""
-                }`}
-              >
-                <span className={`size-2.5 shrink-0 rounded-full ${seatColor(view.seats, id)}`} />
-                <span className="truncate">{nameOf(id)}</span>
-              </span>
-            )}
-            <div className={`absolute h-[58%] ${SPOTS[spot].card}`} data-spot={spot}>
-              {play ? (
-                <BigCard
-                  key={play.card}
-                  card={play.card}
-                  className={`h-full motion-safe:animate-card-in ${
-                    winner ? (won ? "ring-4 ring-sun" : "opacity-60") : ""
-                  }`}
-                  style={{ "--from-y": SPOTS[spot].from } as CSSProperties}
-                />
-              ) : (
-                <span
-                  className={`block aspect-[5/7] h-full rounded-xl border-2 border-dashed ${
-                    turn ? "border-sun motion-safe:animate-slot-glow" : "border-white/20"
-                  }`}
-                />
-              )}
-            </div>
-          </div>
+          <span
+            key={spot}
+            className={`absolute z-10 flex max-w-[40%] items-center gap-1 rounded-full bg-black/30 px-2 py-0.5 text-sm font-bold ${TAGS[spot]} ${
+              turn ? "ring-2 ring-sun" : ""
+            }`}
+          >
+            <span className={`size-2.5 shrink-0 rounded-full ${seatColor(view.seats, id)}`} />
+            <span className="truncate">{nameOf(id)}</span>
+          </span>
         );
       })}
+      <div className="absolute inset-x-0 top-[15%] bottom-0 flex justify-center">
+        <div className="relative h-full" style={{ aspectRatio: `${(5 / 7) * span} / 1.2` }}>
+          {plays.map((play, i) => {
+            const won = winner === play.by;
+            const cut = isCut(plays, i, view.trump);
+            const [fx, fy] = from(play.by);
+            return (
+              <div
+                key={play.card}
+                className="absolute top-0 h-[80%]"
+                style={{ left: leftOf(i), zIndex: i + 1, rotate: `${(i - (n - 1) / 2) * 4}deg` }}
+                data-trick-card={i}
+                data-cut={cut ? "" : undefined}
+              >
+                <BigCard
+                  card={play.card}
+                  className={`h-full motion-safe:animate-card-in ${
+                    winner
+                      ? won
+                        ? "ring-4 ring-sun"
+                        : "brightness-75"
+                      : cut
+                        ? "ring-3 ring-sun"
+                        : ""
+                  }`}
+                  style={{ "--from-x": fx, "--from-y": fy } as CSSProperties}
+                />
+                {cut && <CutFlash trump={view.trump} />}
+                <span
+                  className={`absolute top-[calc(100%+0.3rem)] left-0 flex items-center gap-1 rounded-full bg-black/35 px-1.5 py-0.5 text-xs font-bold whitespace-nowrap ${
+                    i < plays.length - 1 ? "max-w-[55%]" : "max-w-[110%]"
+                  }`}
+                >
+                  <span
+                    className={`size-2 shrink-0 rounded-full ${seatColor(view.seats, play.by)}`}
+                  />
+                  <span className="truncate">{nameOf(play.by)}</span>
+                </span>
+                {i === 0 && (
+                  <span className="absolute -top-3 left-1 z-10 flex items-center gap-0.5 rounded-full bg-white px-2 py-0.5 text-xs font-black text-ink shadow ring-1 ring-ink/15">
+                    Led
+                    <SuitIcon
+                      suit={suitOf(play.card)}
+                      className={`size-3 ${suitText(suitOf(play.card))}`}
+                    />
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          {next !== null && (
+            <span
+              className="absolute top-0 block aspect-[5/7] h-[80%] rounded-xl border-2 border-dashed border-sun motion-safe:animate-slot-glow"
+              style={{ left: leftOf(next), zIndex: 0 }}
+            />
+          )}
+        </div>
+      </div>
       {winner && (
         <span
           className={`absolute -top-2.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-1 font-display text-lg font-black whitespace-nowrap shadow-xl ring-4 motion-safe:animate-banner-pop ${
@@ -137,8 +189,24 @@ function Trick({ view, me, nameOf }: TableProps) {
   );
 }
 
+/** A cut: gold rings pulse out from the card as it lands, and a "Cut!" tag pops up. */
+function CutFlash({ trump }: { trump: Suit | null }) {
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-1 rounded-2xl border-4 border-sun opacity-0 motion-safe:animate-cut-ring"
+      />
+      <span className="absolute -top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-sun px-2 py-0.5 font-display text-xs font-black whitespace-nowrap text-ink shadow-lg ring-2 ring-white motion-safe:animate-banner-pop motion-safe:[animation-delay:250ms]">
+        ✂ Cut!
+        {trump && <SuitIcon suit={trump} className={`size-3.5 ${suitText(trump)}`} />}
+      </span>
+    </>
+  );
+}
+
 /** The trump choice: suit buttons for the 5-player, a waiting note for the others. */
-function TrumpChoice({ view, me, nameOf, canAct, onTrump }: TableProps) {
+function TrumpChoice({ view, me, nameOf, canAct, onTrump, cursor }: TableProps) {
   const maker = trumpMaker(view);
   if (maker !== me) {
     return (
@@ -148,11 +216,11 @@ function TrumpChoice({ view, me, nameOf, canAct, onTrump }: TableProps) {
       />
     );
   }
-  return <TrumpPicker cards={view.hand} canAct={canAct} onTrump={onTrump} />;
+  return <TrumpPicker cards={view.hand} canAct={canAct} onTrump={onTrump} highlight={cursor} />;
 }
 
 /** A pull: the short player's cards face down, for the taker to pick one; then the give-back. */
-function PullArea({ view, me, nameOf, canAct, onTake }: TableProps) {
+function PullArea({ view, me, nameOf, canAct, onTake, cursor }: TableProps) {
   const pull = view.pull;
   if (!pull) return null;
   const mine = pull.taker === me;
@@ -183,7 +251,11 @@ function PullArea({ view, me, nameOf, canAct, onTake }: TableProps) {
                 disabled={!mine || !canAct}
                 onClick={() => onTake(i)}
                 aria-label={`Face-down card ${i + 1}`}
-                className="absolute top-0 touch-manipulation transition hover:-translate-y-2 disabled:cursor-default disabled:hover:translate-y-0"
+                className={`absolute top-0 touch-manipulation rounded-lg transition hover:-translate-y-2 disabled:cursor-default disabled:hover:translate-y-0 ${
+                  cursor === `take:${i}`
+                    ? "-translate-y-2 outline-4 outline-offset-2 outline-sun"
+                    : ""
+                }`}
                 style={{
                   width: FACE_DOWN_W,
                   left: `calc(50% + ${k} * ${step} - ${FACE_DOWN_W} / 2)`,

@@ -512,4 +512,11 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   *Accept:* `pnpm test:browser` passes.
 - **M28 — 5-3-2 Hard looks ahead.** Hard guesses the hidden cards many times (consistent with what's been seen, including suits someone has shown they're out of), plays each candidate card out to the end of the hand with Medium's rules, and picks the best on average, counting tricks against each player's target.
   *Accept:* Hard clearly beats two Mediums over many simulated matches (it only just does today: +0.8 against −0.4 a match).
+- **M29 — Quicker play for players who know the games.**
+  - **Quick play** (Settings): one tap plays (no Confirm), dice roll themselves, and when there's only one thing you can do (pass when nothing fits, the only card or move) it's done for you. The Undo bar still follows Undo time.
+  - **Keyboard shortcuts**: ← → pick, Enter play, R roll, P pass, 1/2 die, U undo, Space send now; H shows them.
+  - **Home**: game tiles come alive on hover (cards shuffle, dice roll, tokens hop); "Back to Qwixx" instead of "Back to room KQRT"; "Play now" asks Easy / Medium / Hard first.
+  - **5-3-2**: the round's last trick stays 4.5 s with each player's result over the felt and "Deal round N" already in the action bar; the score card no longer pops up after each round. The hand is always ♠ ♥ ♣ ♦ with trumps marked (blue border, ★). The trick is a pile in playing order, the first card marked "Led"; a cut (trump on another suit) flashes gold.
+  - **Qwixx**: every player's score (yours first) in one Scores list under your sheet, for easy comparison.
+  *Accept:* lint, typecheck, unit tests and `pnpm test:browser` pass (new `quick-play.browser.ts`).
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.

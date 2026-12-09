@@ -79,3 +79,21 @@ export function hintFor(
   }
   return markProblem(state, me, color, n) ?? "Tap a highlighted number, or Pass";
 }
+
+/**
+ * Quick play: the move to make for `me` without asking, if there's one. Rolling when it's
+ * your roll, and passing when no box can take the dice (the only thing left to do). Never
+ * a cross: which box to cross, or whether to cross at all, is always the player's call.
+ */
+export function quickMove(
+  state: QwixxState,
+  me: string,
+  legal: Map<string, QwixxAction>,
+): QwixxAction | null {
+  if (!state.seats.includes(me)) return null;
+  if (state.phase === "roll") return activePlayer(state) === me ? { type: "roll" } : null;
+  if (legal.size > 0 || !state.dice) return null;
+  if (state.phase === "white" && !state.whiteSubmitted.includes(me)) return { type: "passWhite" };
+  if (state.phase === "color" && activePlayer(state) === me) return { type: "passColor" };
+  return null;
+}

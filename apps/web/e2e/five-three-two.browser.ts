@@ -47,11 +47,6 @@ async function move(p: Page): Promise<boolean> {
     await down.click();
     return true;
   }
-  const scores = p.getByRole("button", { name: "Scores ▶" });
-  if (await scores.isVisible()) {
-    await scores.click();
-    return true;
-  }
   const deal = p.getByRole("button", { name: /^Deal round/ });
   if (await deal.isVisible()) {
     await deal.click();

@@ -1,7 +1,7 @@
 import { createTestCtx } from "@fg/engine";
 import { type QwixxState, qwixx, type Sheet } from "@fg/game-qwixx";
 import { describe, expect, it } from "vitest";
-import { hintFor, legalCells } from "./legal";
+import { hintFor, legalCells, quickMove } from "./legal";
 
 const ctx = createTestCtx(3);
 const [A, B] = ["asha", "ravi"];
@@ -76,5 +76,37 @@ describe("hintFor", () => {
   it("explains a locked row", () => {
     const s = { ...rolledWith(4, 5), lockedRows: ["red" as const] };
     expect(hintFor(s, B, "red", 9, nameOf)).toBe("The red row is locked");
+  });
+});
+
+describe("quickMove", () => {
+  it("rolls only for the player whose roll it is", () => {
+    const s = qwixx.setup([A, B], ctx);
+    expect(quickMove(s, A, new Map())).toEqual({ type: "roll" });
+    expect(quickMove(s, B, new Map())).toBeNull();
+  });
+
+  it("never crosses off for you while a box could take the dice", () => {
+    const s = rolledWith(4, 5);
+    expect(quickMove(s, B, legalCells(s, B))).toBeNull();
+  });
+
+  it("passes when no box can take the dice, once", () => {
+    const s = rolledWith(4, 5);
+    expect(quickMove(s, B, new Map())).toEqual({ type: "passWhite" });
+    const passed = qwixx.apply(s, { type: "passWhite" }, B, ctx);
+    expect(quickMove(passed, B, new Map())).toBeNull();
+  });
+
+  it("passes the colored dice only for the active player", () => {
+    let s = rolledWith(4, 5);
+    s = qwixx.apply(s, { type: "passWhite" }, A, ctx);
+    s = qwixx.apply(s, { type: "passWhite" }, B, ctx);
+    expect(quickMove(s, A, new Map())).toEqual({ type: "passColor" });
+    expect(quickMove(s, B, new Map())).toBeNull();
+  });
+
+  it("does nothing for someone watching", () => {
+    expect(quickMove(qwixx.setup([A, B], ctx), "kiran", new Map())).toBeNull();
   });
 });

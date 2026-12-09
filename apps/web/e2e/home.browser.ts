@@ -122,6 +122,7 @@ test("Space makes the computer move now when playing alone", async ({ browser })
   await asha.getByRole("textbox", { name: "Your name" }).fill("Asha");
   await asha.locator("[data-game-tile=qwixx]").click();
   await asha.getByRole("button", { name: /^Play now/ }).click();
+  await asha.locator("[data-level=medium]").click();
   await asha.waitForURL(/\/room\/[A-Z]{4}$/);
   // First time playing Qwixx on this phone: the walkthrough opens. Skip it.
   await asha.getByRole("button", { name: "Skip" }).click();
@@ -147,6 +148,12 @@ test("tapping a game offers solo with computers or a room to wait in", async ({ 
   // Solo: the room fills with computers and the game starts on its own.
   await asha.locator("[data-game-tile=fivethreetwo]").click();
   await asha.getByRole("button", { name: /^Play now/ }).click();
+  // "Play now" asks how good the computers should be; Back returns to the two choices.
+  await expect(asha.getByText("How good should the computers be?")).toBeVisible();
+  await asha.getByRole("button", { name: "← Back" }).click();
+  await expect(asha.getByRole("button", { name: /^Wait for family/ })).toBeVisible();
+  await asha.getByRole("button", { name: /^Play now/ }).click();
+  await asha.locator("[data-level=hard]").click();
   await asha.waitForURL(/\/room\/[A-Z]{4}$/);
   await expect(asha.locator("[data-hand] button").first()).toBeVisible({ timeout: 10_000 });
   await expect(asha.locator("[data-game-panel]")).toHaveCount(0);

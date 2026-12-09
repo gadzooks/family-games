@@ -6,15 +6,10 @@ import {
   type Play,
   type RoundResult,
   type Suit,
+  suitOf,
 } from "@fg/game-five-three-two";
 
 // Pure helpers for the 5-3-2 screen (kept out of the components so they can be tested).
-
-/** Hand order: trumps first (so they sit together), then the rest alternating colours. */
-export function handSuits(trump: Suit | null): Suit[] {
-  const base: Suit[] = ["S", "H", "C", "D"];
-  return trump ? [trump, ...base.filter((s) => s !== trump)] : base;
-}
 
 /**
  * Where each player sits around the table from `me`'s point of view. Play goes to the
@@ -41,6 +36,17 @@ export function lastTrick(view: FiveView): { plays: Play[]; winner: string } | n
 export function tableTrick(view: FiveView): { plays: Play[]; winner: string | null } {
   const done = lastTrick(view);
   return done ?? { plays: view.trick, winner: null };
+}
+
+/**
+ * Is the `i`th card of a trick a cut: a trump played on a trick led in another suit
+ * (because that player had none of the led suit)?
+ */
+export function isCut(plays: readonly Play[], i: number, trump: Suit | null): boolean {
+  const lead = plays[0];
+  const play = plays[i];
+  if (!trump || !lead || !play || i === 0) return false;
+  return suitOf(play.card) === trump && suitOf(lead.card) !== trump;
 }
 
 /** How many pulls `taker` still has to make (this one included). */

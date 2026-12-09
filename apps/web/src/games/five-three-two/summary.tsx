@@ -2,7 +2,7 @@ import { type FiveView, leaders } from "@fg/game-five-three-two";
 import { useEffect, useRef } from "react";
 import { Button } from "../../components/ui";
 import { seatColor } from "../shared/cards";
-import { signed } from "./logic";
+import { signed, tableTrick } from "./logic";
 
 /** Green for a plus, red for a minus. */
 const tone = (n: number) => (n > 0 ? "text-leaf" : n < 0 ? "text-berry" : "text-ink/60");
@@ -63,6 +63,60 @@ export function RoundSummary({ view, nameOf }: { view: FiveView; nameOf(id: stri
         })}
       </ul>
     </section>
+  );
+}
+
+/**
+ * Laid over the bottom of the felt while the round's last trick is still showing: who
+ * took it, and each player's tricks against their target with the round's score.
+ */
+export function RoundStrip({
+  view,
+  me,
+  nameOf,
+}: {
+  view: FiveView;
+  me: string;
+  nameOf(id: string): string;
+}) {
+  const last = view.lastRound;
+  if (!last) return null;
+  const { winner } = tableTrick(view);
+  return (
+    <div
+      className="absolute inset-x-2 bottom-2 flex flex-col gap-1.5 rounded-2xl bg-ink/80 px-3 py-2 text-paper shadow-lg backdrop-blur-sm motion-safe:animate-undo-in"
+      data-round-strip=""
+    >
+      <p className="text-center text-sm font-semibold text-paper/80">
+        End of round {last.round}
+        {winner && ` · ${winner === me ? "You" : nameOf(winner)} took the last trick`}
+      </p>
+      <ul className="flex justify-around gap-2">
+        {view.seats.map((id) => {
+          const score = last.scores[id] ?? 0;
+          return (
+            <li key={id} className="flex min-w-0 flex-col items-center leading-tight">
+              <span className="flex max-w-full items-center gap-1 truncate text-sm font-bold">
+                <span className={`size-2.5 shrink-0 rounded-full ${seatColor(view.seats, id)}`} />
+                {nameOf(id)}
+              </span>
+              <span className="tabular-nums">
+                <span className="text-paper/70">
+                  {last.tricks[id] ?? 0}/{last.targets[id] ?? 0}
+                </span>{" "}
+                <span
+                  className={`font-display text-lg font-black ${
+                    score > 0 ? "text-leaf" : score < 0 ? "text-[#ff8fa8]" : "text-paper"
+                  }`}
+                >
+                  {signed(score)}
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

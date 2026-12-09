@@ -75,10 +75,13 @@ export function TrumpPicker({
   cards,
   canAct,
   onTrump,
+  highlight = null,
 }: {
   cards: readonly Card[];
   canAct: boolean;
   onTrump(suit: Suit): void;
+  /** The suit picked with the keyboard (← →), outlined. */
+  highlight?: string | null;
 }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2">
@@ -93,7 +96,9 @@ export function TrumpPicker({
               disabled={!canAct}
               onClick={() => onTrump(suit)}
               aria-label={`${SUIT_NAMES[suit]} (${n} in your hand)`}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-white shadow-md ring-2 ring-white/60 transition active:scale-95 disabled:opacity-50"
+              className={`flex items-center justify-center gap-2 rounded-2xl bg-white shadow-md ring-2 ring-white/60 transition active:scale-95 disabled:opacity-50 ${
+                highlight === suit ? "outline-4 outline-offset-2 outline-sun" : ""
+              }`}
               data-trump-choice={suit}
             >
               <SuitIcon suit={suit} className={`size-[min(2.75rem,60%)] ${suitText(suit)}`} />

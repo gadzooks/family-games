@@ -48,11 +48,14 @@ export function Hand({
   onSelect,
   aceHigh = false,
   suits,
+  trump = null,
 }: {
   cards: Card[];
   /** Fan order (see fanOrder): Aces high, and the suit order, e.g. trumps first. */
   aceHigh?: boolean;
   suits?: readonly Suit[];
+  /** Trumps, if the game has them: those cards get a blue border and a ★. */
+  trump?: Suit | null;
   /** Cards that could go on the table right now. */
   playable: Card[];
   /** play: your turn; give: you owe someone a card; idle: nothing to do. */
@@ -80,6 +83,7 @@ export function Hand({
         const up = mode === "play" && playable.includes(card);
         const dim = mode === "play" && !up;
         const isSelected = selected === card;
+        const isTrump = trump !== null && suitOf(card) === trump;
         const k = i - mid;
         const drop = mid > 0 ? (k * k * ARC_DROP_PX) / (mid * mid) : 0;
         const lift = isSelected ? SELECT_PX : up ? LIFT_PX : 0;
@@ -94,7 +98,7 @@ export function Hand({
             key={card}
             disabled={!tappable}
             aria-pressed={isSelected}
-            aria-label={`${cardName(card)}${up ? ", playable" : ""}`}
+            aria-label={`${cardName(card)}${isTrump ? " (trumps)" : ""}${up ? ", playable" : ""}`}
             onClick={() => onSelect(card)}
             style={style}
             className={`absolute bottom-1 touch-manipulation rounded-lg transition-transform duration-150 ${
@@ -106,8 +110,16 @@ export function Hand({
               card={card}
               className={`${
                 isSelected ? "ring-3 ring-ink" : up ? "shadow-lg shadow-sun/60 ring-3 ring-sun" : ""
-              } ${dim ? "brightness-[0.88]" : ""}`}
+              } ${dim ? "brightness-[0.88]" : ""} ${isTrump ? "inset-ring-[3px] inset-ring-lake" : ""}`}
             />
+            {isTrump && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-lake text-[0.7rem] text-white shadow ring-2 ring-white"
+              >
+                ★
+              </span>
+            )}
           </button>
         );
       })}

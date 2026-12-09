@@ -1,7 +1,7 @@
 import { createTestCtx } from "@fg/engine";
 import { type FiveState, fiveThreeTwo as game, roleOrder } from "@fg/game-five-three-two";
 import { describe, expect, it } from "vitest";
-import { fiveEvents, handSuits, lastTrick, seatsAround, signed, tableTrick } from "./logic";
+import { fiveEvents, isCut, lastTrick, seatsAround, signed, tableTrick } from "./logic";
 
 const P = ["asha", "ravi", "kiran"];
 const ctx = createTestCtx(5);
@@ -12,9 +12,48 @@ function playing(): FiveState {
 }
 
 describe("5-3-2 screen helpers", () => {
-  it("puts trumps first in the hand", () => {
-    expect(handSuits(null)).toEqual(["S", "H", "C", "D"]);
-    expect(handSuits("C")).toEqual(["C", "S", "H", "D"]);
+  it("calls a trump on a trick led in another suit a cut", () => {
+    expect(isCut([{ by: "a", card: "H5" }], 0, "S")).toBe(false); // the lead is never a cut
+    expect(
+      isCut(
+        [
+          { by: "a", card: "H5" },
+          { by: "b", card: "S2" },
+        ],
+        1,
+        "S",
+      ),
+    ).toBe(true);
+    expect(
+      isCut(
+        [
+          { by: "a", card: "S5" },
+          { by: "b", card: "S2" },
+        ],
+        1,
+        "S",
+      ),
+    ).toBe(false);
+    expect(
+      isCut(
+        [
+          { by: "a", card: "H5" },
+          { by: "b", card: "D2" },
+        ],
+        1,
+        "S",
+      ),
+    ).toBe(false);
+    expect(
+      isCut(
+        [
+          { by: "a", card: "H5" },
+          { by: "b", card: "S2" },
+        ],
+        1,
+        null,
+      ),
+    ).toBe(false);
   });
 
   it("seats the next player on your right", () => {

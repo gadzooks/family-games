@@ -16,10 +16,13 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Confetti } from "../../components/confetti";
 import { Button } from "../../components/ui";
+import { useAutoAction } from "../../hooks/use-auto-action";
 import { useDoubleTap } from "../../hooks/use-double-tap";
+import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
+import { useQuickPlay } from "../../hooks/use-quick-play";
 import { useRoom } from "../../store/room";
 import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
-import { cardLabel, SUIT_GLYPH, seatColor } from "../shared/cards";
+import { cardLabel, SUIT_GLYPH, SUITS, type Suit, seatColor } from "../shared/cards";
 import { Hand } from "../shared/hand";
 import type { GameProps } from "../types";
 import { handSuits, type MendiEvent, mendiEvents, myTeam, tableTrick, teamName } from "./logic";
@@ -39,6 +42,7 @@ export function MendiBoard({
   canAct,
   readOnly,
   sendAction,
+  quickPlay,
 }: GameProps<MendiView, MendiAction>) {
   const realName = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
   const nameOf = (id: string) => (id === me && !readOnly ? "You" : realName(id));
@@ -67,7 +71,8 @@ export function MendiBoard({
       );
       return;
     }
-    const first = doubleTap(card);
+    // Quick play: one tap is enough.
+    const first = quickPlay ? card : doubleTap(card);
     if (first !== null && playable.includes(first)) {
       send({ type: "play", card: first });
       return;
@@ -90,6 +95,35 @@ export function MendiBoard({
   const [scoresOpen, setScoresOpen] = useScoreCard(view);
   const choosing = view.phase === "trump" && trumpMaker(view) === me;
   const handMode = !canAct ? "idle" : myTurn ? "play" : choosing ? "give" : "idle";
+
+  // Quick play: when there's only one card you could play, it goes.
+  const [onlyCard] = playable;
+  const auto =
+    quickPlay && canAct && playable.length === 1 && onlyCard
+      ? ({ type: "play", card: onlyCard } as const)
+      : null;
+  useAutoAction(JSON.stringify(view), auto, (a) => sendAction(a, { forced: true }));
+
+  // Keyboard: ← → go through the suits (choosing trumps) or the cards you could play;
+  // Enter does it, or deals the next hand.
+  const onTable = choosing && canAct;
+  const [rawCursor, setCursor] = useState<string | null>(null);
+  const cursor = onTable && rawCursor ? rawCursor : null;
+  useGameKeys(
+    {
+      ...(onTable
+        ? cursorKeys<string>(SUITS, cursor, setCursor)
+        : cursorKeys(playable, pick, setPick)),
+      enter: () => {
+        if (onTable && cursor) send({ type: "trump", suit: cursor as Suit });
+        else if (pick) send({ type: "play", card: pick });
+        else if (view.phase === "handOver" && seated && !view.ready.includes(me)) {
+          send({ type: "ready" });
+        }
+      },
+    },
+    canAct && !readOnly,
+  );
 
   return (
     <div className="-mt-3 flex flex-col gap-2.5">
@@ -115,6 +149,7 @@ export function MendiBoard({
           canAct={canAct}
           onTrump={(suit) => send({ type: "trump", suit })}
           onScores={() => setScoresOpen(true)}
+          cursor={cursor}
         />
       )}
       <ActionBar
@@ -271,6 +306,8 @@ function ActionBar({
   send(a: MendiAction): void;
   onCancel(): void;
 }) {
+  // Quick play plays on one tap, so the hints say "Tap".
+  const tap = useQuickPlay() ? "Tap" : "Double-tap";
   const maker = trumpMaker(view);
   const yourMove =
     !readOnly &&
@@ -286,7 +323,7 @@ function ActionBar({
   if (pick) {
     return line(
       `Play ${cardLabel(pick)}?`,
-      "or double-tap next time",
+      tap === "Tap" ? "Enter plays it" : "or double-tap next time",
       <>
         <SmallButton onClick={onCancel}>Change</SmallButton>
         <SmallButton primary disabled={!canAct} onClick={() => send({ type: "play", card: pick })}>
@@ -328,7 +365,7 @@ function ActionBar({
         view.trick.length === 0 ? "Your lead" : "Your turn",
         led
           ? `Follow ${SUIT_GLYPH[suitOf(led.card)]} if you can`
-          : (pileNote ?? "Double-tap any card to lead"),
+          : (pileNote ?? `${tap} any card to lead`),
       );
     }
     case "handOver": {

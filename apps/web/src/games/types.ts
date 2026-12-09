@@ -26,6 +26,11 @@ export interface GameProps<View = unknown, Action = unknown> {
    * it goes out at once, without the Undo bar.
    */
   sendAction(action: Action, opts?: { forced?: boolean }): void;
+  /**
+   * Quick play is on (Settings): one tap plays with no Confirm, dice roll themselves, and
+   * a move that's the only one left is made for you. Always false when read-only.
+   */
+  quickPlay: boolean;
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: heterogeneous map of game components.

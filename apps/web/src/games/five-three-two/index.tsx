@@ -10,14 +10,17 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Confetti } from "../../components/confetti";
 import { Button } from "../../components/ui";
+import { useAutoAction } from "../../hooks/use-auto-action";
 import { useDoubleTap } from "../../hooks/use-double-tap";
+import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
+import { useQuickPlay } from "../../hooks/use-quick-play";
 import { useRoom } from "../../store/room";
 import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
-import { cardLabel, SUIT_GLYPH, seatColor } from "../shared/cards";
+import { cardLabel, SUIT_GLYPH, SUITS, type Suit, seatColor } from "../shared/cards";
 import { Hand } from "../shared/hand";
 import type { GameProps } from "../types";
-import { type FiveEvent, fiveEvents, handSuits, pullsLeft, tableTrick } from "./logic";
-import { RoundSummary, ScoreCard } from "./summary";
+import { type FiveEvent, fiveEvents, pullsLeft, tableTrick } from "./logic";
+import { RoundStrip, RoundSummary, ScoreCard } from "./summary";
 import { Table } from "./table";
 
 type Pick = { kind: "play" | "give"; card: Card };
@@ -33,6 +36,7 @@ export function FiveBoard({
   canAct,
   readOnly,
   sendAction,
+  quickPlay,
 }: GameProps<FiveView, FiveAction>) {
   const realName = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
   const nameOf = (id: string) => (id === me && !readOnly ? "You" : realName(id));
@@ -71,7 +75,8 @@ export function FiveBoard({
       return;
     }
     const kind = iGive ? "give" : "play";
-    const first = doubleTap(card);
+    // Quick play: one tap is enough.
+    const first = quickPlay ? card : doubleTap(card);
     if (first !== null && lit.includes(first)) {
       send({ type: kind, card: first });
       return;
@@ -94,6 +99,44 @@ export function FiveBoard({
   const choosing = view.phase === "trump" && view.seats[(view.dealer + 1) % 3] === me;
   const handMode = !canAct ? "idle" : myTurn || iGive ? "play" : choosing ? "give" : "idle";
 
+  // Quick play: when there's only one card you could play (or give back), it goes.
+  const [onlyCard] = lit;
+  const auto =
+    quickPlay && canAct && lit.length === 1 && onlyCard
+      ? ({ type: iGive ? "give" : "play", card: onlyCard } as const)
+      : null;
+  useAutoAction(JSON.stringify(view), auto, (a) => sendAction(a, { forced: true }));
+
+  // Keyboard: ← → go through the suits (choosing trumps), the face-down cards (taking one)
+  // or the cards you could play or give; Enter does it, or deals the next round.
+  const taking = seated && pull?.taker === me && pull.stage === "take" && !pull.taken;
+  const onTable = (choosing || taking) && canAct;
+  const options: string[] = !canAct
+    ? []
+    : choosing
+      ? [...SUITS]
+      : taking
+        ? Array.from({ length: pull?.cardsDown ?? 0 }, (_, i) => `take:${i}`)
+        : lit;
+  const [rawCursor, setCursor] = useState<string | null>(null);
+  const cursor = onTable && rawCursor && options.includes(rawCursor) ? rawCursor : null;
+  useGameKeys(
+    {
+      ...cursorKeys(options, onTable ? cursor : (pick?.card ?? null), (x) =>
+        onTable ? setCursor(x) : setPick(x ? { kind: iGive ? "give" : "play", card: x } : null),
+      ),
+      enter: () => {
+        if (choosing && cursor) send({ type: "trump", suit: cursor as Suit });
+        else if (taking && cursor) send({ type: "take", index: Number(cursor.slice(5)) });
+        else if (pick) send({ type: pick.kind, card: pick.card });
+        else if (view.phase === "roundOver" && seated && !view.ready.includes(me)) {
+          send({ type: "ready" });
+        }
+      },
+    },
+    canAct && !readOnly,
+  );
+
   return (
     <div className="-mt-3 flex flex-col gap-2.5">
       {celebration && (
@@ -103,12 +146,13 @@ export function FiveBoard({
       {showSummary ? (
         <RoundSummary view={view} nameOf={nameOf} />
       ) : holding ? (
-        // The round's last trick stays on the felt until the player taps to see the scores.
+        // The round's last trick stays on the felt for a few seconds (or until tapped), with
+        // the round's results laid over its bottom edge; the Deal button is already in the bar.
         <button
           type="button"
           onClick={releaseHold}
           aria-label="Last trick — tap to see the scores"
-          className="block w-full touch-manipulation text-left"
+          className="relative block w-full touch-manipulation text-left"
           data-last-trick=""
         >
           <Table
@@ -119,6 +163,7 @@ export function FiveBoard({
             onTrump={() => {}}
             onTake={() => {}}
           />
+          <RoundStrip view={view} me={me} nameOf={nameOf} />
         </button>
       ) : (
         <Table
@@ -128,6 +173,7 @@ export function FiveBoard({
           canAct={canAct}
           onTrump={(suit) => send({ type: "trump", suit })}
           onTake={(index) => send({ type: "take", index })}
+          cursor={cursor}
         />
       )}
       <ActionBar
@@ -140,8 +186,6 @@ export function FiveBoard({
         nameOf={nameOf}
         send={send}
         onCancel={() => setPick(null)}
-        holding={holding}
-        onSeeScores={releaseHold}
       />
       {!showSummary && !holding && (
         <Hand
@@ -151,7 +195,7 @@ export function FiveBoard({
           selected={pick?.card ?? null}
           onSelect={tapOwn}
           aceHigh
-          suits={handSuits(view.trump)}
+          trump={view.trump}
         />
       )}
       <Dock view={view} me={me} nameOf={nameOf} onScores={() => setScoresOpen(true)} />
@@ -161,10 +205,13 @@ export function FiveBoard({
 
 // ---------------------------------------------------------------------------
 
+/** How long the round's last trick stays on the felt before the full summary replaces it. */
+const LAST_TRICK_MS = 4500;
+
 /**
- * When a round ends while we're watching, keep its last trick on the felt until the player
- * taps to move on (a reload or late join goes straight to the scores). Client-only: the
- * server is already in `roundOver`, this just delays what we draw.
+ * When a round ends while we're watching, keep its last trick on the felt for a few
+ * seconds, or until the player taps it (a reload or late join goes straight to the
+ * scores). Client-only: the server is already in `roundOver`, this just delays what we draw.
  */
 function useLastTrickHold(view: FiveView): [boolean, () => void] {
   const [prevPhase, setPrevPhase] = useState(view.phase);
@@ -176,12 +223,17 @@ function useLastTrickHold(view: FiveView): [boolean, () => void] {
     if (prevPhase === "play" && view.phase === "roundOver") setHeldRound(view.round);
   }
   const holding = heldRound === view.round && view.phase === "roundOver";
+  useEffect(() => {
+    if (!holding) return;
+    const t = setTimeout(() => setHeldRound(null), LAST_TRICK_MS);
+    return () => clearTimeout(t);
+  }, [holding]);
   return [holding, () => setHeldRound(null)];
 }
 
 /**
- * The score card opens by itself once at the end of each round (and of the game) — after
- * the last trick has been dismissed.
+ * The score card opens by itself once, at the end of the game. After a round the summary
+ * already shows the scores, and a pop-up there would only cover the Deal button.
  */
 function useScoreCard(view: FiveView, holding: boolean): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(false);
@@ -191,7 +243,7 @@ function useScoreCard(view: FiveView, holding: boolean): [boolean, (open: boolea
     if (holding) return;
     if (ended !== seen.current) {
       seen.current = ended;
-      if (ended !== 0) setOpen(true);
+      if (ended === -1) setOpen(true);
     }
   }, [ended, holding]);
   return [open, setOpen];
@@ -312,8 +364,6 @@ function ActionBar({
   nameOf,
   send,
   onCancel,
-  holding,
-  onSeeScores,
 }: {
   view: FiveView;
   me: string;
@@ -324,10 +374,9 @@ function ActionBar({
   nameOf(id: string): string;
   send(a: FiveAction): void;
   onCancel(): void;
-  /** The round's last trick is still on the felt, waiting for a tap. */
-  holding: boolean;
-  onSeeScores(): void;
 }) {
+  // Quick play plays on one tap, so the hints say "Tap".
+  const tap = useQuickPlay() ? "Tap" : "Double-tap";
   const pull = view.pull;
   const maker = view.seats[(view.dealer + 1) % view.seats.length] as string;
   const yourMove =
@@ -346,7 +395,11 @@ function ActionBar({
     const to = pull ? nameOf(pull.victim) : "";
     return line(
       pick.kind === "play" ? `Play ${cardLabel(pick.card)}?` : `Give ${cardLabel(pick.card)}?`,
-      pick.kind === "play" ? "or double-tap next time" : `back to ${to}`,
+      pick.kind === "play"
+        ? tap === "Tap"
+          ? "Enter plays it"
+          : "or double-tap next time"
+        : `back to ${to}`,
       <>
         <SmallButton onClick={onCancel}>Change</SmallButton>
         <SmallButton
@@ -357,21 +410,6 @@ function ActionBar({
           {pick.kind === "play" ? "✓ Play" : "🎁 Give"}
         </SmallButton>
       </>,
-    );
-  }
-
-  if (holding) {
-    const { winner } = tableTrick(view);
-    return line(
-      winner
-        ? winner === me
-          ? "You won the last trick"
-          : `${nameOf(winner)} won the last trick`
-        : "Round over",
-      "Tap the table or the button when you're ready",
-      <SmallButton primary onClick={onSeeScores}>
-        Scores ▶
-      </SmallButton>,
     );
   }
 
@@ -394,7 +432,7 @@ function ActionBar({
               `Take a card from ${nameOf(pull.victim)}`,
               `You won extra tricks · ${extra} card${extra > 1 ? "s" : ""} to take`,
             )
-          : line(`Give ${nameOf(pull.victim)} a card back`, "Double-tap a glowing card");
+          : line(`Give ${nameOf(pull.victim)} a card back`, `${tap} a glowing card`);
       }
       if (pull.victim === me) {
         return line(`${nameOf(pull.taker)} is taking a card`, "You were short last round");
@@ -415,7 +453,7 @@ function ActionBar({
       const led = view.trick[0];
       return line(
         view.trick.length === 0 ? "Your lead" : "Your turn",
-        led ? `Follow ${SUIT_GLYPH[suitOf(led.card)]} if you can` : "Double-tap any card to lead",
+        led ? `Follow ${SUIT_GLYPH[suitOf(led.card)]} if you can` : `${tap} any card to lead`,
       );
     }
     case "roundOver": {
