@@ -43,6 +43,7 @@ import {
   teamName,
   winLine,
 } from "./logic";
+import { PokerChip } from "./poker-chip";
 
 /**
  * Connect 5 for a phone: the 10×10 board (as big as the screen allows), a one-line action
@@ -188,13 +189,19 @@ export function ConnectFiveBoard({
 
 // ---------------------------------------------------------------------------
 
-/** The board's side: the full width, but never so tall that the hand drops off screen. */
-const BOARD_SIZE = "min(100%, calc(100dvh - 22.5rem))";
+/**
+ * The board looks like the family's printed sheet: white paper, thin black grid lines, the
+ * rank at top-left and the suit at bottom-right, poker-chip rings on the free corners, and
+ * the two Jack reminders printed above and below. Paper is a little taller than wide (room
+ * for the reminders); its width is capped so the hand never drops off screen.
+ */
+const PAPER_RATIO = 100 / 109;
+const BOARD_WIDTH = `min(100%, calc((100dvh - 22.5rem) * ${PAPER_RATIO}))`;
 
 /**
- * The board: 100 little cards in a grid, chips on top, finished lines drawn through their
- * chips. `lit`: spaces the picked card can go (or chips it can lift); `hint`: spaces a
- * plain card in your hand fits, shown softly while nothing is picked.
+ * The board: 100 printed spaces, chips on top, finished lines drawn through their chips.
+ * `lit`: spaces the picked card can go (or chips it can lift); `hint`: spaces a plain card
+ * in your hand fits, shown softly while nothing is picked.
  */
 function Board({
   view,
@@ -214,11 +221,12 @@ function Board({
   return (
     <section
       aria-label="Board"
-      className="@container relative mx-auto aspect-square rounded-2xl bg-gradient-to-br from-c5-board to-c5-board-dark p-[1.5%] shadow-[0_10px_30px_-12px_rgb(0_0_0/0.5)]"
-      style={{ width: BOARD_SIZE }}
+      className="@container relative mx-auto flex flex-col bg-white px-[2%] py-[5.5%] shadow-[0_8px_24px_-10px_rgb(0_0_0/0.45)]"
+      style={{ width: BOARD_WIDTH, aspectRatio: PAPER_RATIO }}
       data-c5-board=""
     >
-      <div className="relative grid size-full grid-cols-10 grid-rows-10 gap-[0.4%]">
+      <Reminder className="top-[1.2%]">One-eyed Jacks remove</Reminder>
+      <div className="relative grid aspect-square w-full grid-cols-10 grid-rows-10 gap-px border border-ink bg-ink">
         {Array.from({ length: CELLS }, (_, cell) => {
           const card = BOARD[cell] ?? null;
           const chip = view.chips[cell] ?? null;
@@ -234,49 +242,72 @@ function Board({
               data-cell={cell}
               data-chip={chip ?? undefined}
               data-lit={isLit || undefined}
-              className={`relative flex touch-manipulation flex-col items-center justify-center rounded-[14%] leading-none transition ${
-                card ? "bg-white" : "bg-sun/90"
-              } ${isLit ? "z-10 ring-[0.6cqw] ring-sun motion-safe:animate-pulse" : ""} ${
-                last === cell ? "outline-[0.5cqw] outline-offset-[0.2cqw] outline-white" : ""
-              }`}
+              className={`relative touch-manipulation bg-white leading-none transition ${
+                isLit ? "z-10 ring-[0.6cqw] ring-sun ring-inset" : ""
+              } ${last === cell ? "z-10 outline-[0.5cqw] outline-ink -outline-offset-[0.5cqw]" : ""}`}
             >
-              {card ? <SpaceFace card={card} /> : <span className="text-[4.5cqw]">★</span>}
+              {/* The glow is a tint over the white space: fading the space itself would show the black grid. */}
+              {isLit && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-sun/40 motion-safe:animate-pulse"
+                />
+              )}
+              {card ? (
+                <SpaceFace card={card} />
+              ) : (
+                <PokerChip className="absolute inset-[16%] text-ink/35" />
+              )}
               {isHint && chip === null && (
                 <span
                   aria-hidden="true"
-                  className="absolute right-[8%] bottom-[8%] size-[22%] rounded-full bg-sun ring-1 ring-ink/20"
+                  className="absolute top-[8%] right-[8%] size-[18%] rounded-full bg-sun ring-1 ring-ink/30"
                 />
               )}
               {chip !== null && (
                 <span
                   aria-hidden="true"
-                  className={`absolute inset-[10%] rounded-full shadow-[0_0.3cqw_0_rgb(0_0_0/0.35)] ring-1 ring-black/30 ${
-                    locked.has(cell) ? "ring-[0.5cqw] ring-white" : ""
+                  className={`absolute inset-[9%] rounded-full shadow-[0_0.3cqw_0_rgb(0_0_0/0.35)] ring-1 ring-black/40 ${
+                    locked.has(cell) ? "ring-[0.5cqw] ring-ink" : ""
                   } ${isLit ? "opacity-70" : ""}`}
-                  style={{
-                    background: `radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.55), transparent 45%), ${TEAM_HUES[chip]}`,
-                  }}
-                />
+                  style={{ background: TEAM_HUES[chip] }}
+                >
+                  <PokerChip className="size-full text-white/85" />
+                </span>
               )}
             </button>
           );
         })}
         <Lines view={view} />
       </div>
+      <Reminder className="bottom-[1.2%]">Two-eyed Jacks are wild</Reminder>
     </section>
   );
 }
 
-/** A space's little card: rank over suit, in the suit's colour. */
+/** A rounded label printed on the sheet's margin, as on the paper board. */
+function Reminder({ children, className }: { children: ReactNode; className: string }) {
+  return (
+    <p
+      className={`absolute left-1/2 -translate-x-1/2 rounded-full border-[0.3cqw] border-ink px-[3cqw] py-[0.4cqw] font-sans text-[2.4cqw] font-extrabold tracking-wide whitespace-nowrap text-ink uppercase ${className}`}
+    >
+      {children}
+    </p>
+  );
+}
+
+/** A printed space: rank at top-left, suit at bottom-right, in the suit's colour. */
 function SpaceFace({ card }: { card: Card }) {
   const suit = suitOf(card);
   return (
     <span
       aria-hidden="true"
-      className={`flex flex-col items-center font-display font-black ${isRed(suit) ? "text-card-red" : "text-ink"}`}
+      className={`absolute inset-0 font-sans ${isRed(suit) ? "text-card-red" : "text-ink"}`}
     >
-      <span className="text-[3.3cqw] tracking-tighter">{rankLabel(card)}</span>
-      <span className="text-[3.3cqw]">{SUIT_GLYPH[suit]}</span>
+      <span className="absolute top-[7%] left-[9%] text-[3.9cqw] font-medium tracking-tighter">
+        {rankLabel(card)}
+      </span>
+      <span className="absolute right-[9%] bottom-[5%] text-[4.4cqw]">{SUIT_GLYPH[suit]}</span>
     </span>
   );
 }
@@ -296,7 +327,14 @@ function Lines({ view }: { view: C5View }) {
         const b = at(l.cells[4] as number);
         return (
           <g key={l.cells.join()} strokeLinecap="round" data-line={l.team}>
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="white" strokeWidth={0.34} />
+            <line
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              stroke="var(--color-ink)"
+              strokeWidth={0.34}
+            />
             <line
               x1={a.x}
               y1={a.y}

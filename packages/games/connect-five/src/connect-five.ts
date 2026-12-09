@@ -41,26 +41,34 @@ export const CELLS = SIZE * SIZE;
 /** Free spaces: they count as everyone's chip. */
 export const CORNERS: readonly number[] = [0, SIZE - 1, CELLS - SIZE, CELLS - 1];
 export const isCorner = (cell: number): boolean => CORNERS.includes(cell);
-/** The other space showing the same card: the board turned half a circle. */
-export const twinOf = (cell: number): number => CELLS - 1 - cell;
-
 /**
- * Our own layout. The top five rows (48 spaces once the corners are left out) take the 48
- * non-Jack cards in reading order, suit by suit; the bottom five rows are the top turned
- * half a circle, so every card's twin is the space opposite it. null marks a corner.
+ * The family's printed board, row by row from the top ("*" is a free corner). Every
+ * non-Jack card appears exactly twice; a unit test checks that.
  */
-export const BOARD: readonly (Card | null)[] = (() => {
-  const cards = SUITS.flatMap((s) => RANKS.filter((r) => r !== "J").map((r) => `${s}${r}`));
-  const board: (Card | null)[] = Array(CELLS).fill(null);
-  let next = 0;
-  for (let cell = 0; cell < CELLS / 2; cell++) {
-    if (isCorner(cell)) continue;
-    const card = cards[next++] as Card;
-    board[cell] = card;
-    board[twinOf(cell)] = card;
-  }
-  return board;
-})();
+const LAYOUT = [
+  "*  D6 D7 D8 D9 D10 DQ DK DA *",
+  "D5 H3 H2 S2 S3 S4 S5 S6 S7 CA",
+  "D4 H4 DK DA CA CK CQ C10 S8 CK",
+  "D3 H5 DQ HQ H10 H9 H8 C9 S9 CQ",
+  "D2 H6 D10 HK H3 H2 H7 C8 S10 C10",
+  "SA H7 D9 HA H4 H5 H6 C7 SQ C9",
+  "SK H8 D8 C2 C3 C4 C5 C6 SK C8",
+  "SQ H9 D7 D6 D5 D4 D3 D2 SA C7",
+  "S10 H10 HQ HK HA C2 C3 C4 C5 C6",
+  "*  S9 S8 S7 S6 S5 S4 S3 S2 *",
+];
+
+/** What each space shows; null marks a corner. */
+export const BOARD: readonly (Card | null)[] = LAYOUT.flatMap((row) =>
+  row.split(/\s+/).map((c) => (c === "*" ? null : c)),
+);
+
+/** The other space showing the same card (a corner is its own twin). */
+export function twinOf(cell: number): number {
+  const card = BOARD[cell];
+  if (!card) return cell;
+  return BOARD.findIndex((c, i) => c === card && i !== cell);
+}
 
 /** The two spaces a card covers (none for a Jack). */
 export function cellsFor(card: Card): number[] {

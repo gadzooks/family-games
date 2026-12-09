@@ -1,14 +1,15 @@
 // The Connect 5 "How to play" walkthrough: one short card per rule, with tiny looping demos
-// on a strip of the same little cards as the real board. No game state, no server.
+// on a strip of spaces printed like the real board. No game state, no server.
 
 import { useFrames } from "../../hooks/use-frames";
 import { CardFace, isRed, rankLabel, SUIT_GLYPH, suitOf } from "../shared/cards";
 import type { RuleStep } from "../types";
+import { PokerChip } from "./poker-chip";
 
 const BLUE = "var(--color-lake)";
 const PINK = "var(--color-berry)";
 
-/** One board space: a little card (or a free ★ corner), with a chip on it if `chip`. */
+/** One printed board space (or a free corner), with a poker chip on it if `chip`. */
 function Space({
   card,
   chip,
@@ -21,38 +22,39 @@ function Space({
   const suit = card ? suitOf(card) : null;
   return (
     <span
-      className={`relative flex size-10 flex-col items-center justify-center rounded-md font-display text-sm leading-none font-black transition ${
-        card ? "bg-white" : "bg-sun/90"
-      } ${suit && isRed(suit) ? "text-card-red" : "text-ink"} ${glow ? "ring-3 ring-sun" : ""}`}
+      className={`relative size-11 font-sans leading-none transition bg-white ${glow ? "ring-3 ring-sun ring-inset" : ""} ${
+        suit && isRed(suit) ? "text-card-red" : "text-ink"
+      }`}
     >
+      {glow && <span className="absolute inset-0 bg-sun/35" />}
       {card && suit ? (
         <>
-          <span>{rankLabel(card)}</span>
-          <span>{SUIT_GLYPH[suit]}</span>
+          <span className="absolute top-1 left-1 text-sm font-medium">{rankLabel(card)}</span>
+          <span className="absolute right-1 bottom-0.5 text-base">{SUIT_GLYPH[suit]}</span>
         </>
       ) : (
-        "★"
+        <PokerChip className="absolute inset-[16%] text-ink/35" />
       )}
       {chip && (
         <span
-          className="absolute inset-[10%] rounded-full shadow ring-1 ring-black/30 motion-safe:animate-banner-pop"
-          style={{
-            background: `radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.55), transparent 45%), ${chip}`,
-          }}
-        />
+          className="absolute inset-[9%] rounded-full shadow ring-1 ring-black/40 motion-safe:animate-banner-pop"
+          style={{ background: chip }}
+        >
+          <PokerChip className="size-full text-white/85" />
+        </span>
       )}
     </span>
   );
 }
 
-/** A strip of board spaces on the indigo board, with an optional line drawn through. */
+/** A strip of printed spaces on thin black grid lines, with an optional line drawn through. */
 function Strip({ children, line }: { children: React.ReactNode; line?: string }) {
   return (
-    <div className="relative flex gap-1 rounded-xl bg-gradient-to-br from-c5-board to-c5-board-dark p-1.5">
+    <div className="relative flex gap-px border border-ink bg-ink">
       {children}
       {line && (
         <span
-          className="pointer-events-none absolute inset-x-6 top-1/2 h-2 -translate-y-1/2 rounded-full ring-2 ring-white motion-safe:animate-banner-pop"
+          className="pointer-events-none absolute inset-x-5 top-1/2 h-2 -translate-y-1/2 rounded-full ring-2 ring-ink motion-safe:animate-banner-pop"
           style={{ background: line }}
         />
       )}
@@ -112,9 +114,8 @@ export const connectFiveRules: RuleStep[] = [
     title: "Cards to chips",
     body: (
       <>
-        Every card is on the board <strong>twice</strong> (its twin is the space opposite). Tap a
-        card in your hand: its spaces glow. Tap one to put your chip there. Then you draw a new
-        card.
+        Every card is on the board <strong>twice</strong>. Tap a card in your hand: its spaces glow.
+        Tap one to put your chip there. Then you draw a new card.
       </>
     ),
     Demo: PlayDemo,

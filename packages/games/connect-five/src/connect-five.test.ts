@@ -56,7 +56,7 @@ const totalCards = (s: C5State) =>
   s.deck.length + s.discard.length + Object.values(s.hands).reduce((n, h) => n + h.length, 0);
 
 describe("board", () => {
-  it("has free corners and every non-Jack card twice, opposite each other", () => {
+  it("is the family's printed board: free corners and every non-Jack card twice", () => {
     for (const c of CORNERS) expect(BOARD[c]).toBeNull();
     const cards = BOARD.filter((c): c is Card => c !== null);
     expect(cards).toHaveLength(96);
@@ -66,7 +66,34 @@ describe("board", () => {
       const [x, y] = cellsFor(card) as [number, number];
       expect(cellsFor(card)).toHaveLength(2);
       expect(twinOf(x)).toBe(y);
+      expect(twinOf(y)).toBe(x);
     }
+    // Spot checks against the printed sheet: top row, a middle row, bottom row.
+    expect(BOARD.slice(0, 10)).toEqual([
+      null,
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "D10",
+      "DQ",
+      "DK",
+      "DA",
+      null,
+    ]);
+    expect(BOARD.slice(50, 60)).toEqual([
+      "SA",
+      "H7",
+      "D9",
+      "HA",
+      "H4",
+      "H5",
+      "H6",
+      "C7",
+      "SQ",
+      "C9",
+    ]);
+    expect(BOARD.slice(90)).toEqual([null, "S9", "S8", "S7", "S6", "S5", "S4", "S3", "S2", null]);
     expect(cellsFor("DJ")).toEqual([]);
   });
 

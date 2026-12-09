@@ -445,7 +445,7 @@ A card-driven board game: play a card, cover one of its two spaces on the board,
 
 **Deck and deal** — two 52-card decks (104). Hands: 7 cards with 2 players, 6 with 3 or 4, 5 with 6. Seat 1 starts.
 
-**Board** — 10×10. The 4 corners are free spaces that count as everyone's chip. The other 96 show the 48 non-Jack cards twice. Our layout: the top five rows take the cards in reading order, suit by suit (♠ A–K without J, then ♥ ♣ ♦); the bottom five are the top turned half a circle, so a card's **twin is the space opposite** (cell `i` and `99 − i`).
+**Board** — 10×10. The 4 corners are free spaces that count as everyone's chip. The other 96 show the 48 non-Jack cards twice. The layout is the family's printed board, typed in row by row as `LAYOUT` in the rules package (top row: free, 6♦ 7♦ 8♦ 9♦ 10♦ Q♦ K♦ A♦, free; bottom row: free, 9♠ down to 2♠, free). A unit test checks every card appears exactly twice.
 
 **Turn**
 - First, optionally, swap **one dead card** (both its spaces covered): discard it and draw.
@@ -473,9 +473,9 @@ interface C5State {
 ```
 - **Actions:** `swap{card}`, `play{card, cell}`, `pass`.
 
-**Required unit tests** — board (each card twice, twins opposite, corners free, no Jacks); setup for 2/3/4/6 (sides, target, hand sizes, 104 cards), 5 refused; normal play on either twin, refused when covered; two-eyed Jack anywhere open but corners; one-eyed Jack only on an opponent's chip outside a finished line; draw and reshuffle; dead-card swap once a turn; pass only when stuck; lines in all four directions, corners, a run of 9 = 2 lines, overlap of 2 refused; winning with 2 and 3 sides, partners together; views hide hands and the deck; no mutation; random games always legal and finish.
+**Required unit tests** — board (matches the printed sheet, each card twice, corners free, no Jacks); setup for 2/3/4/6 (sides, target, hand sizes, 104 cards), 5 refused; normal play on either twin, refused when covered; two-eyed Jack anywhere open but corners; one-eyed Jack only on an opponent's chip outside a finished line; draw and reshuffle; dead-card swap once a turn; pass only when stuck; lines in all four directions, corners, a run of 9 = 2 lines, overlap of 2 refused; winning with 2 and 3 sides, partners together; views hide hands and the deck; no mutation; random games always legal and finish.
 
-**UI** (phones, older players) — the 10×10 board of mini cards fills the width; chips in team colours, finished lines outlined. The fanned hand below: tap a card to light its spaces (both twins, any open space for a wild Jack, removable chips for a one-eyed Jack), then tap a lit space, or double-tap. A dead card shows a "Swap" tag. The dock shows each team with its lines out of the target and whose turn it is.
+**UI** (phones, older players) — the 10×10 board looks like the printed sheet (white paper, black grid lines, rank top-left and suit bottom-right, poker-chip corners, "One-eyed Jacks remove" / "Two-eyed Jacks are wild" printed above and below); chips are poker chips chips in team colours, finished lines outlined. The fanned hand below: tap a card to light its spaces (both twins, any open space for a wild Jack, removable chips for a one-eyed Jack), then tap a lit space, or double-tap. A dead card shows a "Swap" tag. The dock shows each team with its lines out of the target and whose turn it is.
 
 ## 9. Milestones
 

@@ -1,7 +1,8 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
+import { PokerChip } from "./connect-five/poker-chip";
 import { Die } from "./qwixx/dice";
 import type { DieTiming } from "./qwixx/roll";
-import { CardFace } from "./shared/cards";
+import { CardFace, SUIT_GLYPH, suitOf } from "./shared/cards";
 
 // Little pictures of each game, drawn with the same card faces and dice the games use.
 // Shown on the home page collage and on the room's game panels. Decorative only.
@@ -182,70 +183,76 @@ function SaripatArt({ play }: ArtProps) {
 }
 
 /**
- * A corner of the Connect 5 board: little cards in a grid, a diagonal of chips four long.
- * Played, the fifth chip drops in and the line is drawn.
+ * The top-left corner of the printed Connect 5 board: free corner, then a diagonal of
+ * chips. Played, the last chip drops in and the line is drawn.
  */
 function ConnectFiveArt({ play }: ArtProps) {
   const cards = [
-    "S4",
-    "H9",
-    "C2",
-    "DK",
-    "H3",
-    "S10",
-    "DQ",
-    "C7",
-    "H5",
-    "SA",
+    null,
     "D6",
-    "C9",
-    "S8",
-    "HK",
-    "D2",
-    "CQ",
+    "D7",
+    "D8",
+    "D5",
+    "H3",
+    "H2",
+    "S2",
+    "D4",
+    "H4",
+    "DK",
+    "DA",
+    "D3",
+    "H5",
+    "DQ",
+    "HQ",
   ];
-  // Chips on the diagonal (cells 0, 5, 10, 15), plus one of the other colour.
+  // Chips on the diagonal (the corner is free), plus one of the other colour.
   const chips: Record<number, string> = {
-    0: "var(--color-lake)",
     5: "var(--color-lake)",
     10: "var(--color-lake)",
     6: "var(--color-berry)",
   };
   const done = play > 0;
   return (
-    <div className="relative grid size-[5.5rem] -rotate-6 grid-cols-4 gap-0.5 rounded-lg bg-c5-board-dark p-1 shadow">
+    <div className="relative grid size-[5.5rem] -rotate-6 grid-cols-4 gap-px border border-ink bg-ink shadow-[0_0_0_4px_white,0_6px_12px_-4px_rgb(0_0_0/0.4)]">
       {cards.map((card, i) => {
         const chip = chips[i] ?? (i === 15 && done ? "var(--color-lake)" : null);
         return (
           <span
-            key={card}
-            className={`relative flex items-center justify-center rounded-[3px] bg-white font-display text-[0.55rem] font-black leading-none ${
-              card[0] === "H" || card[0] === "D" ? "text-card-red" : "text-ink"
+            key={card ?? "corner"}
+            className={`relative bg-white font-sans text-[0.5rem] leading-none ${
+              card?.[0] === "H" || card?.[0] === "D" ? "text-card-red" : "text-ink"
             }`}
           >
-            {card.slice(1)}
+            {card ? (
+              <>
+                <span className="absolute top-0.5 left-0.5">{card.slice(1)}</span>
+                <span className="absolute right-0.5 bottom-0">{SUIT_GLYPH[suitOf(card)]}</span>
+              </>
+            ) : (
+              <PokerChip className="absolute inset-[16%] text-ink/35" />
+            )}
             {chip && (
               <span
                 key={i === 15 ? play : undefined}
-                className={`absolute inset-[8%] rounded-full ring-1 ring-black/30 ${
+                className={`absolute inset-[8%] rounded-full ring-1 ring-black/40 ${
                   i === 15 ? "motion-safe:animate-banner-pop" : ""
                 }`}
-                style={{
-                  background: `radial-gradient(circle at 35% 30%, #fff8 0 30%, transparent 46%), ${chip}`,
-                }}
-              />
+                style={{ background: chip }}
+              >
+                <PokerChip className="size-full text-white/85" />
+              </span>
             )}
           </span>
         );
       })}
       {done && (
-        <svg viewBox="0 0 4 4" className="pointer-events-none absolute inset-1" aria-hidden="true">
+        <svg viewBox="0 0 4 4" className="pointer-events-none absolute inset-0" aria-hidden="true">
           <line
             x1="0.5"
             y1="0.5"
             x2="3.5"
             y2="3.5"
-            stroke="white"
+            stroke="var(--color-ink)"
             strokeWidth="0.3"
             strokeLinecap="round"
           />
