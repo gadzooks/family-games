@@ -5,6 +5,7 @@ Games: **Qwixx**, **Badam Saat** (in progress), and **tic-tac-toe** (the warm-up
 
 Full spec and milestones: **`docs/PLAN.md`** — read it before starting any work.
 High-level architecture (packages, data flow, DO glue, adding a game): **`docs/ARCHITECTURE.md`**.
+Test strategy (what each kind of test owns, browser-test rules): **`docs/TESTING.md`**.
 
 ## How to work in this repo
 
@@ -13,6 +14,7 @@ High-level architecture (packages, data flow, DO glue, adding a game): **`docs/A
 - Keep `docs/ARCHITECTURE.md` current when packages, data flow or cross-cutting mechanisms change.
 - Prefer small, readable code over clever abstractions. This is also a learning project — add brief comments where a Cloudflare / Durable Object / WebSocket concept is non-obvious.
 - Do not add dependencies beyond the stack below without asking.
+- Tests follow `docs/TESTING.md`. Play games by calling code, never through a browser. Rules and bots go in the game package, whole games through the room in `room.test.ts`, sync, secrets and reconnects in the WebSocket e2e tests (`apps/server/e2e`), and what a screen shows and sends in component tests (`*.test.tsx`). The browser suite is one functional smoke test per game (start, one real move). Don't add browser tests beyond that.
 
 ## Stack (do not substitute without asking)
 
@@ -39,7 +41,7 @@ High-level architecture (packages, data flow, DO glue, adding a game): **`docs/A
 pnpm install          # install everything
 pnpm dev              # run server (wrangler dev) + web (vite) together
 pnpm test             # vitest across all packages
-pnpm test:browser     # Playwright multi-device browser tests (starts/reuses dev servers; BASE_URL=… to target a deploy)
+pnpm test:browser     # Playwright smoke test, one real move per game (starts/reuses dev servers; BASE_URL=… to target a deploy)
 pnpm lint             # biome check
 pnpm typecheck        # tsc --noEmit across all packages
 pnpm build            # build all

@@ -96,6 +96,18 @@ export function gameIntros(): boolean {
 }
 export const saveGameIntros = (on: boolean) => set(INTROS_KEY, on ? "1" : "0");
 
+/**
+ * Scale for client-side holds that make a player wait (e.g. 5-3-2's last trick staying on
+ * the felt before the score card). `fg:show-scale` overrides it; automated browsers
+ * (navigator.webdriver) default to 0.1 so tests don't sit through them.
+ */
+export function showScale(): number {
+  const saved = get("fg:show-scale");
+  const n = Number(saved);
+  if (saved !== null && Number.isFinite(n)) return Math.max(0, n);
+  return typeof navigator !== "undefined" && navigator.webdriver ? 0.1 : 1;
+}
+
 const QUICK_KEY = "fg:quick-play";
 /**
  * "Quick play": one tap plays (no Confirm), dice roll themselves, and a pass that's the

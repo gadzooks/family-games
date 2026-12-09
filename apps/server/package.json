@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "mkdir -p ../web/dist && wrangler dev --port 8787",
+    "dev": "mkdir -p ../web/dist && wrangler dev --port 8787 --var BOT_PACE:0.05",
     "deploy": "wrangler deploy",
     "cf-typegen": "wrangler types",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",

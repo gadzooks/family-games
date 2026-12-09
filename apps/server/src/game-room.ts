@@ -38,6 +38,17 @@ const BOT_THINK_MS = { min: 900, max: 1800 };
 /** With "fast computers" on for everyone seated, bots wait this fraction of the usual time. */
 const FAST_PACE = 0.25;
 /**
+ * Optional override for FAST_PACE, read from the Worker's environment (`env.BOT_PACE`).
+ * Worker "vars" are plain strings handed to the Worker at startup; the dev script sets
+ * this one with `wrangler dev --var BOT_PACE:…` so browser tests don't sit waiting on
+ * computers. Deployed Workers don't set it, so staging and production keep FAST_PACE.
+ */
+type RoomEnv = Env & { BOT_PACE?: string };
+function fastScale(env: RoomEnv): number {
+  const n = Number(env.BOT_PACE);
+  return env.BOT_PACE !== undefined && Number.isFinite(n) && n >= 0 ? n : FAST_PACE;
+}
+/**
  * Extra wait when a bot acts on fresh dice: the web app's roll animation takes up to
  * ~4 s, and a bot shouldn't cross a number before the dice have landed on screen.
  * Kept here (not in the game) because it's about pacing for viewers, not the rules.
@@ -60,14 +71,14 @@ interface Attachment {
  * Cloudflare guarantees a single instance per name worldwide, and delivers events to
  * it one at a time, so there are no races between players' messages.
  */
-export class GameRoom extends DurableObject<Env> {
+export class GameRoom extends DurableObject<RoomEnv> {
   private room: RoomState | null = null;
   /** When the pending bot move is due (epoch ms), or null. Mirrored in storage. */
   private botDueAt: number | null = null;
   /** In memory only: forgetting this on hibernation is harmless. */
   private lastReaction = new Map<string, number>();
 
-  constructor(ctx: DurableObjectState, env: Env) {
+  constructor(ctx: DurableObjectState, env: RoomEnv) {
     super(ctx, env);
     // Holds back all events until the room is loaded (also after waking from hibernation).
     ctx.blockConcurrencyWhile(async () => {
@@ -299,7 +310,7 @@ export class GameRoom extends DurableObject<Env> {
     const think = BOT_THINK_MS.min + Math.random() * (BOT_THINK_MS.max - BOT_THINK_MS.min);
     const pause = (freshRoll(prev, room) ? AFTER_ROLL_MS : 0) + gamePause(prev, room);
     // Everyone at the table asked for fast computers: a fraction of the usual wait.
-    const scale = fastPace(room) ? FAST_PACE : 1;
+    const scale = fastPace(room) ? fastScale(this.env) : 1;
     const due = Math.round(Date.now() + (think + pause) * scale);
     await this.setBotDue(due);
     await this.ctx.storage.setAlarm(due);
