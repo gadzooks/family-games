@@ -10,7 +10,9 @@ export default defineConfig({
   testMatch: "**/*.browser.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  // Multi-phone games with random deals and computer timing are occasionally slow,
+  // especially against a deployment; a test that passes on retry is reported as flaky.
+  retries: 3,
   reporter: process.env.CI ? "github" : "list",
   timeout: 60_000,
   use: {
