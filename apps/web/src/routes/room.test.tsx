@@ -220,6 +220,26 @@ describe("after a game", () => {
     expect(sentOf("rematch")).toHaveLength(1);
   });
 
+  it("the winner's chip celebrates and the others' are marked as lost; a draw marks nobody", async () => {
+    markRulesSeen("qwixx");
+    const over = finished(true);
+    // Each marked chip: whose it is, and how they did.
+    const marks = () =>
+      [...document.querySelectorAll("li[data-result]")].map((li) => [
+        li.textContent?.match(/Asha|Ravi|Kiran/)?.[0],
+        li.getAttribute("data-result"),
+      ]);
+    await showRoom({ ...over, result: { over: true, winners: ["p2"] } });
+    expect(marks()).toEqual([
+      ["Asha", "lost"],
+      ["Ravi", "won"],
+    ]);
+    expect(screen.getByTitle("winner")).toBeTruthy();
+    cleanup();
+    await showRoom({ ...over, result: { over: true, winners: [] } });
+    expect(marks()).toEqual([]);
+  });
+
   it("the game list comes alive under a mouse here too", async () => {
     markRulesSeen("qwixx");
     await showRoom(finished());

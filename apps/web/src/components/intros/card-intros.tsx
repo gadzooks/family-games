@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CardBack, CardFace, SUITS } from "../../games/shared/cards";
-import { between, CARD, type IntroProps, Stamp, someCard, useStep, vars } from "./parts";
+import { between, CARD, type IntroProps, ms, Stamp, someCard, useStep, vars } from "./parts";
 import { seeded } from "./pick";
 
 // Start-of-game shows for the card games. Every card sits in the middle of the stage
@@ -25,13 +25,16 @@ export function Riffle({ seed }: IntroProps) {
           "--sy": `${-i * 1.5}px`,
           zIndex: i,
           // Riffles aren't perfectly even: a little jitter in when each card falls.
-          animation: `intro-riffle 240ms ${300 + i * 65 + between(random, -20, 20)}ms ease-in both`,
+          animation: `intro-riffle ${ms(240)}ms ${ms(300 + i * 65 + between(random, -20, 20))}ms ease-in both`,
         }),
       };
     });
   });
   return (
-    <div className="absolute inset-0" style={{ animation: "intro-hop 450ms 1450ms ease-out both" }}>
+    <div
+      className="absolute inset-0"
+      style={{ animation: `intro-hop ${ms(450)}ms ${ms(1450)}ms ease-out both` }}
+    >
       {cards.map((c) => (
         <span key={c.i} className={CENTER} style={c.style}>
           <CardBack className={CARD} />
@@ -56,14 +59,14 @@ export function Spread({ seed }: IntroProps) {
             transformOrigin: "50% 170%",
             perspective: "40rem",
             zIndex: i,
-            animation: `intro-fan 500ms ${200 + i * 35}ms cubic-bezier(0.2, 1.3, 0.4, 1) both`,
+            animation: `intro-fan ${ms(500)}ms ${ms(200 + i * 35)}ms cubic-bezier(0.2, 1.3, 0.4, 1) both`,
           })}
         >
           <span
             className={`relative block ${CARD}`}
             style={{
               transformStyle: "preserve-3d",
-              animation: `intro-flip 450ms ${800 + i * 60}ms ease-out both`,
+              animation: `intro-flip ${ms(450)}ms ${ms(800 + i * 60)}ms ease-out both`,
             }}
           >
             <span className="absolute inset-0" style={{ backfaceVisibility: "hidden" }}>
@@ -83,7 +86,7 @@ export function Spread({ seed }: IntroProps) {
 }
 
 // Shell game: the prize shows, turns down, the three cards swap about, and it's revealed.
-const SHELL_TIMES = [500, 700, 850, 1000, 1150, 1300, 1450, 1650] as const;
+const SHELL_TIMES = [500, 700, 850, 1000, 1150, 1300, 1450, 1650].map(ms);
 const SWAPS = SHELL_TIMES.length - 2;
 
 /** Three cards, one of them the 7♥ (or A♠): keep your eye on it… */
@@ -112,17 +115,19 @@ export function Shell({ seed }: IntroProps) {
         return (
           <span
             key={k}
-            className="absolute top-[calc(50%-2.375rem)] transition-[left] duration-150 ease-in-out"
+            className="absolute top-[calc(50%-2.375rem)] transition-[left] ease-in-out"
             style={{
+              transitionDuration: `${ms(150)}ms`,
               left: `calc(50% + ${((order[k] ?? 0) - 1) * 5.5}rem - 1.625rem)`,
               perspective: "40rem",
             }}
           >
             <span
-              className={`relative block ${CARD} transition-transform duration-300 ${
+              className={`relative block ${CARD} transition-transform ${
                 reveal && prize ? "scale-125" : ""
               }`}
               style={{
+                transitionDuration: `${ms(300)}ms`,
                 transformStyle: "preserve-3d",
                 transform: faceUp ? "rotateY(0deg)" : "rotateY(180deg)",
               }}
@@ -140,7 +145,7 @@ export function Shell({ seed }: IntroProps) {
           </span>
         );
       })}
-      <Stamp atMs={1750} className="top-[85%]! text-4xl">
+      <Stamp atMs={ms(1750)} className="top-[85%]! text-4xl">
         Ta-da!
       </Stamp>
     </div>
@@ -170,7 +175,7 @@ export function Fountain({ seed }: IntroProps) {
           "--x2": x2,
           "--y2": y2,
           "--r2": `${between(random, -400, 400)}deg`,
-          animation: `intro-fountain 1700ms ${i * 30}ms cubic-bezier(0.2, 0.9, 0.4, 1) both`,
+          animation: `intro-fountain ${ms(1700)}ms ${ms(i * 30)}ms cubic-bezier(0.2, 0.9, 0.4, 1) both`,
         }),
       };
     });
@@ -195,11 +200,11 @@ export function Tornado({ seed }: IntroProps) {
       card: i % 2 ? someCard(random) : null,
       arm: vars({
         "--a": `${i * 22.5}deg`,
-        animation: "intro-orbit 1700ms cubic-bezier(0.5, 0, 0.8, 0.6) both",
+        animation: `intro-orbit ${ms(1700)}ms cubic-bezier(0.5, 0, 0.8, 0.6) both`,
       }),
       style: vars({
         "--rad": `${between(random, 6, 9)}rem`,
-        animation: "intro-spiral 1700ms ease-in both",
+        animation: `intro-spiral ${ms(1700)}ms ease-in both`,
       }),
     }));
   });
@@ -214,7 +219,9 @@ export function Tornado({ seed }: IntroProps) {
       ))}
       <span
         className={CENTER}
-        style={{ animation: "intro-stamp 380ms 1650ms cubic-bezier(0.3, 1.5, 0.5, 1) both" }}
+        style={{
+          animation: `intro-stamp ${ms(380)}ms ${ms(1650)}ms cubic-bezier(0.3, 1.5, 0.5, 1) both`,
+        }}
       >
         <CardBack className={`${CARD} shadow-xl`} />
       </span>
@@ -249,7 +256,7 @@ export function House({ seed }: IntroProps) {
     return HOUSE.map(() => ({
       fx: `${between(random, -7, 7)}rem`,
       fr: `${between(random, -220, 220)}deg`,
-      delay: 1450 + between(random, 0, 150),
+      delay: ms(1450 + between(random, 0, 150)),
     }));
   });
   return (
@@ -273,7 +280,7 @@ export function House({ seed }: IntroProps) {
               style={vars({
                 "--fx": fall.fx,
                 "--fr": fall.fr,
-                animation: `intro-drop 260ms ${150 + i * 75}ms ease-out both, intro-collapse 650ms ${fall.delay}ms ease-in forwards`,
+                animation: `intro-drop ${ms(260)}ms ${ms(150 + i * 75)}ms ease-out both, intro-collapse ${ms(650)}ms ${fall.delay}ms ease-in forwards`,
               })}
             >
               <CardBack className="h-[3.2rem] w-[2.2rem] rounded-md" />
@@ -281,7 +288,7 @@ export function House({ seed }: IntroProps) {
           </span>
         );
       })}
-      <Stamp atMs={1550}>Oops!</Stamp>
+      <Stamp atMs={ms(1550)}>Oops!</Stamp>
     </div>
   );
 }

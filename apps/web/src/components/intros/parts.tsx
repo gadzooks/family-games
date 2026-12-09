@@ -6,10 +6,19 @@ export interface IntroProps {
   seed: number;
 }
 
+/**
+ * How much slower than first written the shows run. Every time in a show (CSS durations and
+ * delays, stepped timers, dice) is written at the original pace and goes through `ms`, so
+ * this one number speeds them all up or slows them all down together.
+ */
+const PACE = 1.5;
+/** A show time, written at the original pace, at today's pace. */
+export const ms = (n: number) => Math.round(n * PACE);
+
 /** When the game's name pops in; each show does its thing before this. */
-export const TITLE_AT_MS = 2000;
+export const TITLE_AT_MS = ms(2000);
 /** How long the whole overlay stays up. */
-export const SHOW_MS = 3400;
+export const SHOW_MS = ms(3400);
 
 /** Card size, matching the hand's CardFace. */
 export const CARD = "h-[4.75rem] w-[3.25rem] rounded-lg";
@@ -40,7 +49,7 @@ export function useStep(times: readonly number[]): number {
   return step;
 }
 
-/** Big words that slam down like a rubber stamp, `atMs` into the show. */
+/** Big words that slam down like a rubber stamp, `atMs` (already paced) into the show. */
 export function Stamp({
   atMs,
   children,
@@ -53,7 +62,9 @@ export function Stamp({
   return (
     <span
       className={`absolute inset-x-0 top-1/2 -translate-y-1/2 text-center font-display text-5xl font-black text-sun drop-shadow-[0_3px_0_rgb(0_0_0/0.45)] ${className}`}
-      style={{ animation: `intro-stamp 380ms ${atMs}ms cubic-bezier(0.3, 1.5, 0.5, 1) both` }}
+      style={{
+        animation: `intro-stamp ${ms(380)}ms ${atMs}ms cubic-bezier(0.3, 1.5, 0.5, 1) both`,
+      }}
     >
       {children}
     </span>

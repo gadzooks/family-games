@@ -4,7 +4,7 @@ import { gameIntros } from "../storage";
 import { Fountain, House, Riffle, Shell, Spread, Tornado } from "./intros/card-intros";
 import { Countdown, Cup, Throw } from "./intros/dice-intros";
 import { Rocket, Slots, Spotlight } from "./intros/fun-intros";
-import { type IntroProps, SHOW_MS, TITLE_AT_MS } from "./intros/parts";
+import { type IntroProps, ms, SHOW_MS, TITLE_AT_MS } from "./intros/parts";
 import { type IntroId, type IntroKind, isNewGameStart, pickIntro } from "./intros/pick";
 
 const SHOWS: Record<IntroId, ComponentType<IntroProps>> = {
@@ -79,7 +79,7 @@ export function GameIntro({
       <div
         className="flex flex-col items-center gap-1 px-4 text-center"
         style={{
-          animation: `intro-title 500ms ${TITLE_AT_MS}ms cubic-bezier(0.2, 1.4, 0.4, 1) both`,
+          animation: `intro-title ${ms(500)}ms ${TITLE_AT_MS}ms cubic-bezier(0.2, 1.4, 0.4, 1) both`,
         }}
         aria-hidden="true"
       >

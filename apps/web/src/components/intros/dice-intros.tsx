@@ -2,7 +2,7 @@ import type { Color } from "@fg/game-qwixx";
 import { useEffect, useState } from "react";
 import { Die } from "../../games/qwixx/dice";
 import type { DieTiming } from "../../games/qwixx/roll";
-import { between, type IntroProps, Stamp, useStep, vars } from "./parts";
+import { between, type IntroProps, ms, Stamp, useStep, vars } from "./parts";
 import { seeded } from "./pick";
 
 // Start-of-game shows for the dice games, with the same 3D dice Qwixx rolls.
@@ -11,8 +11,8 @@ const DICE: (Color | undefined)[] = [undefined, undefined, "red", "yellow", "gre
 
 /** A die's tumble: whole turns about each axis over `durationMs`, landing a bit crooked. */
 const tumble = (random: () => number, durationMs: number, delayMs = 0): DieTiming => ({
-  delayMs,
-  durationMs,
+  delayMs: ms(delayMs),
+  durationMs: ms(durationMs),
   straggler: false,
   turnsX: 3,
   turnsY: random() < 0.5 ? -2 : 2,
@@ -24,7 +24,7 @@ const tumble = (random: () => number, durationMs: number, delayMs = 0): DieTimin
 function useRolled(atMs = 0): number {
   const [rollId, setRollId] = useState(0);
   useEffect(() => {
-    const t = setTimeout(() => setRollId(1), atMs);
+    const t = setTimeout(() => setRollId(1), ms(atMs));
     return () => clearTimeout(t);
   }, [atMs]);
   return rollId;
@@ -41,7 +41,7 @@ export function Throw({ seed }: IntroProps) {
       timing: tumble(random, 1300, i * 60),
       style: vars({
         "--x": `${(i - 2.5) * 3.3}rem`,
-        animation: `intro-throw 1300ms ${i * 60}ms both`,
+        animation: `intro-throw ${ms(1300)}ms ${ms(i * 60)}ms both`,
       }),
     }));
   });
@@ -72,7 +72,7 @@ export function Cup({ seed }: IntroProps) {
       timing: tumble(random, 800),
       left: `calc(50% + ${i * 2.9 - 3.2}rem)`,
       top: `calc(50% + ${between(random, -0.5, 2.5)}rem)`,
-      animation: `intro-spill 800ms ${1150 + i * 70}ms cubic-bezier(0.2, 0.9, 0.4, 1) both`,
+      animation: `intro-spill ${ms(800)}ms ${ms(1150 + i * 70)}ms cubic-bezier(0.2, 0.9, 0.4, 1) both`,
     }));
   });
   const rollId = useRolled(1150);
@@ -80,7 +80,10 @@ export function Cup({ seed }: IntroProps) {
     <div className="absolute inset-0">
       <span
         className="absolute top-[calc(50%-5rem)] left-[calc(50%-10rem)] block h-24 w-20 rounded-t-md rounded-b-[1.75rem] border-t-[6px] border-[#4a2a12] bg-gradient-to-r from-[#5c3517] via-wood to-[#5c3517] shadow-xl"
-        style={{ transformOrigin: "50% 100%", animation: "intro-cup 1600ms ease-in-out both" }}
+        style={{
+          transformOrigin: "50% 100%",
+          animation: `intro-cup ${ms(1600)}ms ease-in-out both`,
+        }}
       >
         <span className="absolute inset-x-2 top-1/2 h-1.5 rounded-full bg-sun/70" />
       </span>
@@ -97,10 +100,10 @@ export function Cup({ seed }: IntroProps) {
   );
 }
 
-const COUNT_TIMES = [80, 650, 1220] as const;
+const COUNT_TIMES = [80, 650, 1220].map(ms);
 const COUNT_TIMING: DieTiming = {
   delayMs: 0,
-  durationMs: 450,
+  durationMs: ms(450),
   straggler: false,
   turnsX: 2,
   turnsY: 1,
@@ -117,7 +120,7 @@ export function Countdown(_: IntroProps) {
       <span className="absolute top-[calc(50%-1.375rem)] left-[calc(50%-1.375rem)] scale-[2.2]">
         <Die value={value} rollId={step} rolling={step > 0} timing={COUNT_TIMING} />
       </span>
-      <Stamp atMs={1800} className="text-7xl">
+      <Stamp atMs={ms(1800)} className="text-7xl">
         GO!
       </Stamp>
     </div>

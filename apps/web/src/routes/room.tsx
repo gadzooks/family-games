@@ -342,6 +342,14 @@ function Players({ state, me }: { state: StateMessage; me: string }) {
   const viewAs = canViewAs(state);
   const shown = shownSeat(state, me, perspective);
   const spectators = state.room.spectators;
+  // Once a game ends, everyone who played it either won or lost (a draw marks nobody).
+  const winners = new Set(state.result?.winners ?? []);
+  const outcomeOf = (id: string): Outcome | undefined =>
+    state.room.status !== "over" || winners.size === 0 || !seated.has(id)
+      ? undefined
+      : winners.has(id)
+        ? "won"
+        : "lost";
   return (
     <div className="flex flex-col gap-2">
       <ul className="flex flex-wrap gap-2">
@@ -351,6 +359,7 @@ function Players({ state, me }: { state: StateMessage; me: string }) {
           const viewing = tappable && shown === p.id && p.id !== me;
           // The host can take a computer player out between games.
           const removable = p.bot && state.room.hostId === me && state.room.status !== "playing";
+          const outcome = outcomeOf(p.id);
           const chip = (
             <>
               {p.bot ? (
@@ -364,18 +373,31 @@ function Players({ state, me }: { state: StateMessage; me: string }) {
               {p.name}
               {p.id === me && <span className="text-ink/40">(you)</span>}
               {p.id === state.room.hostId && <span title="host">👑</span>}
+              {outcome === "won" && (
+                <span className="inline-block motion-safe:animate-trophy" title="winner">
+                  🏆
+                </span>
+              )}
               {viewing && <span title="viewing their screen">👀</span>}
             </>
           );
           const cls = `flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ring-2 ${
             viewing
               ? "ring-berry bg-berry/10"
-              : active.has(p.id) && state.room.status === "playing"
-                ? "ring-sun bg-sun/20"
-                : "ring-ink/10"
+              : outcome === "won"
+                ? "ring-sun bg-sun/25 motion-safe:animate-winner-glow"
+                : outcome === "lost"
+                  ? "ring-ink/10 opacity-60 motion-safe:animate-loser-slump"
+                  : active.has(p.id) && state.room.status === "playing"
+                    ? "ring-sun bg-sun/20"
+                    : "ring-ink/10"
           }`;
           return (
-            <li key={p.id}>
+            <li
+              key={p.id}
+              data-result={outcome}
+              className={`relative ${outcome === "won" ? "motion-safe:animate-winner-hop" : ""}`}
+            >
               {tappable ? (
                 <button
                   type="button"
@@ -401,6 +423,7 @@ function Players({ state, me }: { state: StateMessage; me: string }) {
                   )}
                 </span>
               )}
+              {outcome && <ResultFlair outcome={outcome} />}
             </li>
           );
         })}
@@ -413,6 +436,43 @@ function Players({ state, me }: { state: StateMessage; me: string }) {
       )}
     </div>
   );
+}
+
+type Outcome = "won" | "lost";
+
+/** Where the sparkles round a winner's chip sit, and when each one twinkles. */
+const SPARKLES = [
+  { at: "-top-2.5 -left-1.5", delayMs: 0 },
+  { at: "-top-3 right-3", delayMs: 350 },
+  { at: "-bottom-2.5 left-1/3", delayMs: 700 },
+  { at: "-bottom-2 -right-1.5", delayMs: 1050 },
+] as const;
+
+/**
+ * Decoration round a player's chip when a game ends: sparkles round a winner, a rain
+ * cloud that drifts over a loser and moves on. Hidden for reduced motion.
+ */
+function ResultFlair({ outcome }: { outcome: Outcome }) {
+  if (outcome === "lost") {
+    return (
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-5 left-1/2 -ml-3 text-xl motion-safe:animate-rain-cloud motion-reduce:hidden"
+      >
+        🌧️
+      </span>
+    );
+  }
+  return SPARKLES.map((s) => (
+    <span
+      key={s.at}
+      aria-hidden="true"
+      className={`pointer-events-none absolute ${s.at} text-sm motion-safe:animate-twinkle motion-reduce:hidden`}
+      style={{ animationDelay: `${s.delayMs}ms` }}
+    >
+      ✨
+    </span>
+  ));
 }
 
 /**
