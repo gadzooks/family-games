@@ -7,6 +7,7 @@ import { Button, inputClass } from "../components/ui";
 import { GAME_BG, GAME_BLURB, GameArt } from "../games/art";
 import { shownGames } from "../games/registry";
 import { type PlayIntent, soloSeats } from "../play-intent";
+import { countLabel } from "../player-counts";
 import {
   forgetEverything,
   saveBotLevel,
@@ -265,8 +266,7 @@ function PlaySheet({
   }, []);
   const def = getGame(gameId);
   if (!def) return null;
-  const count =
-    def.minPlayers === def.maxPlayers ? `${def.minPlayers}` : `${def.minPlayers}–${def.maxPlayers}`;
+  const count = countLabel(def);
   const computers = soloSeats(def.id) - 1;
   const light = LIGHT_ART.has(def.id);
   const me = name.trim() || "You";

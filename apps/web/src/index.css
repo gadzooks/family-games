@@ -22,6 +22,9 @@
   --color-madder: #9b3324;
   --color-madder-dark: #5a1b13;
   --color-ivory: #f7eedb;
+  /* Connect 5: a deep indigo board under rows of little white cards. */
+  --color-c5-board: #3a3f8f;
+  --color-c5-board-dark: #1f2259;
   --font-display: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }

@@ -3,6 +3,7 @@ import type { Shortcut } from "../components/shortcuts-dialog";
 import { savedOptions } from "../storage";
 import { BadamBoard } from "./badam-saat";
 import { badamRules } from "./badam-saat/how-to-play";
+import { ConnectFiveBoard } from "./connect-five";
 import { FiveBoard } from "./five-three-two";
 import { fiveRules } from "./five-three-two/how-to-play";
 import { MendiBoard } from "./mendicot";
@@ -23,6 +24,7 @@ export const gameComponents: Record<string, AnyGameComponent> = {
   fivethreetwo: FiveBoard,
   mendicot: MendiBoard,
   saripat: SariBoard,
+  connectfive: ConnectFiveBoard,
 };
 
 /**
@@ -103,6 +105,11 @@ export const gameShortcuts: Partial<Record<string, Shortcut[]>> = {
     { keys: ["←", "→"], does: "Pick trumps or a card to play; Enter plays it" },
     { keys: ["Enter"], does: "Deal the next hand" },
   ],
+  connectfive: [
+    { keys: ["←", "→"], does: "Pick a card and a space; Enter plays it" },
+    { keys: ["S"], does: "Swap a dead card" },
+    { keys: ["P"], does: "Pass (only when nothing fits)" },
+  ],
   saripat: [
     { keys: ["R"], does: "Roll the dice" },
     { keys: ["←", "→"], does: "Pick a token to move; Enter moves it" },
@@ -119,6 +126,7 @@ export const ownSeats: ReadonlySet<string> = new Set([
   "fivethreetwo",
   "mendicot",
   "saripat",
+  "connectfive",
 ]);
 
 type Move = { type: string; card?: string; color?: string };
@@ -148,4 +156,10 @@ export const undoLabel: Partial<Record<string, (action: Move) => string | null>>
     a.type === "play" ? `Playing ${card(a)}` : a.type === "give" ? `Giving back ${card(a)}` : null,
   mendicot: (a) => (a.type === "play" ? `Playing ${card(a)}` : null),
   saripat: (a) => (a.type === "move" ? "Moving your token" : null),
+  connectfive: (a) =>
+    a.type === "play"
+      ? a.card === "HJ" || a.card === "SJ"
+        ? "Lifting a chip"
+        : `Playing ${card(a)}`
+      : null,
 };

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fg/game-badam-saat": "workspace:*",
+    "@fg/game-connect-five": "workspace:*",
     "@fg/game-five-three-two": "workspace:*",
     "@fg/game-mendicot": "workspace:*",
     "@fg/game-qwixx": "workspace:*",

@@ -231,6 +231,9 @@ importers:
       '@fg/game-badam-saat':
         specifier: workspace:*
         version: link:../../packages/games/badam-saat
+      '@fg/game-connect-five':
+        specifier: workspace:*
+        version: link:../../packages/games/connect-five
       '@fg/game-five-three-two':
         specifier: workspace:*
         version: link:../../packages/games/five-three-two

@@ -25,6 +25,7 @@ function shuffled<T>(list: readonly T[]): T[] {
 /** Background per game: the felt for card games, the score-sheet colours for Qwixx. */
 export const GAME_BG: Record<string, string> = {
   badamsaat: "bg-gradient-to-br from-felt to-felt-dark",
+  connectfive: "bg-gradient-to-br from-c5-board to-c5-board-dark",
   fivethreetwo: "bg-gradient-to-br from-lake to-[#1d4f78]",
   mendicot: "bg-gradient-to-br from-berry to-[#8f2343]",
   qwixx: "bg-gradient-to-br from-sun to-[#e08a1c]",
@@ -180,9 +181,93 @@ function SaripatArt({ play }: ArtProps) {
   );
 }
 
+/**
+ * A corner of the Connect 5 board: little cards in a grid, a diagonal of chips four long.
+ * Played, the fifth chip drops in and the line is drawn.
+ */
+function ConnectFiveArt({ play }: ArtProps) {
+  const cards = [
+    "S4",
+    "H9",
+    "C2",
+    "DK",
+    "H3",
+    "S10",
+    "DQ",
+    "C7",
+    "H5",
+    "SA",
+    "D6",
+    "C9",
+    "S8",
+    "HK",
+    "D2",
+    "CQ",
+  ];
+  // Chips on the diagonal (cells 0, 5, 10, 15), plus one of the other colour.
+  const chips: Record<number, string> = {
+    0: "var(--color-lake)",
+    5: "var(--color-lake)",
+    10: "var(--color-lake)",
+    6: "var(--color-berry)",
+  };
+  const done = play > 0;
+  return (
+    <div className="relative grid size-[5.5rem] -rotate-6 grid-cols-4 gap-0.5 rounded-lg bg-c5-board-dark p-1 shadow">
+      {cards.map((card, i) => {
+        const chip = chips[i] ?? (i === 15 && done ? "var(--color-lake)" : null);
+        return (
+          <span
+            key={card}
+            className={`relative flex items-center justify-center rounded-[3px] bg-white font-display text-[0.55rem] font-black leading-none ${
+              card[0] === "H" || card[0] === "D" ? "text-card-red" : "text-ink"
+            }`}
+          >
+            {card.slice(1)}
+            {chip && (
+              <span
+                key={i === 15 ? play : undefined}
+                className={`absolute inset-[8%] rounded-full ring-1 ring-black/30 ${
+                  i === 15 ? "motion-safe:animate-banner-pop" : ""
+                }`}
+                style={{
+                  background: `radial-gradient(circle at 35% 30%, #fff8 0 30%, transparent 46%), ${chip}`,
+                }}
+              />
+            )}
+          </span>
+        );
+      })}
+      {done && (
+        <svg viewBox="0 0 4 4" className="pointer-events-none absolute inset-1" aria-hidden="true">
+          <line
+            x1="0.5"
+            y1="0.5"
+            x2="3.5"
+            y2="3.5"
+            stroke="white"
+            strokeWidth="0.3"
+            strokeLinecap="round"
+          />
+          <line
+            x1="0.5"
+            y1="0.5"
+            x2="3.5"
+            y2="3.5"
+            stroke="var(--color-lake)"
+            strokeWidth="0.16"
+            strokeLinecap="round"
+          />
+        </svg>
+      )}
+    </div>
+  );
+}
+
 type ArtProps = { play: number };
 
 const ART: Record<string, (props: ArtProps) => ReactNode> = {
+  connectfive: ConnectFiveArt,
   badamsaat: ({ play }) => <Fan cards={["S7", "H7", "D7", "C7"]} play={play} />,
   fivethreetwo: ({ play }) => <Fan cards={["H5", "S3", "D2"]} spread={16} play={play} />,
   mendicot: ({ play }) => <Fan cards={["C10", "H10", "S10", "D10"]} play={play} />,
@@ -223,6 +308,7 @@ export function GameArt({
 
 /** One line about each game, under its name on a panel. */
 export const GAME_BLURB: Record<string, string> = {
+  connectfive: "Cards to chips, five in a row",
   badamsaat: "Build out from the 7s",
   fivethreetwo: "Make your trick target",
   mendicot: "Team up, capture the 10s",

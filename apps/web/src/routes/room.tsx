@@ -34,6 +34,7 @@ import { ignoreKey, useGameKeys } from "../hooks/use-game-keys";
 import { useQuickPlay } from "../hooks/use-quick-play";
 import { useTurnCue } from "../hooks/use-turn-cue";
 import { readPlayIntent, soloSeats } from "../play-intent";
+import { countFits, countLabel } from "../player-counts";
 import {
   hasSeenRules,
   markRulesSeen,
@@ -497,7 +498,7 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   }
 
   const botsOk = !hasBots || !!def?.bot;
-  const fits = def && botsOk && connected >= def.minPlayers && connected <= def.maxPlayers;
+  const fits = def && botsOk && countFits(def, connected);
   // After a game, choosing the same game is a rematch (next player goes first).
   const isRematch = state.room.status === "over" && gameId === state.gameId;
   return (
@@ -505,8 +506,7 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
       <div className="grid grid-cols-2 gap-3">
         {options.map((g) => {
           const chosen = g.id === gameId;
-          const count =
-            g.minPlayers === g.maxPlayers ? `${g.minPlayers}` : `${g.minPlayers}–${g.maxPlayers}`;
+          const count = countLabel(g);
           return (
             // The name comes first in the DOM so the button's accessible name starts with it.
             <button
@@ -564,11 +564,7 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
       )}
       {def && botsOk && !fits && (
         <p className="text-center text-sm text-ink/60">
-          {def.name} needs{" "}
-          {def.minPlayers === def.maxPlayers
-            ? def.minPlayers
-            : `${def.minPlayers}–${def.maxPlayers}`}{" "}
-          players online ({connected} now).
+          {def.name} needs {countLabel(def)} players online ({connected} now).
         </p>
       )}
     </div>

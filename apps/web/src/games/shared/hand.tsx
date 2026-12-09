@@ -49,6 +49,7 @@ export function Hand({
   aceHigh = false,
   suits,
   trump = null,
+  mark,
 }: {
   cards: Card[];
   /** Fan order (see fanOrder): Aces high, and the suit order, e.g. trumps first. */
@@ -56,6 +57,8 @@ export function Hand({
   suits?: readonly Suit[];
   /** Trumps, if the game has them: those cards get a blue border and a ★. */
   trump?: Suit | null;
+  /** A small badge on some cards (e.g. Connect 5's Jacks), with words for screen readers. */
+  mark?: (card: Card) => { glyph: string; label: string } | null;
   /** Cards that could go on the table right now. */
   playable: Card[];
   /** play: your turn; give: you owe someone a card; idle: nothing to do. */
@@ -80,6 +83,9 @@ export function Hand({
       data-mode={mode}
     >
       {fan.map((card, i) => {
+        // Two decks (Connect 5) can put the same card in a hand twice: key each copy apart.
+        const copy = fan.slice(0, i).filter((c) => c === card).length;
+        const badge = mark?.(card) ?? null;
         const up = mode === "play" && playable.includes(card);
         const dim = mode === "play" && !up;
         const isSelected = selected === card;
@@ -95,10 +101,10 @@ export function Hand({
         return (
           <button
             type="button"
-            key={card}
+            key={copy ? `${card}-${copy}` : card}
             disabled={!tappable}
             aria-pressed={isSelected}
-            aria-label={`${cardName(card)}${isTrump ? " (trumps)" : ""}${up ? ", playable" : ""}`}
+            aria-label={`${cardName(card)}${isTrump ? " (trumps)" : ""}${badge ? ` (${badge.label})` : ""}${up ? ", playable" : ""}`}
             onClick={() => onSelect(card)}
             style={style}
             className={`absolute bottom-1 touch-manipulation rounded-lg transition-transform duration-150 ${
@@ -112,6 +118,14 @@ export function Hand({
                 isSelected ? "ring-3 ring-ink" : up ? "shadow-lg shadow-sun/60 ring-3 ring-sun" : ""
               } ${dim ? "brightness-[0.88]" : ""} ${isTrump ? "inset-ring-[3px] inset-ring-lake" : ""}`}
             />
+            {badge && !isTrump && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-ink text-[0.7rem] text-white shadow ring-2 ring-white"
+              >
+                {badge.glyph}
+              </span>
+            )}
             {isTrump && (
               <span
                 aria-hidden="true"
