@@ -75,11 +75,60 @@ export function TrumpPicker({
   cards,
   canAct,
   onTrump,
+  highlight = null,
+  picked = null,
+  onPick,
 }: {
   cards: readonly Card[];
   canAct: boolean;
+  /** Makes the suit trumps (after the confirm step, when there is one). */
   onTrump(suit: Suit): void;
+  /** The suit picked with the keyboard (← →), outlined. */
+  highlight?: string | null;
+  /**
+   * With `onPick`, a tap only picks a suit and the picker asks "Make ♥ trumps?" before
+   * calling `onTrump`; `onPick(null)` goes back to the four suits.
+   */
+  picked?: Suit | null;
+  onPick?(suit: Suit | null): void;
 }) {
+  if (picked && onPick) {
+    const n = cards.filter((c) => suitOf(c) === picked).length;
+    const name = SUIT_NAMES[picked].replace(/^./, (c) => c.toUpperCase());
+    return (
+      <div
+        className="flex h-full flex-col items-center justify-center gap-3"
+        data-trump-confirm={picked}
+      >
+        <div className="flex items-center gap-3">
+          <span className="flex size-16 items-center justify-center rounded-2xl bg-white shadow-md">
+            <SuitIcon suit={picked} className={`size-10 ${suitText(picked)}`} />
+          </span>
+          <p className="font-display text-xl leading-tight font-black">
+            Make {name} trumps?
+            <span className="block text-sm font-semibold text-white/80">{n} in your hand</span>
+          </p>
+        </div>
+        <div className="flex w-full max-w-xs gap-2">
+          <button
+            type="button"
+            onClick={() => onPick(null)}
+            className="flex-1 rounded-2xl bg-black/25 py-3 font-bold ring-2 ring-white/40 transition active:scale-95"
+          >
+            Change
+          </button>
+          <button
+            type="button"
+            disabled={!canAct}
+            onClick={() => onTrump(picked)}
+            className="flex flex-[1.4] items-center justify-center gap-1.5 rounded-2xl bg-sun py-3 font-display text-lg font-black text-ink shadow-lg transition active:scale-95 disabled:opacity-50"
+          >
+            Yes, {name}
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2">
       <p className="font-display text-lg font-black">Choose trumps</p>
@@ -91,9 +140,11 @@ export function TrumpPicker({
               type="button"
               key={suit}
               disabled={!canAct}
-              onClick={() => onTrump(suit)}
+              onClick={() => (onPick ? onPick(suit) : onTrump(suit))}
               aria-label={`${SUIT_NAMES[suit]} (${n} in your hand)`}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-white shadow-md ring-2 ring-white/60 transition active:scale-95 disabled:opacity-50"
+              className={`flex items-center justify-center gap-2 rounded-2xl bg-white shadow-md ring-2 ring-white/60 transition active:scale-95 disabled:opacity-50 ${
+                highlight === suit ? "outline-4 outline-offset-2 outline-sun" : ""
+              }`}
               data-trump-choice={suit}
             >
               <SuitIcon suit={suit} className={`size-[min(2.75rem,60%)] ${suitText(suit)}`} />

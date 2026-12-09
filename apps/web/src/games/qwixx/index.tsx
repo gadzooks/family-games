@@ -9,12 +9,14 @@ import {
 } from "@fg/game-qwixx";
 import { useMemo, useState } from "react";
 import { Button } from "../../components/ui";
+import { useAutoAction } from "../../hooks/use-auto-action";
+import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
 import { useRoom } from "../../store/room";
 import type { GameProps } from "../types";
 import { CelebrationOverlay, useCelebration } from "./celebrate";
 import { DiceRow, useRollAnimation } from "./dice";
 import { winnersOf } from "./events";
-import { hintFor, legalCells } from "./legal";
+import { hintFor, legalCells, quickMove } from "./legal";
 import { FinalScores } from "./scores";
 import { ScoreSheet } from "./sheet";
 import { ROW } from "./styles";
@@ -27,6 +29,7 @@ export function QwixxBoard({
   canAct,
   readOnly,
   sendAction,
+  quickPlay,
 }: GameProps<QwixxState, QwixxAction>) {
   const showToast = useRoom((s) => s.showToast);
   const realName = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
@@ -51,12 +54,39 @@ export function QwixxBoard({
   const [selection, setSelection] = useState<{ key: string; phase: string } | null>(null);
   const selectedKey = selection?.phase === state.phase ? selection.key : null;
   const pending = selectedKey ? legal.get(selectedKey) : undefined;
-  const select = (key: string) =>
-    setSelection(selectedKey === key ? null : { key, phase: state.phase });
-  const send = (action: QwixxAction) => {
+  const send = (action: QwixxAction, opts?: { forced?: boolean }) => {
     setSelection(null);
-    sendAction(action);
+    sendAction(action, opts);
   };
+  const choose = (key: string | null) => setSelection(key ? { key, phase: state.phase } : null);
+  // Quick play: the tap is the decision, so it crosses off straight away.
+  const select = (key: string) => {
+    const action = legal.get(key);
+    if (quickPlay && action) return send(action);
+    choose(selectedKey === key ? null : key);
+  };
+
+  // Quick play rolls for you, and passes when no box can take the dice. The key is the
+  // whole game state: it changes with every move, so each moment is acted on once.
+  const auto = quickPlay && canAct && !rolling ? quickMove(state, me, legal) : null;
+  useAutoAction(JSON.stringify(state), auto, (a) => send(a, { forced: true }));
+
+  // Keyboard: ← → go through the boxes you could cross (in sheet order), Enter crosses
+  // the highlighted one, R rolls, P passes.
+  const myTurnToAct = activePlayers.includes(me);
+  useGameKeys(
+    {
+      ...cursorKeys([...legal.keys()], selectedKey, choose),
+      enter: () => pending && send(pending),
+      r: () => state.phase === "roll" && activePlayer(state) === me && send({ type: "roll" }),
+      p: () => {
+        if (!myTurnToAct || rolling) return;
+        if (state.phase === "white") send({ type: "passWhite" });
+        else if (state.phase === "color") send({ type: "passColor" });
+      },
+    },
+    canAct && !readOnly,
+  );
 
   return (
     <div className={`flex flex-col gap-4 ${penalized ? "motion-safe:animate-shake" : ""}`}>
@@ -84,7 +114,9 @@ export function QwixxBoard({
 
       {mySheet && (
         <section className="flex flex-col gap-2">
-          <SheetHeader name={readOnly ? `${realName(me)}'s sheet` : "Your sheet"} sheet={mySheet} />
+          <h2 className="px-1 font-display font-bold">
+            {readOnly ? `${realName(me)}'s sheet` : "Your sheet"}
+          </h2>
           <ScoreSheet
             sheet={mySheet}
             lockedRows={state.lockedRows}
@@ -100,33 +132,44 @@ export function QwixxBoard({
         </section>
       )}
 
-      {others.length > 0 && (
-        <section className="flex flex-col gap-2">
-          {others.map((id) => (
-            <details
-              key={id}
-              className={`rounded-2xl bg-white/60 p-2 ring-2 ${
-                activePlayer(state) === id && state.phase !== "over" ? "ring-sun" : "ring-ink/5"
-              }`}
-            >
-              <summary className="cursor-pointer list-none">
-                <SheetHeader
-                  name={nameOf(id)}
-                  sheet={state.sheets[id] as Sheet}
-                  active={activePlayer(state) === id && state.phase !== "over"}
-                />
-              </summary>
-              <div className="mt-2">
-                <ScoreSheet
-                  sheet={state.sheets[id] as Sheet}
-                  lockedRows={state.lockedRows}
-                  compact
-                />
-              </div>
-            </details>
-          ))}
-        </section>
-      )}
+      {/* Everyone's score in one list, so they're easy to compare: this sheet's first,
+          then the others, each opening to show their sheet. */}
+      <section className="flex flex-col gap-2" aria-label="Scores" data-scores="">
+        <h2 className="px-1 text-sm font-semibold uppercase tracking-wide text-ink/50">Scores</h2>
+        {mySheet && (
+          <div
+            className={`rounded-2xl bg-white p-2 ring-2 ${
+              activePlayer(state) === me && state.phase !== "over" ? "ring-sun" : "ring-ink/10"
+            }`}
+            data-score-row={me}
+          >
+            <SheetHeader
+              name={readOnly ? realName(me) : "You"}
+              sheet={mySheet}
+              active={activePlayer(state) === me && state.phase !== "over"}
+            />
+          </div>
+        )}
+        {others.map((id) => (
+          <details
+            key={id}
+            className={`rounded-2xl bg-white/60 p-2 ring-2 ${
+              activePlayer(state) === id && state.phase !== "over" ? "ring-sun" : "ring-ink/5"
+            }`}
+          >
+            <summary className="cursor-pointer list-none">
+              <SheetHeader
+                name={nameOf(id)}
+                sheet={state.sheets[id] as Sheet}
+                active={activePlayer(state) === id && state.phase !== "over"}
+              />
+            </summary>
+            <div className="mt-2">
+              <ScoreSheet sheet={state.sheets[id] as Sheet} lockedRows={state.lockedRows} compact />
+            </div>
+          </details>
+        ))}
+      </section>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import {
   type FiveView,
   fiveThreeTwo,
   givable,
-  legalCards,
+  playableCards,
   playedCards,
   rankOf,
   SUITS,
@@ -136,7 +136,7 @@ export function follow(view: FiveView, legal: Card[], level: BotLevel): Card {
 }
 
 function choosePlay(view: FiveView, level: BotLevel, ctx: GameCtx): Card {
-  const legal = legalCards(view.hand, view.trick);
+  const legal = playableCards(view, view.me as PlayerId, view.hand);
   if (level === "easy") return pickRandom(legal, ctx);
   if (level === "hard") return lookAhead(view, ctx);
   if (view.trick.length === 0) return lead(view, level);

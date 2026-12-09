@@ -13,6 +13,7 @@ import { ConnectionBanner } from "../components/connection-banner";
 import { Reactions } from "../components/reactions";
 import { RulesDialog } from "../components/rules-dialog";
 import { SettingsDialog } from "../components/settings-dialog";
+import { ShortcutsDialog } from "../components/shortcuts-dialog";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
 import { UndoBar } from "../components/undo-bar";
@@ -21,6 +22,7 @@ import {
   gameComponents,
   gameOptions,
   gameRules,
+  gameShortcuts,
   ownSeats,
   shownGames,
   startOptions,
@@ -28,6 +30,8 @@ import {
 } from "../games/registry";
 import type { AnyGameComponent, GameProps } from "../games/types";
 import { DOUBLE_TAP_MS } from "../hooks/use-double-tap";
+import { ignoreKey, useGameKeys } from "../hooks/use-game-keys";
+import { useQuickPlay } from "../hooks/use-quick-play";
 import { useTurnCue } from "../hooks/use-turn-cue";
 import { readPlayIntent, soloSeats } from "../play-intent";
 import {
@@ -92,6 +96,10 @@ function useSoloStart(state: StateMessage | null, me: string | null) {
     const seated = state.room.players.length;
     if (!botsSent.current) {
       botsSent.current = true;
+      // The level picked on the home page, before the computers sit down.
+      if (intent.level && intent.level !== state.room.botLevel) {
+        send({ type: "setBotLevel", level: intent.level });
+      }
       for (let i = seated; i < target; i++) send({ type: "addBot" });
       if (seated < target) return; // start once the server shows them seated
     }
@@ -119,9 +127,10 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
   }, [code, name, spectate, connect, disconnect]);
 
   // Once we're in, remember the room so the home page can offer a way back.
+  const gameId = state?.gameId;
   useEffect(() => {
-    if (me) saveLastRoom(code);
-  }, [me, code]);
+    if (me) saveLastRoom(code, gameId);
+  }, [me, code, gameId]);
 
   useSoloStart(state, me);
 
@@ -139,6 +148,18 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
     setRulesFor(null);
   };
   const rulesSteps = rulesFor ? gameRules[rulesFor] : undefined;
+
+  // Keyboard shortcuts: H (or ?) shows them, from anywhere in the room.
+  const [shortcuts, setShortcuts] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (ignoreKey(e) || (e.key !== "h" && e.key !== "H" && e.key !== "?")) return;
+      e.preventDefault();
+      setShortcuts(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   if (joinError) {
     return (
@@ -158,6 +179,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
       <RoomHeader
         code={code}
         onHelp={playingId && gameRules[playingId] ? () => setRulesFor(playingId) : undefined}
+        onShortcuts={() => setShortcuts(true)}
       />
       {!state || !me ? (
         <Centered>Joining…</Centered>
@@ -181,6 +203,13 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
         <Reactions players={[...state.room.players, ...state.room.spectators]} me={me} />
       )}
       <ErrorToast />
+      {shortcuts && (
+        <ShortcutsDialog
+          gameName={playingId ? getGame(playingId)?.name : undefined}
+          extra={playingId ? gameShortcuts[playingId] : undefined}
+          onClose={() => setShortcuts(false)}
+        />
+      )}
       {rulesFor && rulesSteps && (
         <RulesDialog
           gameName={getGame(rulesFor)?.name ?? rulesFor}
@@ -192,10 +221,22 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
   );
 }
 
-function RoomHeader({ code, onHelp }: { code: string; onHelp?: () => void }) {
+function RoomHeader({
+  code,
+  onHelp,
+  onShortcuts,
+}: {
+  code: string;
+  onHelp?: () => void;
+  onShortcuts(): void;
+}) {
   const conn = useRoom((s) => s.conn);
   const [copied, setCopied] = useState(false);
   const [settings, setSettings] = useState(false);
+  // Only devices with a mouse (so, likely a keyboard) get a shortcuts button.
+  const [hasMouse] = useState(
+    () => typeof matchMedia !== "undefined" && matchMedia("(pointer: fine)").matches,
+  );
 
   async function share() {
     const url = `${location.origin}/room/${code}`;
@@ -226,7 +267,26 @@ function RoomHeader({ code, onHelp }: { code: string; onHelp?: () => void }) {
         >
           ⚙
         </button>
-        {settings && <SettingsDialog onClose={() => setSettings(false)} />}
+        {settings && (
+          <SettingsDialog
+            onClose={() => setSettings(false)}
+            onShortcuts={() => {
+              setSettings(false);
+              onShortcuts();
+            }}
+          />
+        )}
+        {hasMouse && (
+          <button
+            type="button"
+            onClick={onShortcuts}
+            className="flex size-9 items-center justify-center rounded-full bg-white text-lg ring-2 ring-ink/10"
+            title="Keyboard shortcuts (H)"
+            aria-label="Keyboard shortcuts"
+          >
+            ⌨
+          </button>
+        )}
         {onHelp && (
           <button
             type="button"
@@ -717,7 +777,7 @@ function UndoableGame({
   send,
   canAct,
   ...props
-}: Omit<GameProps, "canAct" | "sendAction"> & {
+}: Omit<GameProps, "canAct" | "sendAction" | "quickPlay"> & {
   gameId: string;
   Game: AnyGameComponent;
   canAct: boolean;
@@ -725,6 +785,7 @@ function UndoableGame({
 }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const roomSend = useRoom((s) => s.send);
+  const quickPlay = useQuickPlay() && !props.readOnly;
   // Refs so the timer and the unmount cleanup always see the latest move and socket.
   const latest = useRef({ pending, send });
   latest.current = { pending, send };
@@ -774,20 +835,19 @@ function UndoableGame({
     e.preventDefault();
   };
 
-  // Space bar: send a waiting move now, and (if playing alone) wake the computers up.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat) return;
-      const t = e.target as HTMLElement | null;
-      // Leave Space alone in text fields (chat) and on buttons, where it means "press".
-      if (t?.closest("input, textarea, button, [contenteditable]")) return;
-      e.preventDefault();
-      flush();
-      roomSend({ type: "hurry" });
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [flush, roomSend]);
+  // Space: send a waiting move now, and (if playing alone) wake the computers up.
+  // U or Esc: take a waiting move back.
+  useGameKeys(
+    {
+      " ": () => {
+        flush();
+        roomSend({ type: "hurry" });
+      },
+      u: () => setPending(null),
+      escape: () => setPending(null),
+    },
+    true,
+  );
 
   return (
     <>
@@ -798,7 +858,12 @@ function UndoableGame({
         onPointerDownCapture={onPointerDownCapture}
         onClickCapture={onClickCapture}
       >
-        <Game {...props} canAct={canAct && !pending} sendAction={sendAction} />
+        <Game
+          {...props}
+          canAct={canAct && !pending}
+          sendAction={sendAction}
+          quickPlay={quickPlay}
+        />
       </div>
       {pending && (
         <UndoBar

@@ -17,9 +17,12 @@ import {
   type SariView,
 } from "@fg/game-saripat";
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { useAutoAction } from "../../hooks/use-auto-action";
+import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
 import { Die } from "../qwixx/dice";
 import type { DieTiming } from "../qwixx/roll";
 import type { GameProps } from "../types";
+import { quickMove } from "./quick";
 
 // Saripat board. The rules package owns the geometry (which grid cell each step is on);
 // this file only draws it: a 19×19 cloth cross, tokens placed on top in grid units so
@@ -103,6 +106,7 @@ export function SariBoard({
   canAct,
   readOnly,
   sendAction,
+  quickPlay,
 }: GameProps<SariView, SariAction>) {
   const nameOf = (id: string) =>
     id === me && !readOnly ? "You" : (players.find((p) => p.id === id)?.name ?? "?");
@@ -138,6 +142,34 @@ export function SariBoard({
       { type: "move", owner: m.owner, token: m.token, die: m.die },
       { forced: moves.length === 1 },
     );
+
+  const roll = () => myTurn && view.phase === "roll" && sendAction({ type: "roll" });
+
+  // Quick play rolls for you, and makes the move when there's only one (after the dice land).
+  const auto = quickPlay && canAct && !rolling ? quickMove(view, me, moves) : null;
+  useAutoAction(`${view.rolls}:${view.log.length}:${view.used.join()}`, auto, (a) =>
+    sendAction(a, { forced: true }),
+  );
+
+  // Keyboard: ← → go through the tokens you can move, Enter moves the highlighted one,
+  // 1 / 2 pick a die, R rolls.
+  const movable = rolling ? [] : [...new Set(moves.map((m) => `${m.owner}:${m.token}`))];
+  const [rawCursor, setCursor] = useState<string | null>(null);
+  const cursor = rawCursor && movable.includes(rawCursor) ? rawCursor : null;
+  useGameKeys(
+    {
+      ...cursorKeys(movable, cursor, setCursor),
+      enter: () => {
+        const [owner, token] = (cursor ?? "").split(":");
+        const m = owner ? moveFor(owner, Number(token)) : undefined;
+        if (m) play(m);
+      },
+      "1": () => free.includes(0) && setChosen(0),
+      "2": () => free.includes(1) && setChosen(1),
+      r: roll,
+    },
+    canAct && !readOnly,
+  );
 
   // The last roll stays on the table (dice go back to null when a turn passes).
   const lastRoll = [...view.log].reverse().find((e) => e.t === "roll");
@@ -254,7 +286,7 @@ export function SariBoard({
                 data-movable={m ? "" : undefined}
                 className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_2px_0_rgb(0_0_0/0.35),inset_0_-2px_0_rgb(0_0_0/0.25)] ring-1 ring-black/30 transition-[top,left,width,height] duration-500 ease-out before:absolute before:-inset-[60%] before:content-[''] ${
                   m ? "z-30 cursor-pointer ring-2 ring-ivory motion-safe:animate-token-ready" : ""
-                }`}
+                } ${cursor === `${p.owner}:${p.token}` ? "outline-4 outline-offset-2 outline-sun" : ""}`}
                 style={style}
               />
             );
@@ -297,7 +329,7 @@ export function SariBoard({
           <button
             type="button"
             disabled={!canAct}
-            onClick={() => sendAction({ type: "roll" })}
+            onClick={roll}
             className="rounded-full bg-ink px-6 py-3 font-display text-lg font-black text-paper shadow-md transition active:scale-95 disabled:opacity-40"
           >
             Roll

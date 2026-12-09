@@ -1,4 +1,5 @@
 import { games } from "@fg/games";
+import type { Shortcut } from "../components/shortcuts-dialog";
 import { savedOptions } from "../storage";
 import { BadamBoard } from "./badam-saat";
 import { badamRules } from "./badam-saat/how-to-play";
@@ -81,6 +82,32 @@ export const gameRules: Partial<Record<string, RuleStep[]>> = {
   fivethreetwo: fiveRules,
   mendicot: mendiRules,
   saripat: sariRules,
+};
+
+/** Each game's own keys, shown above the common ones in the shortcuts dialog (H). */
+export const gameShortcuts: Partial<Record<string, Shortcut[]>> = {
+  qwixx: [
+    { keys: ["R"], does: "Roll the dice" },
+    { keys: ["←", "→"], does: "Pick a box you can cross off; Enter crosses it" },
+    { keys: ["P"], does: "Pass" },
+  ],
+  badamsaat: [
+    { keys: ["←", "→"], does: "Pick a card to play (or to give); Enter plays it" },
+    { keys: ["P"], does: "Pass" },
+  ],
+  fivethreetwo: [
+    { keys: ["←", "→"], does: "Pick trumps, a card to take, or a card to play" },
+    { keys: ["Enter"], does: "Choose it, or deal the next round" },
+  ],
+  mendicot: [
+    { keys: ["←", "→"], does: "Pick trumps or a card to play; Enter plays it" },
+    { keys: ["Enter"], does: "Deal the next hand" },
+  ],
+  saripat: [
+    { keys: ["R"], does: "Roll the dice" },
+    { keys: ["←", "→"], does: "Pick a token to move; Enter moves it" },
+    { keys: ["1", "2"], does: "Use the first or second die" },
+  ],
 };
 
 /**

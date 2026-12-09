@@ -60,7 +60,10 @@ jobs:
       - run: pnpm test:browser
 
   # Merges Dependabot's npm minor and patch updates once the tests pass. Majors, minor
-  # bumps of 0.x packages (often breaking) and GitHub Actions updates wait for a person.
+  # bumps of 0.x packages (often breaking) and GitHub Actions updates wait for a person,
+  # unless the update fixes a high or critical security advisory: those merge whatever
+  # the version jump, still only after the checks and browser tests pass (and staging's
+  # browser tests before production).
   # (This private repo has no GitHub Pro, so built-in auto-merge isn't available.)
   automerge:
     needs: [check, browser]
@@ -93,8 +96,33 @@ jobs:
             (.updateType == "version-update:semver-minor"
               and ((.newVersion // "") | test("^v?[1-9]"))))' <<<"$UPDATES")
           [ "$ECOSYSTEM" = npm_and_yarn ] || safe=false
+
+          # Security fix: some package's old version has a high/critical advisory (GitHub's
+          # public advisory database) that its new version no longer has.
+          case "$ECOSYSTEM" in
+            npm_and_yarn) eco=npm ;;
+            github_actions) eco=actions ;;
+            *) eco= ;;
+          esac
+          security=false
+          if [ "$safe" != true ] && [ -n "$eco" ]; then
+            advisories() { # package@version -> GHSA ids rated high or critical, one per line
+              gh api -X GET /advisories -f ecosystem="$eco" -f affects="$1" -f per_page=100 \
+                --jq '.[] | select(.severity == "high" or .severity == "critical") | .ghsa_id' | sort -u
+            }
+            while IFS=$'\t' read -r name prev new; do
+              [ -n "$prev" ] && [ -n "$new" ] || continue
+              fixed=$(comm -23 <(advisories "$name@$prev") <(advisories "$name@$new"))
+              if [ -n "$fixed" ]; then
+                security=true
+                echo "Security fix in $name $prev → $new: $(echo $fixed)" >>"$GITHUB_STEP_SUMMARY"
+              fi
+            done < <(jq -r '.[] | [.dependencyName, (.prevVersion // ""), (.newVersion // "")] | @tsv' <<<"$UPDATES")
+          fi
+          [ "$security" = true ] && safe=true
+
           echo "safe=$safe" >>"$GITHUB_OUTPUT"
-          echo "Auto-merge: $safe" >>"$GITHUB_STEP_SUMMARY"
+          echo "Auto-merge: $safe (security fix: $security)" >>"$GITHUB_STEP_SUMMARY"
       - name: Merge
         if: steps.decide.outputs.safe == 'true'
         # --match-head-commit: only merge the exact commit that was tested.

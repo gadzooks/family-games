@@ -139,6 +139,10 @@ export const fiveRules: RuleStep[] = [
         Play a card of the suit that was led if you can — the cards you may play glow. If you can't,
         play anything. The <strong>highest trump</strong> wins, otherwise the highest card of the
         suit led. The winner leads next.
+        <br />
+        <strong>Leading trumps:</strong> only the player who chose them may lead a trump straight
+        away. Everyone else waits until someone has <strong>cut</strong> (played a trump when out of
+        the suit led), unless trumps are all they have left.
       </>
     ),
     Demo: TrickDemo,

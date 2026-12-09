@@ -1,9 +1,26 @@
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Die } from "./qwixx/dice";
+import type { DieTiming } from "./qwixx/roll";
 import { CardFace } from "./shared/cards";
 
 // Little pictures of each game, drawn with the same card faces and dice the games use.
 // Shown on the home page collage and on the room's game panels. Decorative only.
+//
+// `play` counts how often the picture has been asked to come alive (each hover of a tile
+// on the home page): 0 sits still; each bump shuffles the cards, rolls the dice, and so on.
+// Randomness here is fine: it's only a picture, not a game rule.
+
+/** `list` in a new random order (never the same order, when there's more than one). */
+function shuffled<T>(list: readonly T[]): T[] {
+  for (;;) {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j] as T, out[i] as T];
+    }
+    if (list.length < 2 || out.some((x, i) => x !== list[i])) return out;
+  }
+}
 
 /** Background per game: the felt for card games, the score-sheet colours for Qwixx. */
 export const GAME_BG: Record<string, string> = {
@@ -15,21 +32,38 @@ export const GAME_BG: Record<string, string> = {
   tictactoe: "bg-gradient-to-br from-paper to-[#efe4cc]",
 };
 
-/** A fan of cards, centred, each tilted a little more than the last. */
-function Fan({ cards, spread = 14 }: { cards: string[]; spread?: number }) {
+/**
+ * A fan of cards, centred, each tilted a little more than the last. Played, the cards
+ * hop up and slide into a new order, like a quick shuffle.
+ */
+function Fan({ cards, spread = 14, play }: { cards: string[]; spread?: number; play: number }) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new order once per play.
+  const order = useMemo(() => (play ? shuffled(cards) : cards), [play]);
   const mid = (cards.length - 1) / 2;
   return (
     <div className="relative h-[4.75rem] w-full">
-      {cards.map((card, i) => {
-        const k = i - mid;
+      {cards.map((card) => {
+        // Placed by its spot in the new order, but keyed by card, so each one slides there.
+        const k = order.indexOf(card) - mid;
         const style: CSSProperties = {
           left: `calc(50% + ${k * 1.6}rem - 1.625rem)`,
           transform: `translateY(${Math.abs(k) * 4}px) rotate(${k * spread}deg)`,
           transformOrigin: "50% 100%",
+          zIndex: order.indexOf(card),
         };
         return (
-          <span key={card} className="absolute top-0" style={style}>
-            <CardFace card={card} />
+          <span
+            key={card}
+            className="absolute top-0 motion-safe:transition-[left,transform] motion-safe:duration-500 motion-safe:ease-[cubic-bezier(0.3,1.3,0.5,1)]"
+            style={style}
+          >
+            <span
+              key={play}
+              className={`block ${play ? "motion-safe:animate-card-shuffle" : ""}`}
+              style={{ animationDelay: `${(k + mid) * 50}ms` }}
+            >
+              <CardFace card={card} />
+            </span>
           </span>
         );
       })}
@@ -37,7 +71,7 @@ function Fan({ cards, spread = 14 }: { cards: string[]; spread?: number }) {
   );
 }
 
-function TicTacToeArt() {
+function TicTacToeArt({ play }: ArtProps) {
   const marks = ["X", "O", "", "", "X", "O", "", "", "X"];
   return (
     <div className="grid size-20 grid-cols-3 gap-1 rounded-xl bg-ink/10 p-1">
@@ -49,35 +83,82 @@ function TicTacToeArt() {
             m === "X" ? "text-berry" : "text-lake"
           }`}
         >
-          {m}
+          {/* Played, the marks stamp down again one by one, in the order they were made. */}
+          <span
+            key={play}
+            className={play ? "motion-safe:animate-stamp" : ""}
+            style={{ animationDelay: `${MARK_ORDER.indexOf(i) * 110}ms` }}
+          >
+            {m}
+          </span>
         </span>
       ))}
     </div>
   );
 }
 
-function QwixxArt() {
+/** The order the X's and O's went down in. */
+const MARK_ORDER = [0, 1, 4, 5, 8];
+
+/** How each picture die tumbles: like the real ones, a little staggered. */
+const artRoll = (i: number, play: number): DieTiming => ({
+  delayMs: i * 70,
+  durationMs: 800,
+  straggler: false,
+  turnsX: 2,
+  turnsY: play % 2 ? 1 : -1,
+  tilt: [-6, 4, 8, -3][i] ?? 0,
+  lift: 10 + (i % 2) * 6,
+});
+
+/** Played, the dice really roll, to new numbers. */
+function QwixxArt({ play }: ArtProps) {
+  const [values, setValues] = useState([5, 2, 6, 3]);
+  const [rolling, setRolling] = useState(false);
+  useEffect(() => {
+    if (!play) return;
+    setValues((v) => v.map(() => 1 + Math.floor(Math.random() * 6)));
+    setRolling(true);
+    const t = setTimeout(() => setRolling(false), 1100);
+    return () => clearTimeout(t);
+  }, [play]);
+  const colors = [undefined, undefined, "red", "green"] as const;
   return (
-    <div className="flex flex-wrap items-center justify-center gap-1.5">
-      <Die value={5} />
-      <Die value={2} />
-      <Die value={6} color="red" />
-      <Die value={3} color="green" />
+    <div className="grid grid-cols-2 place-items-center gap-1.5">
+      {colors.map((color, i) => (
+        <Die
+          // biome-ignore lint/suspicious/noArrayIndexKey: four fixed dice.
+          key={i}
+          value={values[i] ?? 1}
+          color={color}
+          rollId={play}
+          rolling={rolling}
+          timing={play ? artRoll(i, play) : undefined}
+        />
+      ))}
     </div>
   );
 }
 
-/** A little cloth cross with a few tokens on it. */
-function SaripatArt() {
+/** A little cloth cross with a few tokens on it. Played, the tokens hop one by one. */
+function SaripatArt({ play }: ArtProps) {
   const arm = "absolute rounded-[3px] bg-ivory";
+  let n = 0;
   const token = (top: string, left: string, color: string) => (
     <span
-      className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow ring-1 ring-black/30"
-      style={{
-        top,
-        left,
-        background: `radial-gradient(circle at 35% 30%, #fff8 0 30%, transparent 46%), ${color}`,
-      }}
+      key={`${color}-${play}`}
+      className={`absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow ring-1 ring-black/30 ${
+        play ? "motion-safe:animate-dice-hop" : ""
+      }`}
+      style={
+        {
+          top,
+          left,
+          background: `radial-gradient(circle at 35% 30%, #fff8 0 30%, transparent 46%), ${color}`,
+          "--lift": "9px",
+          animationDelay: `${n++ * 120}ms`,
+        } as CSSProperties
+      }
     />
   );
   return (
@@ -99,24 +180,31 @@ function SaripatArt() {
   );
 }
 
-const ART: Record<string, () => ReactNode> = {
-  badamsaat: () => <Fan cards={["S7", "H7", "D7", "C7"]} />,
-  fivethreetwo: () => <Fan cards={["H5", "S3", "D2"]} spread={16} />,
-  mendicot: () => <Fan cards={["C10", "H10", "S10", "D10"]} />,
+type ArtProps = { play: number };
+
+const ART: Record<string, (props: ArtProps) => ReactNode> = {
+  badamsaat: ({ play }) => <Fan cards={["S7", "H7", "D7", "C7"]} play={play} />,
+  fivethreetwo: ({ play }) => <Fan cards={["H5", "S3", "D2"]} spread={16} play={play} />,
+  mendicot: ({ play }) => <Fan cards={["C10", "H10", "S10", "D10"]} play={play} />,
   qwixx: QwixxArt,
   saripat: SaripatArt,
   tictactoe: TicTacToeArt,
 };
 
-/** The picture for `gameId` on its coloured background, filling its box (`small`: shrunk). */
+/**
+ * The picture for `gameId` on its coloured background, filling its box (`small`: shrunk).
+ * Bump `play` to make it come alive once (cards shuffle, dice roll…).
+ */
 export function GameArt({
   gameId,
   className = "",
   small = false,
+  play = 0,
 }: {
   gameId: string;
   className?: string;
   small?: boolean;
+  play?: number;
 }) {
   const Art = ART[gameId];
   return (
@@ -126,7 +214,7 @@ export function GameArt({
     >
       {Art ? (
         <div className={`flex w-full shrink-0 justify-center ${small ? "scale-[0.7]" : ""}`}>
-          <Art />
+          <Art play={play} />
         </div>
       ) : null}
     </div>

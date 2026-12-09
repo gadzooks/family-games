@@ -10,7 +10,10 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Confetti } from "../../components/confetti";
 import { Button } from "../../components/ui";
+import { useAutoAction } from "../../hooks/use-auto-action";
 import { useDoubleTap } from "../../hooks/use-double-tap";
+import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
+import { useQuickPlay } from "../../hooks/use-quick-play";
 import { useRoom } from "../../store/room";
 import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
 import { CardBack, cardLabel, seatColor } from "../shared/cards";
@@ -29,6 +32,7 @@ export function BadamBoard({
   canAct,
   readOnly,
   sendAction,
+  quickPlay,
 }: GameProps<BadamView, BadamAction>) {
   const realName = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
   const nameOf = (id: string) => (id === me && !readOnly ? "You" : realName(id));
@@ -79,7 +83,8 @@ export function BadamBoard({
     const kind = iOwe ? "give" : "play";
     // The second tap may land on a neighbouring card if the first moved things; the card
     // that was tapped first is the one meant.
-    const first = doubleTap(card);
+    // Quick play: one tap is enough.
+    const first = quickPlay ? card : doubleTap(card);
     if (first !== null && (kind === "give" || playable.includes(first))) {
       send({ type: kind, card: first });
       return;
@@ -90,6 +95,33 @@ export function BadamBoard({
     }
     toggle({ kind, card });
   };
+
+  // Quick play passes for you when nothing fits (with a card that fits, holding it back
+  // is a choice, so that's left to you).
+  const auto =
+    quickPlay && canAct && myTurn && playable.length === 0 ? ({ type: "pass" } as const) : null;
+  useAutoAction(JSON.stringify(view), auto, (a) => sendAction(a, { forced: true }));
+
+  // Keyboard: ← → go through the cards you could play (or give), Enter plays the picked
+  // one, P passes.
+  const kind = iOwe ? "give" : "play";
+  const choices = iOwe ? view.hand : playable;
+  const picked = pick && pick.kind === kind ? pick.card : null;
+  useGameKeys(
+    {
+      ...cursorKeys(choices, picked, (card) => setPick(card ? { kind, card } : null)),
+      enter: () => {
+        if (pick?.kind === "call") {
+          send({ type: "call", target: view.playedBy[pick.card] ?? "", card: pick.card });
+        } else if (pick) send({ type: pick.kind, card: pick.card });
+        else if (view.phase === "roundOver" && seated && !view.ready.includes(me)) {
+          send({ type: "ready" });
+        }
+      },
+      p: () => myTurn && send({ type: "pass" }),
+    },
+    canAct && !readOnly,
+  );
 
   const showSummary = view.phase === "roundOver" || view.phase === "over";
   const [scoresOpen, setScoresOpen] = useScoreCard(view);
@@ -294,6 +326,8 @@ function ActionBar({
   send(a: BadamAction): void;
   onCancel(): void;
 }) {
+  // Quick play plays on one tap, so the hints say "Tap".
+  const tap = useQuickPlay() ? "Tap" : "Double-tap";
   const yourMove =
     !readOnly &&
     (myTurn || iOwe || (view.phase === "roundOver" && !!view.me && !view.ready.includes(me)));
@@ -327,10 +361,15 @@ function ActionBar({
     );
   }
   if (pick?.kind === "play") {
-    return confirm(`Play ${cardLabel(pick.card)}?`, "or double-tap next time", "✓ Play", {
-      type: "play",
-      card: pick.card,
-    });
+    return confirm(
+      `Play ${cardLabel(pick.card)}?`,
+      tap === "Tap" ? "Enter plays it" : "or double-tap next time",
+      "✓ Play",
+      {
+        type: "play",
+        card: pick.card,
+      },
+    );
   }
   if (pick?.kind === "give" && view.give) {
     return confirm(`Give ${cardLabel(pick.card)}?`, `to ${nameOf(view.give.target)}`, "🎁 Give", {
@@ -350,11 +389,11 @@ function ActionBar({
           lastMove ?? "Waiting for 7♥",
         );
       }
-      if (!view.lanes.H) return line("You start with 7♥!", "Double-tap it to open the round");
+      if (!view.lanes.H) return line("You start with 7♥!", `${tap} it to open the round`);
       const risky = playable.length > 0;
       return line(
         "Your turn",
-        risky ? "Double-tap a glowing card" : "Nothing fits — pass",
+        risky ? `${tap} a glowing card` : "Nothing fits — pass",
         <SmallButton
           primary={!risky}
           className={risky ? "text-berry ring-berry/40" : ""}
@@ -368,7 +407,7 @@ function ActionBar({
     case "give": {
       const give = view.give;
       if (!give) return null;
-      if (iOwe) return line(`${nameOf(give.target)} got caught! 📣`, "Double-tap a card to give");
+      if (iOwe) return line(`${nameOf(give.target)} got caught! 📣`, `${tap} a card to give`);
       return line(
         give.target === me ? "You got caught! 📣" : "Giving cards…",
         `Waiting for ${give.waiting.map(nameOf).join(", ")}`,

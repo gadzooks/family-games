@@ -31,16 +31,28 @@ export const hasSeenRules = (gameId: string) => get(rulesKey(gameId)) !== null;
 export const markRulesSeen = (gameId: string) => set(rulesKey(gameId), "1");
 
 const LAST_ROOM_KEY = "fg:last-room";
+const LAST_GAME_KEY = "fg:last-game";
 /** The room this device was last in, so home can offer a way back (seat token kept). */
 export const savedLastRoom = () => get(LAST_ROOM_KEY);
-export const saveLastRoom = (code: string) => set(LAST_ROOM_KEY, code);
+/** The game that room was on, so the way back can say "Back to Qwixx". */
+export const savedLastGame = () => get(LAST_GAME_KEY);
+export function saveLastRoom(code: string, gameId?: string): void {
+  // A different room with no game chosen yet shouldn't keep the old room's game name.
+  if (get(LAST_ROOM_KEY) !== code || gameId) set(LAST_GAME_KEY, gameId ?? "");
+  set(LAST_ROOM_KEY, code);
+}
 
 /** "Reset" on the home page: forget the name, the last room and every room's seat token. */
 export function forgetEverything(): void {
   try {
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
     for (const key of keys) {
-      if (key === NAME_KEY || key === LAST_ROOM_KEY || key?.startsWith("fg:token:")) {
+      if (
+        key === NAME_KEY ||
+        key === LAST_ROOM_KEY ||
+        key === LAST_GAME_KEY ||
+        key?.startsWith("fg:token:")
+      ) {
         localStorage.removeItem(key);
       }
     }
@@ -66,6 +78,19 @@ const FAST_KEY = "fg:fast-bots";
  */
 export const fastComputers = () => get(FAST_KEY) === "1";
 export const saveFastComputers = (on: boolean) => set(FAST_KEY, on ? "1" : "0");
+const LEVEL_KEY = "fg:bot-level";
+/** The computer level last picked for a solo game (null until one is picked). */
+export const savedBotLevel = () => get(LEVEL_KEY);
+export const saveBotLevel = (level: string) => set(LEVEL_KEY, level);
+
+const QUICK_KEY = "fg:quick-play";
+/**
+ * "Quick play": one tap plays (no Confirm), dice roll themselves, and a pass that's the
+ * only thing left to do is made for you. Read through hooks/use-quick-play.ts.
+ */
+export const quickPlay = () => get(QUICK_KEY) === "1";
+export const saveQuickPlay = (on: boolean) => set(QUICK_KEY, on ? "1" : "0");
+
 /**
  * How long a move waits on this phone (with an Undo bar) before it's sent. `fg:undo-ms`
  * overrides it; automated browsers (navigator.webdriver) default to 0 so tests stay fast.

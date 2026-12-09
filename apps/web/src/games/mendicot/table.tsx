@@ -19,6 +19,8 @@ interface TableProps {
   canAct: boolean;
   onTrump(suit: Suit): void;
   onScores(): void;
+  /** The suit picked with the keyboard (← →) during the trump choice. */
+  cursor?: string | null;
 }
 
 /**
@@ -188,12 +190,12 @@ function Pile({ view }: { view: MendiView }) {
 }
 
 /** The trump choice: suit buttons for the player after the dealer, a note for the rest. */
-function TrumpChoice({ view, me, nameOf, canAct, onTrump }: TableProps) {
+function TrumpChoice({ view, me, nameOf, canAct, onTrump, cursor }: TableProps) {
   const maker = trumpMaker(view);
   if (maker !== me) {
     return (
       <FeltNote title={`${nameOf(maker)} is choosing trumps`} note="from their first 5 cards" />
     );
   }
-  return <TrumpPicker cards={view.cards} canAct={canAct} onTrump={onTrump} />;
+  return <TrumpPicker cards={view.cards} canAct={canAct} onTrump={onTrump} highlight={cursor} />;
 }

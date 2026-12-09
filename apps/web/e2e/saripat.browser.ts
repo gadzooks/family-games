@@ -93,6 +93,7 @@ test("Play now starts Saripat against three computers", async ({ browser }) => {
   await p.getByRole("button", { name: "Play Saripat" }).click();
   await p.getByRole("textbox", { name: "Your name for this game" }).fill("Asha");
   await p.getByRole("button", { name: /^Play now/ }).click();
+  await p.locator("[data-level=medium]").click();
   await expect(p.locator("[data-saripat-board]")).toBeVisible();
   await expect(p.locator("[data-token]")).toHaveCount(16);
   await expect(p.getByText("Your roll")).toBeVisible();

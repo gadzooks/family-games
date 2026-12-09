@@ -187,6 +187,43 @@ export function legalCards(hand: readonly Card[], trick: readonly Play[]): Card[
   return follow.length ? follow : [...hand];
 }
 
+/**
+ * Has someone cut this round — played a trump on a trick led in another suit? Until then
+ * trumps can't be led (see `playableCards`).
+ */
+export function trumpsBroken(log: readonly LogEvent[], trump: Suit | null): boolean {
+  if (!trump) return false;
+  return log.some((e) => {
+    if (e.t !== "trick") return false;
+    const [first, ...rest] = e.plays;
+    return !!first && suitOf(first.card) !== trump && rest.some((p) => suitOf(p.card) === trump);
+  });
+}
+
+/**
+ * The cards `player` may play now: follow the led suit if you can; and a trump may only
+ * be led once someone has cut this round, by the player who chose trumps, or by a player
+ * holding nothing but trumps.
+ */
+export function playableCards(
+  s: {
+    seats: PlayerId[];
+    dealer: number;
+    trump: Suit | null;
+    log: readonly LogEvent[];
+    trick: readonly Play[];
+  },
+  player: PlayerId,
+  hand: readonly Card[],
+): Card[] {
+  const legal = legalCards(hand, s.trick);
+  if (s.trick.length || !s.trump || player === trumpMaker(s) || trumpsBroken(s.log, s.trump)) {
+    return legal;
+  }
+  const offTrump = legal.filter((c) => suitOf(c) !== s.trump);
+  return offTrump.length ? offTrump : legal;
+}
+
 /** Does `a` beat `b` (the best so far) given the led suit and trumps? */
 export function beats(a: Card, b: Card, led: Suit, trump: Suit | null): boolean {
   const sa = suitOf(a);
@@ -389,7 +426,10 @@ export const fiveThreeTwo: GameDefinition<FiveState, FiveAction, FiveView> = {
         if (s.phase !== "play") return "Not now";
         if (currentPlayer(s) !== by) return "It's not your turn";
         if (!hand.includes(action.card)) return "You don't have that card";
-        return legalCards(hand, s.trick).includes(action.card) ? null : "Follow the suit led";
+        if (!legalCards(hand, s.trick).includes(action.card)) return "Follow the suit led";
+        return playableCards(s, by, hand).includes(action.card)
+          ? null
+          : "Trumps can't be led until someone cuts";
       case "ready":
         if (s.phase !== "roundOver") return "Not now";
         return s.ready.includes(by) ? "Already ready" : null;
@@ -548,7 +588,7 @@ export const fiveThreeTwo: GameDefinition<FiveState, FiveAction, FiveView> = {
       }
       case "play": {
         if (currentPlayer(s) !== player) return null;
-        const low = [...legalCards(hand, s.trick)].sort((a, b) => rankOf(a) - rankOf(b))[0];
+        const low = [...playableCards(s, player, hand)].sort((a, b) => rankOf(a) - rankOf(b))[0];
         return low ? { type: "play", card: low } : null;
       }
       case "roundOver":

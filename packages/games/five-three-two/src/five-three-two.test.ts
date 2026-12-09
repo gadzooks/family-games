@@ -9,12 +9,14 @@ import {
   fiveThreeTwo as game,
   givable,
   legalCards,
+  playableCards,
   pullSchedule,
   rankOf,
   roleOrder,
   TRICK_PAUSE_MS,
   targetsFor,
   trickWinner,
+  trumpsBroken,
 } from "./five-three-two";
 
 const P = ["a", "b", "c"];
@@ -46,13 +48,67 @@ function playRound(s: FiveState): FiveState {
   let state = s;
   while (state.phase === "play") {
     const p = game.activePlayers(state)[0] as PlayerId;
-    const card = [...legalCards(state.hands[p] ?? [], state.trick)].sort(
+    const card = [...playableCards(state, p, state.hands[p] ?? [])].sort(
       (x, y) => rankOf(x) - rankOf(y),
     )[0] as Card;
     state = act(state, { type: "play", card }, p);
   }
   return state;
 }
+
+describe("leading trumps", () => {
+  // a = dealer, so b chose trumps (hearts) and c is the 3-trick player.
+  const table = (log: FiveState["log"] = []) => ({
+    seats: ["a", "b", "c"],
+    dealer: 0,
+    trump: "H" as const,
+    log,
+    trick: [],
+  });
+  const cut: FiveState["log"] = [
+    {
+      t: "trick",
+      plays: [
+        { by: "b", card: "S9" },
+        { by: "c", card: "H8" },
+        { by: "a", card: "SA" },
+      ],
+      winner: "c",
+    },
+  ];
+
+  it("can't lead a trump before anyone has cut", () => {
+    expect(playableCards(table(), "c", ["H9", "S8", "DK"])).toEqual(["S8", "DK"]);
+  });
+  it("lets the player who chose trumps lead them any time", () => {
+    expect(playableCards(table(), "b", ["H9", "S8"])).toEqual(["H9", "S8"]);
+  });
+  it("lets anyone lead trumps once someone has cut", () => {
+    expect(trumpsBroken(cut, "H")).toBe(true);
+    expect(playableCards(table(cut), "c", ["H9", "S8"])).toEqual(["H9", "S8"]);
+  });
+  it("lets a player with only trumps lead one", () => {
+    expect(playableCards(table(), "a", ["H9", "HK"])).toEqual(["H9", "HK"]);
+  });
+  it("doesn't count trumps led and followed as a cut", () => {
+    const led: FiveState["log"] = [
+      {
+        t: "trick",
+        plays: [
+          { by: "b", card: "HA" },
+          { by: "c", card: "H8" },
+          { by: "a", card: "S9" },
+        ],
+        winner: "b",
+      },
+    ];
+    expect(trumpsBroken(led, "H")).toBe(false);
+  });
+  it("doesn't limit following: a void player may still cut", () => {
+    const t = { ...table(), trick: [{ by: "b", card: "S9" }] };
+    expect(playableCards(t, "c", ["H9", "DK"])).toEqual(["H9", "DK"]);
+  });
+});
 
 describe("deck and deal", () => {
   it("has 30 distinct cards: 8–A in every suit plus 7♥ and 7♠", () => {
