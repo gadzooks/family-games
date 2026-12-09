@@ -139,6 +139,8 @@ export function ScoreCard({
   }, []);
   const best = view.roundScores.length ? leaders(view.totals) : [];
   const order = [...view.seats].sort((a, b) => (view.totals[b] ?? 0) - (view.totals[a] ?? 0));
+  // Newest round first, so the latest scores sit right next to the total.
+  const rounds = view.roundScores.map((r, i) => ({ n: i + 1, r })).reverse();
   return (
     <dialog
       ref={ref}
@@ -162,13 +164,12 @@ export function ScoreCard({
               <thead>
                 <tr className="text-sm text-ink/50">
                   <th className="text-left font-semibold">Player</th>
-                  {view.roundScores.map((_, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: rounds are positional.
-                    <th key={i} className="px-1 font-semibold">
-                      R{i + 1}
+                  <th className="px-2 font-semibold">Total</th>
+                  {rounds.map(({ n }) => (
+                    <th key={n} className="px-1 font-semibold">
+                      R{n}
                     </th>
                   ))}
-                  <th className="pl-2 font-semibold">Total</th>
                 </tr>
               </thead>
               <tbody>
@@ -181,15 +182,14 @@ export function ScoreCard({
                       {best.includes(id) && "🏆 "}
                       {nameOf(id)}
                     </td>
-                    {view.roundScores.map((r, i) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: rounds are positional.
-                      <td key={i} className={`px-1 ${tone(r[id] ?? 0)}`}>
+                    <td className="px-2 font-display text-xl font-black">
+                      {signed(view.totals[id] ?? 0)}
+                    </td>
+                    {rounds.map(({ n, r }) => (
+                      <td key={n} className={`px-1 ${tone(r[id] ?? 0)}`}>
                         {signed(r[id] ?? 0)}
                       </td>
                     ))}
-                    <td className="pl-2 font-display text-xl font-black">
-                      {signed(view.totals[id] ?? 0)}
-                    </td>
                   </tr>
                 ))}
               </tbody>
