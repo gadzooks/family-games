@@ -77,7 +77,8 @@ describe("badam saat bot", () => {
     const avg = tournament(["easy", "medium", "hard"], 120);
     expect(avg.hard).toBeLessThan(avg.medium);
     expect(avg.medium).toBeLessThan(avg.easy);
-  });
+    // 120 full games: ~2 s locally, but over 5 s on a slow CI runner.
+  }, 30_000);
 
   it("hard bots hold back sometimes, and catch each other", () => {
     let calls = 0;
