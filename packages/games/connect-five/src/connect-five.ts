@@ -1,5 +1,8 @@
 import { type GameCtx, type GameDefinition, type PlayerId, shuffle } from "@fg/engine";
 import { z } from "zod";
+// Circular import (bot.ts uses helpers from here). Safe: c5Bot is only called at play
+// time, long after both modules have finished loading.
+import { c5Bot } from "./bot";
 
 // Connect 5: play a card, cover one of its two spaces on a 10×10 board, make lines of five.
 // Rules in docs/PLAN.md §8.7. Hidden information viewFor() must never leak: other players'
@@ -142,7 +145,8 @@ export interface C5View {
   cards: Card[];
   handCounts: Record<PlayerId, number>;
   deckCount: number;
-  discardCount: number;
+  /** Every card played or swapped since the last reshuffle: all were seen face up. */
+  discard: Card[];
   chips: Chips;
   lines: Line[];
   lastPlayed: Record<PlayerId, Card | null>;
@@ -202,18 +206,26 @@ export interface Play {
   cell: number;
 }
 
-/** Every legal play for `player` right now (one per distinct card and cell). */
-export function legalPlays(s: C5State, player: PlayerId): Play[] {
-  const team = teamOf(s, player);
+/** Every legal play of a hand for `team` (one per distinct card and cell). */
+export function playsFor(
+  chips: Chips,
+  lines: readonly Line[],
+  team: Team,
+  hand: readonly Card[],
+): Play[] {
   const out: Play[] = [];
-  for (const card of new Set(s.hands[player] ?? [])) {
+  for (const card of new Set(hand)) {
     const cells = isJack(card) ? [...Array(CELLS).keys()] : cellsFor(card);
     for (const cell of cells) {
-      if (playProblem(s.chips, s.lines, team, card, cell) === null) out.push({ card, cell });
+      if (playProblem(chips, lines, team, card, cell) === null) out.push({ card, cell });
     }
   }
   return out;
 }
+
+/** Every legal play for `player` right now. */
+export const legalPlays = (s: C5State, player: PlayerId): Play[] =>
+  playsFor(s.chips, s.lines, teamOf(s, player), s.hands[player] ?? []);
 
 const DIRECTIONS: readonly [number, number][] = [
   [0, 1],
@@ -434,7 +446,7 @@ export const connectFive: GameDefinition<C5State, C5Action, C5View> = {
       cards: seated ? (s.hands[player] ?? []) : [],
       handCounts: Object.fromEntries(s.seats.map((p) => [p, s.hands[p]?.length ?? 0])),
       deckCount: s.deck.length,
-      discardCount: s.discard.length,
+      discard: s.discard,
       chips: s.chips,
       lines: s.lines,
       lastPlayed: s.lastPlayed,
@@ -447,6 +459,10 @@ export const connectFive: GameDefinition<C5State, C5Action, C5View> = {
     if (s.winner === null) return { over: false };
     const scores = Object.fromEntries(s.seats.map((p) => [p, linesOf(s.lines, teamOf(s, p))]));
     return { over: true, winners: teamMembers(s, s.winner), scores };
+  },
+
+  bot(state, player, level, ctx) {
+    return c5Bot(state, player, level, ctx);
   },
 
   skipAction(s, player) {

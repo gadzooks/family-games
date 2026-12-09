@@ -15,7 +15,7 @@ packages/
     mendicot/    @fg/game-mendicot   Mendicot / Dehla Pakad: 2 teams, centre pile, tens (hidden hands) + bot.ts
     five-three-two/ @fg/game-five-three-two  5-3-2 trick-taking rules (hidden hands, face-down pulls) + bot.ts
     saripat/     @fg/game-saripat    cross-board race game with house rules (optionsSchema) + bot.ts
-    connect-five/ @fg/game-connect-five  Connect 5: cards → chips on a 10×10 board, teams, lines of five (hidden hands)
+    connect-five/ @fg/game-connect-five  Connect 5: cards → chips on a 10×10 board, teams, lines of five (hidden hands) + bot.ts
 apps/
   server/        @fg/server     Cloudflare Worker (Hono) + GameRoom Durable Object
   web/           @fg/web        React + Vite + Tailwind + Zustand SPA, served by the same Worker
