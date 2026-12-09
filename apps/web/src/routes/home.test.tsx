@@ -1,0 +1,86 @@
+// @vitest-environment happy-dom
+// The home page's game collage: pointing at a tile brings its picture to life, and tapping
+// a tile opens the sheet with the two ways to play (Play now with computers, or a room to
+// wait for family in).
+import { getGame } from "@fg/games";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SHEET_PLAY_MS } from "../components/play-sheet";
+import { shownGames } from "../games/registry";
+import Home from "./home";
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+const showHome = () =>
+  render(
+    <MemoryRouter>
+      <Home />
+    </MemoryRouter>,
+  );
+const tile = (id: string) => document.querySelector(`[data-game-tile="${id}"]`) as HTMLElement;
+const ids = shownGames.map((g) => g.id);
+
+describe("home collage", () => {
+  it("shows a tile for every game", () => {
+    showHome();
+    const collage = screen.getByRole("region", { name: "Games you can play" });
+    for (const g of shownGames) {
+      expect(within(collage).getByRole("button", { name: `Play ${g.name}` })).toBeTruthy();
+    }
+  });
+
+  it.each(ids)("pointing a mouse at %s brings its picture to life", (id) => {
+    showHome();
+    const before = tile(id).innerHTML;
+    fireEvent.pointerEnter(tile(id), { pointerType: "mouse" });
+    expect(tile(id).innerHTML).not.toBe(before);
+  });
+
+  it("a touch doesn't (the tap opens the sheet instead)", () => {
+    showHome();
+    const before = tile("badamsaat").innerHTML;
+    fireEvent.pointerEnter(tile("badamsaat"), { pointerType: "touch" });
+    expect(tile("badamsaat").innerHTML).toBe(before);
+  });
+
+  it.each(ids)("tapping %s offers Play now and Wait for family", (id) => {
+    showHome();
+    fireEvent.click(tile(id));
+    const name = getGame(id)?.name;
+    const sheet = screen.getByRole("dialog", { name: `Play ${name}` });
+    expect(within(sheet).getByRole("button", { name: /^Wait for family/ })).toBeTruthy();
+    // Games without computer players only offer the room.
+    const solo = within(sheet).queryByRole("button", { name: /^Play now/ });
+    expect(!!solo).toBe(!!getGame(id)?.bot);
+  });
+
+  it("the sheet's picture comes alive once it opens", () => {
+    vi.useFakeTimers();
+    try {
+      showHome();
+      fireEvent.click(tile("badamsaat"));
+      const photo = document.querySelector("[data-sheet-photo]") as HTMLElement;
+      const before = photo.innerHTML;
+      act(() => {
+        vi.advanceTimersByTime(SHEET_PLAY_MS + 50);
+      });
+      expect(photo.innerHTML).not.toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Play now asks how good the computers should be; Back returns to the two choices", () => {
+    showHome();
+    fireEvent.click(tile("mendicot"));
+    const sheet = screen.getByRole("dialog", { name: "Play Mendicot" });
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Play now/ }));
+    expect(within(sheet).getByText("How good should the computers be?")).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "← Back" }));
+    expect(within(sheet).getByRole("button", { name: /^Wait for family/ })).toBeTruthy();
+  });
+});

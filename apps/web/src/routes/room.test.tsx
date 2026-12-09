@@ -4,10 +4,12 @@
 // directly and what the screen sends is caught. (The server side is in apps/server.)
 import { qwixx } from "@fg/game-qwixx";
 import type { PublicPlayer, StateMessage } from "@fg/protocol";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SHEET_PLAY_MS } from "../components/play-sheet";
+import { shownGames } from "../games/registry";
 import { markRulesSeen, saveName } from "../storage";
 import { useRoom } from "../store/room";
 import { Table } from "../test/render-game";
@@ -58,6 +60,7 @@ async function showRoom(state: StateMessage, opts: { me?: string; intent?: unkno
   // The room first checks that it exists (a fetch), then shows itself.
   await waitFor(() => expect(screen.queryByText("Finding room…")).toBeNull());
 }
+const panel = (id: string) => document.querySelector(`[data-game-panel="${id}"]`) as HTMLElement;
 const setRoom = (state: StateMessage) => act(() => useRoom.setState({ state }));
 const startButton = () => screen.getByRole("button", { name: "Start game" }) as HTMLButtonElement;
 const addComputer = () =>
@@ -104,6 +107,17 @@ describe("lobby", () => {
       expect.objectContaining({ type: "start", gameId: "mendicot" }),
     ]);
   });
+
+  it.each(shownGames.map((g) => g.id))(
+    "pointing a mouse at %s brings its picture to life, as on the home page",
+    async (id) => {
+      await showRoom(roomState([you]));
+      const panel = document.querySelector(`[data-game-panel="${id}"]`) as HTMLElement;
+      const before = panel.innerHTML;
+      fireEvent.pointerEnter(panel, { pointerType: "mouse" });
+      expect(panel.innerHTML).not.toBe(before);
+    },
+  );
 
   it("Connect 5 seats 2–4 or 6, so Start is off with 5", async () => {
     await showRoom(roomState([you, guest(2), guest(3), guest(4), guest(5)]));
@@ -206,15 +220,99 @@ describe("after a game", () => {
     expect(sentOf("rematch")).toHaveLength(1);
   });
 
-  it("tapping another game asks Start it? before starting", async () => {
+  it("the game list comes alive under a mouse here too", async () => {
     markRulesSeen("qwixx");
     await showRoom(finished());
-    fireEvent.click(document.querySelector('[data-game-panel="saripat"]') as Element);
-    const dialog = screen.getByRole("dialog", { name: "Start Saripat" });
-    expect(dialog.textContent).toContain("Start Saripat?");
+    const panel = document.querySelector('[data-game-panel="mendicot"]') as HTMLElement;
+    const before = panel.innerHTML;
+    fireEvent.pointerEnter(panel, { pointerType: "mouse" });
+    expect(panel.innerHTML).not.toBe(before);
+  });
+
+  it("tapping another game offers Play now and Wait for family; the same game, Play again", async () => {
+    markRulesSeen("qwixx");
+    await showRoom(finished());
+    fireEvent.click(panel("saripat"));
+    const sheet = screen.getByRole("dialog", { name: "Play Saripat" });
+    expect(within(sheet).getByRole("button", { name: /^Play now/ })).toBeTruthy();
+    expect(within(sheet).getByRole("button", { name: /^Wait for family/ })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(panel("qwixx"));
+    const again = screen.getByRole("dialog", { name: "Play Qwixx" });
+    fireEvent.click(within(again).getByRole("button", { name: /^Play again/ }));
+    expect(sentOf("rematch")).toHaveLength(1);
     expect(sentOf("start")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    expect(sentOf("start")).toEqual([expect.objectContaining({ gameId: "saripat" })]);
+  });
+});
+
+describe("tapping a game in the room", () => {
+  const sheet = (name: string) => screen.getByRole("dialog", { name: `Play ${name}` });
+  const choice = (s: HTMLElement, name: RegExp) =>
+    within(s).getByRole("button", { name }) as HTMLButtonElement;
+
+  it("alone: Play now asks how good the computers are, seats them, then starts", async () => {
+    await showRoom(roomState([you]));
+    fireEvent.click(panel("mendicot"));
+    const s = sheet("Mendicot");
+    expect(choice(s, /^Play now/).textContent).toContain("3 computers join");
+    fireEvent.click(choice(s, /^Play now/));
+    expect(within(s).getByText("How good should the computers be?")).toBeTruthy();
+    fireEvent.click(within(s).getByRole("button", { name: /^Hard/ }));
+    expect(sentOf("setBotLevel")).toEqual([{ type: "setBotLevel", level: "hard" }]);
+    expect(sentOf("addBot")).toHaveLength(3);
+    expect(sentOf("start")).toHaveLength(0); // not until they're seated
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    setRoom(roomState([you, bot(1), bot(2)]));
+    expect(sentOf("start")).toHaveLength(0);
+    setRoom(roomState([you, bot(1), bot(2), bot(3)]));
+    expect(sentOf("start")).toEqual([expect.objectContaining({ gameId: "mendicot" })]);
+    expect(sentOf("addBot")).toHaveLength(3);
+  });
+
+  it("with family here: Play now starts at once when everyone fits", async () => {
+    await showRoom(roomState([you, guest(2)]));
+    fireEvent.click(panel("qwixx"));
+    const play = choice(sheet("Qwixx"), /^Play now/);
+    expect(play.textContent).toContain("Everyone here plays");
+    fireEvent.click(play);
+    expect(sentOf("addBot")).toHaveLength(0);
+    expect(sentOf("start")).toEqual([expect.objectContaining({ gameId: "qwixx" })]);
+  });
+
+  it("Wait for family just picks the game and closes the sheet", async () => {
+    await showRoom(roomState([you]));
+    fireEvent.click(panel("badamsaat"));
+    fireEvent.click(choice(sheet("Badam Saat"), /^Wait for family/));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(panel("badamsaat").getAttribute("aria-pressed")).toBe("true");
+    expect(sent()).toEqual([]);
+  });
+
+  it("Play now is off, with the reason, when the game can't seat everyone here", async () => {
+    await showRoom(roomState([you, guest(2), guest(3), guest(4)]));
+    fireEvent.click(panel("fivethreetwo"));
+    const s = sheet("5-3-2");
+    expect(choice(s, /^Play now/).disabled).toBe(true);
+    expect(within(s).getByText("5-3-2 needs 3 players online (4 now).")).toBeTruthy();
+  });
+
+  it("the sheet's picture comes alive once it opens", async () => {
+    await showRoom(roomState([you]));
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(panel("mendicot"));
+      const photo = document.querySelector("[data-sheet-photo]") as HTMLElement;
+      const before = photo.innerHTML;
+      act(() => {
+        vi.advanceTimersByTime(SHEET_PLAY_MS + 50);
+      });
+      expect(photo.innerHTML).not.toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
