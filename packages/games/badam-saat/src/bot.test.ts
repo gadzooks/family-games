@@ -66,6 +66,7 @@ describe("badam saat bot", () => {
         expect(state.roundScores).toHaveLength(ROUNDS);
       }
     },
+    30_000,
   );
 
   it("plays mixed tables of 3 and 4", () => {

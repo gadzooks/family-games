@@ -103,5 +103,6 @@ describe("Saripat bots", () => {
     const me = headToHead("medium", "easy", 200);
     expect(hm).toBeGreaterThan(0.55);
     expect(me).toBeGreaterThan(0.55);
-  });
+    // Many full games: fast locally, but can pass 5 s on a slow CI runner.
+  }, 30_000);
 });

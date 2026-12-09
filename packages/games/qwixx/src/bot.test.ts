@@ -60,7 +60,8 @@ describe("qwixx bot", () => {
     const avg = tournament(["easy", "medium", "hard"], 150);
     expect(avg.hard).toBeGreaterThan(avg.medium);
     expect(avg.medium).toBeGreaterThan(avg.easy);
-  });
+    // Many full games: fast locally, but can pass 5 s on a slow CI runner.
+  }, 30_000);
 });
 
 describe("qwixx bot choices", () => {

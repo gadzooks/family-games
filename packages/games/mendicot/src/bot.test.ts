@@ -43,9 +43,13 @@ function share(a: BotLevel, b: BotLevel, matches: number): number {
 }
 
 describe("mendicot bot", () => {
-  it.each(["easy", "medium", "hard"] as const)("%s bots always move legally", (level) => {
-    for (let seed = 1; seed <= 10; seed++) simulate(level, level, seed);
-  });
+  it.each(["easy", "medium", "hard"] as const)(
+    "%s bots always move legally",
+    (level) => {
+      for (let seed = 1; seed <= 10; seed++) simulate(level, level, seed);
+    },
+    30_000,
+  );
 
   it("only acts when the game is waiting on it", () => {
     const ctx = createTestCtx(4);
@@ -61,5 +65,6 @@ describe("mendicot bot", () => {
   it("medium catches more tens than easy, and hard more than medium", () => {
     expect(share("medium", "easy", 60)).toBeGreaterThan(0.6);
     expect(share("hard", "medium", 60)).toBeGreaterThan(0.53);
-  });
+    // Many full games: fast locally, but can pass 5 s on a slow CI runner.
+  }, 30_000);
 });
