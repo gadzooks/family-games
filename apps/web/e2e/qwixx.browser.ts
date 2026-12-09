@@ -146,7 +146,22 @@ test("spectators, view-as and tap hints", async ({ browser }) => {
   await expect(kiran.getByRole("status").filter({ hasText: "🏆" })).toBeVisible();
   await kiran.getByRole("button", { name: "Take a seat" }).click();
   await expect(kiran.getByText("👀 Spectating")).toHaveCount(0);
-  await asha.getByRole("button", { name: "Play again" }).click();
+  // Game over: the host gets Play again at the top; everyone else waits for the host.
+  await expect(
+    asha.locator("[data-next-game]").getByRole("button", { name: "Play again" }),
+  ).toBeVisible();
+  await expect(kiran.getByText(/Waiting for Asha to start the next game/)).toBeVisible();
+  // After the game, tapping a game asks before starting it; Cancel leaves things be.
+  await asha.locator("[data-game-panel=badamsaat]").click();
+  const ask = asha.getByRole("dialog", { name: "Start Badam Saat" });
+  await expect(ask.getByRole("heading", { name: "Start Badam Saat?" })).toBeVisible();
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toBeHidden();
+  await asha.locator("[data-game-panel=qwixx]").click();
+  await asha
+    .getByRole("dialog", { name: "Start Qwixx" })
+    .getByRole("button", { name: "Play again" })
+    .click();
   await expect(kiran.getByText("Your sheet")).toBeVisible();
 });
 

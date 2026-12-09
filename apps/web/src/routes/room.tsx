@@ -6,7 +6,14 @@ import {
   parseRoomCode,
   type StateMessage,
 } from "@fg/protocol";
-import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
@@ -479,6 +486,9 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   const onAddBot = () => {
     if (!def?.bot && botGame) setGameId(botGame.id);
   };
+  // After a game, tapping a game asks "Start it?" straight away instead of only selecting it.
+  const [confirming, setConfirming] = useState(false);
+  const over = state.room.status === "over";
 
   if (!isHost) {
     const host = state.room.players.find((p) => p.id === state.room.hostId)?.name ?? "the host";
@@ -500,7 +510,17 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   const botsOk = !hasBots || !!def?.bot;
   const fits = def && botsOk && countFits(def, connected);
   // After a game, choosing the same game is a rematch (next player goes first).
-  const isRematch = state.room.status === "over" && gameId === state.gameId;
+  const isRematch = over && gameId === state.gameId;
+  const startIt = () =>
+    send(
+      isRematch ? { type: "rematch" } : { type: "start", gameId, options: startOptions(gameId) },
+    );
+  const why =
+    def && !botsOk
+      ? `${def.name} can't be played with computers. Remove them (✕) to play.`
+      : def && !fits
+        ? `${def.name} needs ${countLabel(def)} players online (${connected} now).`
+        : undefined;
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
@@ -513,7 +533,10 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
               type="button"
               key={g.id}
               aria-pressed={chosen}
-              onClick={() => setGameId(g.id)}
+              onClick={() => {
+                setGameId(g.id);
+                if (over) setConfirming(true);
+              }}
               className={`relative flex flex-col-reverse overflow-hidden rounded-2xl bg-white text-left shadow-sm transition active:scale-[0.97] ${
                 chosen ? "-translate-y-0.5 shadow-lg ring-4 ring-ink" : "ring-2 ring-ink/10"
               }`}
@@ -539,35 +562,90 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
           );
         })}
       </div>
-      {!isRematch && <HouseRules gameId={gameId} players={connected} />}
+      {/* Unmounted while the dialog shows its own copy, so it re-reads the saved choices. */}
+      {!isRematch && !confirming && <HouseRules gameId={gameId} players={connected} />}
       <Computers
         state={state}
         onAdd={onAddBot}
         full={!!botGame && connected >= botGame.maxPlayers}
       />
-      <Button
-        disabled={!fits || conn !== "open"}
-        onClick={() =>
-          send(
-            isRematch
-              ? { type: "rematch" }
-              : { type: "start", gameId, options: startOptions(gameId) },
-          )
-        }
-      >
+      <Button disabled={!fits || conn !== "open"} onClick={startIt}>
         {isRematch ? "Play again" : label}
       </Button>
-      {def && !botsOk && (
-        <p className="text-center text-sm text-ink/60">
-          {def.name} can't be played with computers. Remove them (✕) to play.
-        </p>
-      )}
-      {def && botsOk && !fits && (
-        <p className="text-center text-sm text-ink/60">
-          {def.name} needs {countLabel(def)} players online ({connected} now).
-        </p>
+      {why && <p className="text-center text-sm text-ink/60">{why}</p>}
+      {confirming && def && (
+        <StartDialog
+          name={def.name}
+          rematch={isRematch}
+          why={why}
+          canStart={!!fits && conn === "open"}
+          onStart={startIt}
+          onClose={() => setConfirming(false)}
+        >
+          {!isRematch && <HouseRules gameId={gameId} players={connected} />}
+        </StartDialog>
       )}
     </div>
+  );
+}
+
+/**
+ * "Start <game>?" — shown when the host taps a game after one has finished. A native
+ * <dialog> (showModal gives the backdrop, focus trap and Esc for free).
+ */
+function StartDialog({
+  name,
+  rematch,
+  why,
+  canStart,
+  onStart,
+  onClose,
+  children,
+}: {
+  name: string;
+  rematch: boolean;
+  /** Why it can't start yet, if it can't. */
+  why?: string;
+  canStart: boolean;
+  onStart(): void;
+  onClose(): void;
+  children?: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    // No cleanup: unmounting removes the dialog (see components/rules-dialog.tsx).
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={`Start ${name}`}
+      onClose={onClose}
+      className="m-auto w-[min(24rem,calc(100vw-2rem))] rounded-3xl bg-paper p-5 text-ink shadow-2xl backdrop:bg-ink/50"
+      data-start-dialog=""
+    >
+      <div className="flex flex-col gap-4">
+        <h2 className="text-center font-display text-2xl font-black">
+          {rematch ? `Play ${name} again?` : `Start ${name}?`}
+        </h2>
+        {children}
+        {why && <p className="text-center text-sm text-ink/60">{why}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <Button variant="secondary" onClick={() => ref.current?.close()}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!canStart}
+            onClick={() => {
+              onStart();
+              ref.current?.close();
+            }}
+          >
+            {rematch ? "Play again" : "Start"}
+          </Button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 
@@ -740,6 +818,7 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
   return (
     <section className="flex flex-col gap-8">
       {state.room.status === "playing" && <AbsentPlayers state={state} me={me} />}
+      {state.room.status === "over" && <NextGameBar state={state} me={me} />}
       <UndoableGame
         key={state.gameId}
         gameId={state.gameId ?? ""}
@@ -753,8 +832,53 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
         canAct={conn === "open" && !readOnly}
         send={(action) => send({ type: "action", action })}
       />
-      {state.room.status === "over" && <GamePicker state={state} me={me} label="Start game" />}
+      {/* Non-hosts already see "Waiting for …" in the bar at the top. */}
+      {state.room.status === "over" && state.room.hostId === me && (
+        <div id="next-game" className="scroll-mt-4">
+          <GamePicker state={state} me={me} label="Start game" />
+        </div>
+      )}
     </section>
+  );
+}
+
+/**
+ * At the top once a game ends, so nobody has to scroll past the board to play on: the host
+ * gets "Play again" (a rematch) and a jump to the game list below; everyone else sees
+ * who they're waiting for.
+ */
+function NextGameBar({ state, me }: { state: StateMessage; me: string }) {
+  const send = useRoom((s) => s.send);
+  const conn = useRoom((s) => s.conn);
+  const def = getGame(state.gameId ?? "");
+  if (state.room.hostId !== me) {
+    const host = state.room.players.find((p) => p.id === state.room.hostId)?.name ?? "the host";
+    return (
+      <p className="rounded-2xl bg-white/70 px-4 py-3 text-center text-ink/60 ring-2 ring-ink/10">
+        Waiting for {host} to start the next game…
+      </p>
+    );
+  }
+  const connected = state.room.players.filter((p) => p.connected).length;
+  const hasBots = state.room.players.some((p) => p.bot);
+  const fits = !!def && (!hasBots || !!def.bot) && countFits(def, connected);
+  return (
+    <div className="flex gap-3" data-next-game="">
+      <Button
+        className="flex-1"
+        disabled={!fits || conn !== "open"}
+        title={fits ? undefined : "Not the right number of players for this game"}
+        onClick={() => send({ type: "rematch" })}
+      >
+        Play again
+      </Button>
+      <Button
+        variant="secondary"
+        onClick={() => document.getElementById("next-game")?.scrollIntoView({ behavior: "smooth" })}
+      >
+        Other games ↓
+      </Button>
+    </div>
   );
 }
 
