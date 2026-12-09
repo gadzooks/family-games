@@ -96,7 +96,7 @@ test("one player against two computers: the bots take their turns", async ({ bro
   await asha.getByRole("button", { name: /^Badam Saat/ }).click();
   for (let i = 0; i < 2; i++) await asha.getByRole("button", { name: "🤖 Add computer" }).click();
   await expect(asha.getByText("Robo Raju")).toBeVisible();
-  await expect(asha.getByText("Chip")).toBeVisible();
+  await expect(asha.getByRole("button", { name: "Remove Chip" })).toBeVisible();
   // A third computer would still fit (Badam Saat seats 4), a fourth would not.
   await asha.getByRole("button", { name: "🤖 Add computer" }).click();
   await expect(asha.getByRole("button", { name: "🤖 Add computer" })).toBeDisabled();

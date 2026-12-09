@@ -565,6 +565,6 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   *Accept:* bots-only simulations always move legally and finish for 2/3/4/6 players; Hard beats Medium beats Easy on average.
 - **M32 — Connect 5 board UI.** As in 8.7, on one phone screen; the lobby respects `playerCounts`; a picture panel in `games/art.tsx`.
   *Accept:* a game against 3 bots plays to the end in a phone-sized browser.
-- **M33 — Connect 5 how to play + browser test.** Walkthrough cards, keyboard shortcuts, a Playwright test with 2 phones (a play, a wild Jack, a removal, spectators refused).
+- **M33 — Connect 5 how to play + browser test.** Walkthrough cards, keyboard shortcuts, a Playwright test with 2 phones (a play, a wild Jack, a removal, spectators refused). *Done:* four rule cards (cards to chips, five in a row, the Jacks, teams and dead cards) with looping demos. The browser tests cover 2 phones taking turns with spectators refused, 5 players not being able to start, a team game against 3 computers played to a win on a phone screen with no scrolling (it uses a wild or one-eyed Jack whenever one is dealt), and the first-time rules dialog.
   *Accept:* `pnpm test:browser` passes.
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.

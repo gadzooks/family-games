@@ -53,6 +53,34 @@ async function move(p: Page): Promise<boolean> {
   return true;
 }
 
+/**
+ * Use a Jack if this phone holds one and it's their turn, checking what it does: a wild
+ * lights every open space, a one-eyed Jack lifts a chip. Returns which was used, if any.
+ */
+async function tryJack(p: Page): Promise<"wild" | "lift" | null> {
+  const bar = p.locator("[data-action-bar]");
+  if (!/Your turn/.test((await bar.textContent()) ?? "")) return null;
+  const wild = p.locator('[data-hand] button[aria-label*="(wild)"][aria-label$="playable"]');
+  if (await wild.count()) {
+    await wild.first().click();
+    const open = await p.locator("[data-cell]:not([data-chip])").count();
+    // Every open space but the four corners.
+    await expect(p.locator("[data-cell][data-lit]")).toHaveCount(open - 4);
+    await p.locator("[data-cell][data-lit]").first().click();
+    return "wild";
+  }
+  const lift = p.locator('[data-hand] button[aria-label*="removes"][aria-label$="playable"]');
+  if (await lift.count()) {
+    const before = await p.locator("[data-cell][data-chip]").count();
+    await lift.first().click();
+    await expect(bar).toContainText("Tap a chip");
+    await p.locator("[data-cell][data-lit]").first().click();
+    await expect(p.locator("[data-cell][data-chip]")).toHaveCount(before - 1);
+    return "lift";
+  }
+  return null;
+}
+
 const chips = (p: Page) =>
   p
     .locator("[data-cell][data-chip]")
@@ -134,6 +162,8 @@ test("one player and three computers play a team game to the end", async ({ brow
   );
   await asha.screenshot({ path: test.info().outputPath("start.png") });
 
+  // Deals are random, so the Jacks are tried whenever Asha happens to hold one.
+  const used = new Set<string>();
   let shot = false;
   await expect
     .poll(
@@ -142,7 +172,9 @@ test("one player and three computers play a team game to the end", async ({ brow
           shot = true;
           await asha.screenshot({ path: test.info().outputPath("middle.png") });
         }
-        await move(asha);
+        const jack = used.size < 2 ? await tryJack(asha) : null;
+        if (jack) used.add(jack);
+        else await move(asha);
         return asha.locator("[data-action-bar]").textContent();
       },
       { timeout: 220_000, intervals: [150] },
@@ -150,4 +182,24 @@ test("one player and three computers play a team game to the end", async ({ brow
     .toMatch(/win/);
   await expect(asha.locator("[data-line]").first()).toBeAttached();
   await asha.screenshot({ path: test.info().outputPath("end.png") });
+  test
+    .info()
+    .annotations.push({ type: "jacks used", description: [...used].join(", ") || "none dealt" });
+});
+
+test("a first-time player gets the how-to-play cards", async ({ browser }) => {
+  const ctx = await browser.newContext(test.info().project.use);
+  const newbie = await ctx.newPage();
+  await newbie.goto("/");
+  await newbie.getByRole("textbox", { name: "Your name" }).fill("Asha");
+  await newbie.getByRole("button", { name: "Create a room" }).click();
+  await newbie.getByRole("button", { name: "How to play Connect 5" }).click();
+  const rules = newbie.getByRole("dialog", { name: "How to play Connect 5" });
+  await expect(rules.getByRole("heading", { name: "Cards to chips" })).toBeVisible();
+  for (let i = 0; i < 2; i++) await rules.getByRole("button", { name: "Next" }).click();
+  await expect(rules.getByRole("heading", { name: "The Jacks" })).toBeVisible();
+  await newbie.screenshot({ path: test.info().outputPath("rules.png") });
+  await rules.getByRole("button", { name: "Next" }).click();
+  await rules.getByRole("button", { name: "Let's play!" }).click();
+  await expect(rules).toBeHidden();
 });

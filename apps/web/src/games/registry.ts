@@ -4,6 +4,7 @@ import { savedOptions } from "../storage";
 import { BadamBoard } from "./badam-saat";
 import { badamRules } from "./badam-saat/how-to-play";
 import { ConnectFiveBoard } from "./connect-five";
+import { connectFiveRules } from "./connect-five/how-to-play";
 import { FiveBoard } from "./five-three-two";
 import { fiveRules } from "./five-three-two/how-to-play";
 import { MendiBoard } from "./mendicot";
@@ -84,6 +85,7 @@ export const gameRules: Partial<Record<string, RuleStep[]>> = {
   fivethreetwo: fiveRules,
   mendicot: mendiRules,
   saripat: sariRules,
+  connectfive: connectFiveRules,
 };
 
 /** Each game's own keys, shown above the common ones in the shortcuts dialog (H). */
