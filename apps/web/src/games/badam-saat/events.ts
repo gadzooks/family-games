@@ -5,7 +5,6 @@ export type BadamEvent =
   | { type: "play"; by: string; card: Card }
   | { type: "open"; suit: Suit }
   | { type: "complete"; suit: Suit }
-  | { type: "call"; by: string; target: string; card: Card; correct: boolean }
   | { type: "out"; winner: string }
   | { type: "win"; winners: string[] };
 
@@ -15,10 +14,6 @@ export function badamEvents(prev: BadamView, next: BadamView): BadamEvent[] {
   const events: BadamEvent[] = [];
   for (const e of next.log.slice(prev.log.length)) {
     if (e.t === "play") events.push({ type: "play", by: e.by, card: e.card });
-    if (e.t === "call") {
-      const { by, target, card, correct } = e;
-      events.push({ type: "call", by, target, card, correct });
-    }
   }
   for (const suit of SUITS) {
     const was = prev.lanes[suit];

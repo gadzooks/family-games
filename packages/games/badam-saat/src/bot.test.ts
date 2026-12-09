@@ -8,7 +8,7 @@ import {
   emptyLanes,
   type Lanes,
 } from "./badam-saat";
-import { badamBot, provenHoldbacks } from "./bot";
+import { badamBot } from "./bot";
 
 /** Rounds per simulated match: the game itself goes on until someone taps End game. */
 const ROUNDS = 7;
@@ -18,7 +18,6 @@ function simulate(levels: BotLevel[], seed: number) {
   const ctx: GameCtx = createTestCtx(seed);
   const seats = levels.map((_, i) => `bot${i}`);
   let state = badamSaat.setup(seats, ctx);
-  let calls = 0;
   for (let steps = 0; !badamSaat.result(state).over; steps++) {
     if (steps > 20_000) throw new Error("match did not end");
     if (state.phase === "roundOver" && state.roundScores.length >= ROUNDS) {
@@ -30,11 +29,10 @@ function simulate(levels: BotLevel[], seed: number) {
     if (!action) throw new Error(`${p} had no move in phase ${state.phase}`);
     const reason = badamSaat.validate(state, action, p);
     if (reason) throw new Error(`${p} ${JSON.stringify(action)}: ${reason}`);
-    if (action.type === "call") calls++;
     state = badamSaat.apply(state, action, p, ctx);
   }
   const totals = badamSaat.result(state).scores as Record<string, number>;
-  return { state, calls, totals: seats.map((s) => totals[s] as number) };
+  return { state, totals: seats.map((s) => totals[s] as number) };
 }
 
 /** Average match total per level (lower is better), rotating seats. */
@@ -81,10 +79,11 @@ describe("badam saat bot", () => {
     // 120 full games: ~2 s locally, but over 5 s on a slow CI runner.
   }, 30_000);
 
-  it("hard bots hold back sometimes, and catch each other", () => {
-    let calls = 0;
-    for (let seed = 1; seed <= 20; seed++) calls += simulate(["hard", "hard", "hard"], seed).calls;
-    expect(calls).toBeGreaterThan(0);
+  it("never passes while holding a card that fits", () => {
+    for (const lvl of ["easy", "medium", "hard"] as const) {
+      // simulate() checks every bot move with validate(), which refuses such a pass.
+      expect(simulate([lvl, lvl, lvl], 7).state.phase).toBe("over");
+    }
   });
 });
 
@@ -103,56 +102,6 @@ describe("badam saat bot choices", () => {
   }
   const step = (s: BadamState, by: PlayerId, a: BadamAction) => badamSaat.apply(s, a, by, ctx);
 
-  it("a hard bot calls someone who passed on a card and later played it", () => {
-    // Asha opens with 7♥, then passes while 8♥ is playable, then plays it next time round.
-    let s = position(
-      [
-        ["H7", "H8", "C2", "C3"],
-        ["S2", "S3", "D2"],
-        ["D3", "D4", "D5"],
-      ],
-      { H: null },
-      0,
-    );
-    s = step(s, A, { type: "play", card: "H7" });
-    s = step(s, B, { type: "pass" });
-    s = step(s, C, { type: "pass" });
-    s = step(s, A, { type: "pass" });
-    s = step(s, B, { type: "pass" });
-    s = step(s, C, { type: "pass" });
-    s = step(s, A, { type: "play", card: "H8" });
-    expect(provenHoldbacks(badamSaat.viewFor(s, B))).toEqual([{ target: A, card: "H8" }]);
-    expect(badamBot(s, B, "hard", ctx)).toEqual({ type: "call", target: A, card: "H8" });
-  });
-
-  it("doesn't count it as proof if an unseen gift reached the player in between", () => {
-    // Asha holds back both 8♥ and 7♠, then plays the 7♠. Kiran calls it (right), so the bot
-    // and Kiran each give Asha a card. The bot can't see Kiran's gift — it might be 8♥.
-    let s = position(
-      [
-        ["H7", "H8", "S7", "C2", "C3"],
-        ["S2", "D2", "D4"],
-        ["D3", "D5", "D6"],
-      ],
-      { H: null },
-      0,
-    );
-    s = step(s, A, { type: "play", card: "H7" });
-    s = step(s, B, { type: "pass" });
-    s = step(s, C, { type: "pass" });
-    s = step(s, A, { type: "pass" });
-    s = step(s, B, { type: "pass" });
-    s = step(s, C, { type: "pass" });
-    s = step(s, A, { type: "play", card: "S7" });
-    s = step(s, C, { type: "call", target: A, card: "S7" });
-    s = step(s, B, { type: "give", card: "D2" });
-    s = step(s, C, { type: "give", card: "D3" });
-    s = step(s, B, { type: "pass" });
-    s = step(s, C, { type: "pass" });
-    s = step(s, A, { type: "play", card: "H8" });
-    expect(provenHoldbacks(badamSaat.viewFor(s, B))).toEqual([]);
-  });
-
   it("never peeks: the same public picture gives the same move", () => {
     const s = position(
       [
@@ -166,7 +115,6 @@ describe("badam saat bot choices", () => {
     const twisted: BadamState = {
       ...s,
       hands: { ...s.hands, [A]: ["C4", "D10"], [C]: ["S2", "HQ"] },
-      holdbacks: { [A]: ["H8"], [B]: [], [C]: ["S3"] },
     };
     for (const lvl of ["easy", "medium", "hard"] as const) {
       expect(badamBot(twisted, B, lvl, createTestCtx(9))).toEqual(
@@ -175,22 +123,15 @@ describe("badam saat bot choices", () => {
     }
   });
 
-  it("opens with 7♥, readies up, and gives its costliest card", () => {
+  it("opens with 7♥, plays when it can, passes when it can't, and readies up", () => {
     const opening = position([["C2"], ["H7", "SK"], ["D3"]], { H: null }, 1);
     expect(badamBot(opening, B, "hard", ctx)).toEqual({ type: "play", card: "H7" });
-    let s = position(
-      [
-        ["H8", "C9"],
-        ["HK", "D7", "D9"],
-        ["S3", "CQ"],
-      ],
-      {},
-      0,
-    );
-    for (const by of [A, B, C]) s = step(s, by, { type: "pass" });
-    s = step(s, A, { type: "play", card: "H8" });
-    s = step(s, C, { type: "call", target: A, card: "H8" });
-    expect(badamBot(s, B, "medium", ctx)).toEqual({ type: "give", card: "HK" });
+    for (const lvl of ["easy", "medium", "hard"] as const) {
+      const fits = position([["C2"], ["H8", "SK"], ["D3"]], {}, 1);
+      expect(badamBot(fits, B, lvl, ctx)).toEqual({ type: "play", card: "H8" });
+      const stuck = position([["C2"], ["H9", "SK"], ["D3"]], {}, 1);
+      expect(badamBot(stuck, B, lvl, ctx)).toEqual({ type: "pass" });
+    }
     const over = step(position([["H8"], ["HK"], ["CK"]], {}, 0), A, { type: "play", card: "H8" });
     expect(badamBot(over, B, "easy", ctx)).toEqual({ type: "ready" });
   });

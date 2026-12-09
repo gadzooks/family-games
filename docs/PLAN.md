@@ -239,7 +239,7 @@ interface QwixxState {
 - Clear "Waiting for: Asha, Ravi…" indicator during the white phase.
 - Pass button for each phase; end-of-game score table.
 
-### 8.3 Badam Saat (3–4 players, family "call-out" variant)
+### 8.3 Badam Saat (3–4 players)
 
 Sevens with house rules. The game has hidden hands and **no spectators**, and allows 1–3 computer players.
 
@@ -253,14 +253,7 @@ Sevens with house rules. The game has hidden hands and **no spectators**, and al
 - On your turn, play one legal card or **pass**. A legal card is:
   - the 7 of a suit that isn't open yet, or
   - the card directly below the low end of an open suit (down to A), or directly above its high end (up to K).
-- **You may pass even if you hold a legal card.** The server secretly records each card that was playable at that moment as a **hold-back** `(player, card)`.
-
-**Calling**
-- At any time during play, not just on your turn, any player may call `(target, card)` on a card the target has played, meaning "you held this card back".
-- **True:** every other player, the caller included, picks 1 card from their own hand and gives it to the target. Play pauses (`give` phase) until all gifts are in. Only the giver and the receiver see which card was given.
-- **False:** no penalty for now. The `call` branch in `apply` is where a penalty would go.
-- Each `(target, card)` pair can be called once. Results are public.
-- The board shows who played each card, which is what makes a call possible ("they passed when 8♠ was down, then later played 9♠").
+- **You must play if you can.** A pass is refused while any card in your hand is legal. (Changed 2026-12-08: the earlier "pass anytime" rule, with calls and gifts, is gone.)
 
 **Round end and scoring** (changed in M14)
 - A round ends the instant someone empties their hand. That player wins the round and scores 0.
@@ -279,33 +272,27 @@ Sevens with house rules. The game has hidden hands and **no spectators**, and al
 type Suit = "S" | "H" | "D" | "C";
 type Card = `${Suit}${"A"|"2"|…|"10"|"J"|"Q"|"K"}`;
 interface BadamState {
-  seats: PlayerId[]; round: number; phase: "play" | "give" | "roundOver" | "over"; turn: number;
+  seats: PlayerId[]; round: number; phase: "play" | "roundOver" | "over"; turn: number;
   hands: Record<PlayerId, Card[]>; removed: Card | null;
   lanes: Record<Suit, { low: number; high: number } | null>; playedBy: Partial<Record<Card, PlayerId>>;
-  holdbacks: Record<PlayerId, Card[]>;          // SECRET — never sent to clients
-  called: string[];                             // "player|card"
-  give: { target: PlayerId; waiting: PlayerId[] } | null;
-  log: PublicEvent[];                           // play / pass / call / give (gift card hidden) / round end
+  log: PublicEvent[];                           // play / pass
   ready: PlayerId[]; roundScores: Record<PlayerId, number>[]; totals: Record<PlayerId, number>;
 }
 ```
-- **Actions:** `play{card}`, `pass`, `call{target, card}`, `give{card}`, `ready`, `finish`.
+- **Actions:** `play{card}`, `pass` (only when nothing fits), `ready`, `finish`.
 - **`activePlayers()`:**
   - play phase: the player on turn
-  - give phase: givers who haven't given yet
   - roundOver phase: players who aren't ready
-- **Bots** see only `viewFor(state, bot)`, so they never peek at hold-backs. They infer suspects from the public log and make their calls on their own turn.
+- **Bots** see only `viewFor(state, bot)`, so they never peek at other hands.
 
 **Required unit tests**
 - Deal for 3 and 4 players (the removed card is only ever a K or A, and stays hidden).
 - 7♥ opener.
 - Lane legality up and down, including the ends.
-- Pass records exactly the playable cards.
-- True and false calls; a repeat call is rejected.
-- Gifts move cards and are hidden from third parties.
+- Pass is refused while a card fits, allowed when none does.
 - Round ends on an empty hand, with distance-from-7 scoring.
 - Open-ended rounds, `finish`, and the winner, including ties.
-- `viewFor` leaks no hold-backs, other hands or removed card.
+- `viewFor` leaks no other hands or removed card.
 - No mutation of the previous state.
 
 **UI**
@@ -315,8 +302,7 @@ interface BadamState {
 - Played cards fly in from the player's seat. A completed suit gets a gold sweep. With 3 players, a face-down mystery card flips at round end.
 - Opponents appear as card-back fans with counts and a turn ring.
 - Your own hand shows legal cards lifted.
-- Tap a played card to call its owner on it.
-- A modal lets you pick a gift card.
+- Pass shows only when nothing in your hand fits.
 - A round summary shows the revealed hands and running totals.
 
 ### 8.4 5-3-2 (exactly 3 players, trick-taking with targets)

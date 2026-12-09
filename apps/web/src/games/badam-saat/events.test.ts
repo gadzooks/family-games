@@ -33,20 +33,7 @@ describe("badamEvents", () => {
     ]);
   });
 
-  it("reports calls, a completed suit, and the round ending", () => {
-    let s = position(
-      [
-        ["HK", "C2"],
-        ["D3", "D9"],
-        ["D4", "D5"],
-      ],
-      { H: { low: 1, high: 12 } },
-    );
-    s = badamSaat.apply(s, { type: "pass" }, A, ctx);
-    const called = badamSaat.apply(s, { type: "call", target: A, card: "C2" }, B, ctx);
-    expect(badamEvents(view(s), view(called))).toEqual([
-      { type: "call", by: B, target: A, card: "C2", correct: false },
-    ]);
+  it("reports a completed suit and the round ending", () => {
     const out = position([["HK"], ["D3"], ["D4"]], { H: { low: 1, high: 12 } });
     const done = badamSaat.apply(out, { type: "play", card: "HK" }, A, ctx);
     expect(badamEvents(view(out), view(done)).map((e) => e.type)).toEqual([

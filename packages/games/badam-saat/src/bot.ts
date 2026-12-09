@@ -1,12 +1,10 @@
 // Computer players for Badam Saat. Pure: same inputs (and same ctx.random) → same move.
 //
 // Fair play: a bot only ever looks at viewFor(state, bot) — its own hand plus what is on
-// the table and in the public log. It never sees other hands or the secret hold-backs, so
-// its calls are deductions a sharp human could make too.
+// the table and in the public log. It never sees other hands.
 
 import type { BotLevel, GameCtx, PlayerId } from "@fg/engine";
 import {
-  alreadyCalled,
   type BadamAction,
   type BadamState,
   type BadamView,
@@ -14,16 +12,11 @@ import {
   type Card,
   cardPoints,
   currentPlayer,
-  DECK,
-  emptyLanes,
-  isPlayable,
-  type Lanes,
   legalCards,
   makeCard,
   OPENER,
   rankOf,
   suitOf,
-  withCard,
 } from "./badam-saat";
 
 export function badamBot(
@@ -37,79 +30,16 @@ export function badamBot(
   switch (view.phase) {
     case "roundOver":
       return view.ready.includes(player) ? null : { type: "ready" };
-    case "give":
-      return view.give?.waiting.includes(player) ? chooseGift(view, level, ctx) : null;
-    case "play": {
-      if (currentPlayer(view) !== player) return null;
-      // Call before moving: the call is this step's action; the bot plays next step.
-      const call = chooseCall(view, player, level);
-      if (call) return call;
-      return choosePlay(view, level, ctx);
-    }
+    case "play":
+      return currentPlayer(view) === player ? choosePlay(view, level, ctx) : null;
     case "over":
       return null;
   }
 }
 
 // ---------------------------------------------------------------------------
-// Calls
+// Playing (a bot passes only when nothing fits, like everyone else)
 // ---------------------------------------------------------------------------
-
-/** Share of provable hold-backs each level notices (decided per suspect, not per turn). */
-const CALL_PERCENT: Record<BotLevel, number> = { easy: 25, medium: 70, hard: 100 };
-
-/**
- * (player, card) pairs the public log proves: the player passed while `card` was playable,
- * then later played it — and received no gift in between that could have been that card.
- * Cards only enter a hand through gifts, so they must have held it when they passed.
- */
-export function provenHoldbacks(view: BadamView): { target: PlayerId; card: Card }[] {
-  let lanes: Lanes = emptyLanes();
-  /** Per player: cards that were playable at each of their passes so far. */
-  const atPass = new Map<PlayerId, Set<Card>>();
-  const out: { target: PlayerId; card: Card }[] = [];
-  for (const e of view.log) {
-    if (e.t === "pass") {
-      // Anything playable now that this player might hold — i.e. not already on the table.
-      const set = atPass.get(e.by) ?? new Set<Card>();
-      for (const c of allPlayable(lanes)) set.add(c);
-      atPass.set(e.by, set);
-    } else if (e.t === "give") {
-      // A gift of an unknown card (or of a suspect card) spoils the proof for that card.
-      const set = atPass.get(e.to);
-      if (!set) continue;
-      if (e.card === null) set.clear();
-      else set.delete(e.card);
-    } else if (e.t === "play") {
-      if (atPass.get(e.by)?.has(e.card)) out.push({ target: e.by, card: e.card });
-      lanes = withCard(lanes, e.card);
-    }
-  }
-  return out.filter(({ target, card }) => !alreadyCalled(view.log, target, card));
-}
-
-function chooseCall(view: BadamView, me: PlayerId, level: BotLevel): BadamAction | null {
-  for (const { target, card } of provenHoldbacks(view)) {
-    if (target === me) continue;
-    if (hash(`${me}|${target}|${card}`) % 100 < CALL_PERCENT[level]) {
-      return { type: "call", target, card };
-    }
-  }
-  return null;
-}
-
-/** Small stable string hash, so each bot makes up its mind once per suspect. */
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
-// ---------------------------------------------------------------------------
-// Playing and passing
-// ---------------------------------------------------------------------------
-
-const allPlayable = (lanes: Lanes): Card[] => DECK.filter((c) => isPlayable(lanes, c));
 
 /**
  * What playing `card` opens up, in the direction(s) it extends: how many of those later
@@ -141,13 +71,6 @@ function score(view: BadamView, card: Card, level: BotLevel): number {
   return cardPoints(card) + 3 * mine - 0.8 * theirs;
 }
 
-/** When a level is willing to pass while holding a playable card (risking a call). */
-const HOLD: Record<BotLevel, { minHand: number; minBlocked: number; maxHeld: number } | null> = {
-  easy: null,
-  medium: { minHand: 9, minBlocked: 6, maxHeld: 1 },
-  hard: { minHand: 6, minBlocked: 4, maxHeld: 2 },
-};
-
 function choosePlay(view: BadamView, level: BotLevel, ctx: GameCtx): BadamAction {
   if (!view.lanes.H) return { type: "play", card: OPENER };
   const legal = legalCards(view.lanes, view.hand);
@@ -156,34 +79,6 @@ function choosePlay(view: BadamView, level: BotLevel, ctx: GameCtx): BadamAction
     return { type: "play", card: legal[Math.floor(ctx.random() * legal.length)] as Card };
   }
 
-  // Hold back when every option only helps the others: none leads to my own cards,
-  // and even the least generous one would open several doors for everyone else.
-  const hold = HOLD[level];
-  // One pass records every playable card, so all of them count against the allowance.
-  const allowance = hold ? hold.maxHeld - view.myHoldbacks.length : 0;
-  if (hold && view.hand.length >= hold.minHand && legal.length <= allowance) {
-    const reaches = legal.map((c) => reach(view, c));
-    const allSelfless = reaches.every((r) => r.mine === 0);
-    const leastHelp = Math.min(...reaches.map((r) => r.theirs));
-    if (allSelfless && leastHelp >= hold.minBlocked) return { type: "pass" };
-  }
-
   const best = [...legal].sort((a, b) => score(view, b, level) - score(view, a, level))[0];
   return { type: "play", card: best as Card };
-}
-
-// ---------------------------------------------------------------------------
-// Gifts
-// ---------------------------------------------------------------------------
-
-function chooseGift(view: BadamView, level: BotLevel, ctx: GameCtx): BadamAction {
-  const hand = view.hand;
-  if (level === "easy")
-    return { type: "give", card: hand[Math.floor(ctx.random() * hand.length)] as Card };
-  // Give away the most expensive card. Hard also avoids anything the receiver could play
-  // straight away (that would help them get rid of it again).
-  const pool = level === "hard" ? hand.filter((c) => !isPlayable(view.lanes, c)) : [];
-  const from = pool.length > 0 ? pool : hand;
-  const worst = [...from].sort((a, b) => cardPoints(b) - cardPoints(a))[0];
-  return { type: "give", card: worst as Card };
 }

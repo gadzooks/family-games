@@ -35,10 +35,6 @@ interface TableProps {
   /** The latest change's events, to animate (empty once they've played). */
   events: BadamEvent[];
   nameOf(id: string): string;
-  /** Can this played card be called on right now? */
-  callable(card: Card): boolean;
-  picked: Card | null;
-  onPick(card: Card): void;
   /** Cards from my hand that fit right now: their glowing slots can be tapped to play them. */
   mine: Card[];
   onSlot(card: Card): void;
@@ -47,8 +43,8 @@ interface TableProps {
 /**
  * The green felt in the middle: one row per suit. Each row shows its 7 on its own, the
  * cards below 7 stacked on the left and the cards above stacked on the right, so only the
- * end cards show in full and they can be big. Tapping a stack opens the whole suit so a
- * buried card can still be called.
+ * end cards show in full and they can be big. Tapping a stack opens the whole suit, to
+ * see who played each card.
  */
 export function Table(props: TableProps) {
   const { view } = props;
@@ -98,9 +94,6 @@ function SuitLane({
   view,
   events,
   nameOf,
-  callable,
-  picked,
-  onPick,
   mine,
   onSlot,
   onOpen,
@@ -108,7 +101,7 @@ function SuitLane({
   const lane = view.lanes[suit];
   const opened = events.some((e) => e.type === "open" && e.suit === suit);
   const completed = events.some((e) => e.type === "complete" && e.suit === suit);
-  const live = view.phase === "play" || view.phase === "give";
+  const live = view.phase === "play";
   const slot = (rank: number) => {
     if (rank < 1 || rank > 13) return <span className={BIG} />;
     const card = makeCard(suit, rank);
@@ -143,17 +136,7 @@ function SuitLane({
       />
       {lane && sevenBy ? (
         <span className="relative">
-          <PlayedCard
-            card={seven}
-            by={sevenBy}
-            view={view}
-            events={events}
-            nameOf={nameOf}
-            callable={callable(seven)}
-            picked={picked === seven}
-            onTap={() => onPick(seven)}
-            big
-          />
+          <PlayedCard card={seven} by={sevenBy} view={view} events={events} nameOf={nameOf} big />
           {opened && <PipBurst suit={suit} />}
         </span>
       ) : mine.includes(seven) || (live && isPlayable(view.lanes, seven)) ? (
@@ -295,22 +278,19 @@ function Locked({ suit }: { suit: Suit }) {
   );
 }
 
-/** A whole suit, small, one card per rank — opened from a stack to call a buried card. */
+/** A whole suit, small, one card per rank — opened from a stack to see who played what. */
 function LaneDetail({
   suit,
   view,
   events,
   nameOf,
-  callable,
-  picked,
-  onPick,
   onClose,
 }: TableProps & { suit: Suit; onClose(): void }) {
   const lane = view.lanes[suit] as Lane;
   return (
     <div className="flex flex-col gap-1 rounded-2xl bg-black/25 p-1.5" data-lane={suit}>
       <div className="flex items-center justify-between px-1 text-xs font-semibold text-white/80">
-        <span>Tap a card to call whoever played it</span>
+        <span>The dot shows who played each card</span>
         <button
           type="button"
           onClick={onClose}
@@ -341,9 +321,6 @@ function LaneDetail({
               view={view}
               events={events}
               nameOf={nameOf}
-              callable={callable(card)}
-              picked={picked === card}
-              onTap={() => onPick(card)}
             />
           );
         })}
@@ -359,9 +336,6 @@ function PlayedCard({
   view,
   events,
   nameOf,
-  callable = false,
-  picked = false,
-  onTap,
   big = false,
 }: {
   card: Card;
@@ -369,9 +343,6 @@ function PlayedCard({
   view: BadamView;
   events: BadamEvent[];
   nameOf(id: string): string;
-  callable?: boolean;
-  picked?: boolean;
-  onTap?(): void;
   big?: boolean;
 }) {
   const fresh = events.find((e) => e.type === "play" && e.card === card);
@@ -379,13 +350,7 @@ function PlayedCard({
   const style = {
     "--from-y": fresh && fresh.type === "play" && fresh.by === view.me ? "70px" : "-70px",
   } as CSSProperties;
-  const call = [...view.log]
-    .reverse()
-    .find((e) => e.t === "call" && e.card === card && e.target === by);
-  const verdict = call?.t === "call" ? (call.correct ? "✓" : "✗") : null;
-  const label = `${cardName(card)}, played by ${nameOf(by)}${
-    verdict ? (verdict === "✓" ? ", called correctly" : ", called wrongly") : ""
-  }${callable ? " — tap to call" : ""}`;
+  const label = `${cardName(card)}, played by ${nameOf(by)}`;
   const suit = suitOf(card);
   const face = big ? (
     <>
@@ -405,33 +370,10 @@ function PlayedCard({
   );
   const look = `relative flex flex-col items-center bg-white shadow-md ${suitText(suit)} ${
     big ? `${BIG} justify-center gap-1 rounded-lg` : "h-11 justify-evenly rounded-[5px]"
-  } ${fresh ? "motion-safe:animate-card-in" : ""} ${picked ? "z-10 -translate-y-1 ring-3 ring-sun" : ""}`;
-  const badge = verdict && (
-    <span
-      className={`absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full text-[9px] font-black text-white ${
-        verdict === "✓" ? "bg-leaf" : "bg-berry"
-      }`}
-    >
-      {verdict}
-    </span>
-  );
-  return callable && onTap ? (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={picked}
-      onClick={onTap}
-      className={`${look} touch-manipulation transition hover:-translate-y-0.5`}
-      style={style}
-      data-card={card}
-    >
-      {face}
-      {badge}
-    </button>
-  ) : (
+  } ${fresh ? "motion-safe:animate-card-in" : ""}`;
+  return (
     <span role="img" aria-label={label} className={look} style={style} data-card={card}>
       {face}
-      {badge}
     </span>
   );
 }

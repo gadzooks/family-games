@@ -3,7 +3,7 @@
 
 import { type Card, cardPoints, makeCard, type Suit, suitOf } from "@fg/game-badam-saat";
 import { useFrames } from "../../hooks/use-frames";
-import { CardBack, CardFace, cardLabel, SuitIcon, suitText } from "../shared/cards";
+import { cardLabel, SuitIcon, suitText } from "../shared/cards";
 import type { RuleStep } from "../types";
 
 /** A miniature lane: the suit medallion and the run of ranks on the table. */
@@ -79,39 +79,6 @@ function BuildDemo() {
   return <MiniLane suit="S" run={run} glow={[run[0] - 1, run[1] + 1]} />;
 }
 
-const CALL = [1400, 2200];
-function CallDemo() {
-  const { frame } = useFrames(CALL);
-  return (
-    <div className="flex flex-col items-center gap-2">
-      <div className="flex items-center gap-2 text-sm">
-        <span className="font-semibold">Ravi passed…</span>
-        <CardFace card="D9" className="scale-75" />
-        <span className="font-semibold">…then played 9♦</span>
-      </div>
-      {frame === 1 && (
-        <span className="rotate-[-6deg] rounded-lg border-4 border-leaf bg-paper px-3 py-1 font-display text-lg font-black tracking-widest text-leaf motion-safe:animate-stamp">
-          CAUGHT!
-        </span>
-      )}
-    </div>
-  );
-}
-
-const GIVE = [700, 700, 700, 1600];
-function GiveDemo() {
-  const { frame } = useFrames(GIVE);
-  const gifts: Card[] = ["SK", "CQ", "HA"];
-  return (
-    <div className="flex items-center justify-center gap-1">
-      {gifts.slice(0, frame).map((c) => (
-        <CardFace key={c} card={c} className="motion-safe:animate-card-in" />
-      ))}
-      {frame < 3 && <CardBack className="h-[4.25rem] w-11 opacity-40" />}
-    </div>
-  );
-}
-
 function PointsDemo() {
   const cards: Card[] = ["SA", "D3", "H5", "C7", "S9", "DJ", "HK"];
   return (
@@ -149,24 +116,17 @@ export const badamRules: RuleStep[] = [
   },
   {
     title: "Build up and down",
-    body: "On your turn, play one card next to a suit's run — one lower or one higher — or pass. Double-tap a glowing card to play it.",
+    body: "On your turn, play one card next to a suit's run — one lower or one higher. Double-tap a glowing card to play it.",
     Demo: BuildDemo,
   },
   {
-    title: "Hold back… if you dare",
+    title: "Play if you can",
     body: (
       <>
-        You may pass even when you could play. But if anyone spots it — say you passed and later
-        played that very card — they can <strong>call you out</strong> by tapping it on the table
-        (tap a pile to see every card in it). A wrong call costs nothing.
+        If any card in your hand fits, you <strong>must</strong> play one. You can only pass when
+        nothing fits.
       </>
     ),
-    Demo: CallDemo,
-  },
-  {
-    title: "Caught? Take a card from everyone",
-    body: "If the call is right, every other player picks a card from their hand to give you.",
-    Demo: GiveDemo,
   },
   {
     title: "The ends cost the most",

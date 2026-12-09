@@ -4,9 +4,9 @@ import { z } from "zod";
 // time, long after both modules have finished loading.
 import { badamBot } from "./bot";
 
-// Badam Saat (Sevens), family "call-out" variant — rules in docs/PLAN.md §8.3.
-// Hidden information lives in two places that viewFor() must never leak:
-// other players' hands (and the removed card) and the server-side hold-back record.
+// Badam Saat (Sevens) — rules in docs/PLAN.md §8.3. You must play if you can; you pass only
+// when nothing in your hand fits. Hidden information that viewFor() must never leak:
+// other players' hands and the removed card.
 
 // ---------------------------------------------------------------------------
 // Cards
@@ -75,14 +75,10 @@ export interface Lane {
 }
 export type Lanes = Record<Suit, Lane | null>;
 
-export type Phase = "play" | "give" | "roundOver" | "over";
+export type Phase = "play" | "roundOver" | "over";
 
-/** Public history of the current round. A gift's card is hidden from third parties in views. */
-export type LogEvent =
-  | { t: "play"; by: PlayerId; card: Card }
-  | { t: "pass"; by: PlayerId }
-  | { t: "call"; by: PlayerId; target: PlayerId; card: Card; correct: boolean }
-  | { t: "give"; from: PlayerId; to: PlayerId; card: Card | null };
+/** Public history of the current round. */
+export type LogEvent = { t: "play"; by: PlayerId; card: Card } | { t: "pass"; by: PlayerId };
 
 export interface RoundReveal {
   round: number;
@@ -106,10 +102,6 @@ export interface BadamState {
   removed: Card | null;
   lanes: Lanes;
   playedBy: Record<Card, PlayerId>;
-  /** SECRET. Cards each player could have played when they passed this round. */
-  holdbacks: Record<PlayerId, Card[]>;
-  /** Who is giving whom a card after a correct call. */
-  give: { target: PlayerId; waiting: PlayerId[] } | null;
   log: LogEvent[];
   /** Players who tapped "Ready" after a round. */
   ready: PlayerId[];
@@ -122,8 +114,6 @@ export interface BadamState {
 export const badamActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("play"), card: cardSchema }),
   z.object({ type: z.literal("pass") }),
-  z.object({ type: z.literal("call"), target: z.string().min(1).max(64), card: cardSchema }),
-  z.object({ type: z.literal("give"), card: cardSchema }),
   z.object({ type: z.literal("ready") }),
   z.object({ type: z.literal("finish") }),
 ]);
@@ -143,9 +133,6 @@ export interface BadamView {
   hasRemoved: boolean;
   lanes: Lanes;
   playedBy: Record<Card, PlayerId>;
-  /** The viewer's own hold-backs (they know them anyway) — lets the UI warn them. */
-  myHoldbacks: Card[];
-  give: { target: PlayerId; waiting: PlayerId[] } | null;
   log: LogEvent[];
   ready: PlayerId[];
   roundScores: Record<PlayerId, number>[];
@@ -190,10 +177,6 @@ export const legalCards = (lanes: Lanes, hand: readonly Card[]): Card[] =>
 export const currentPlayer = (s: { seats: PlayerId[]; turn: number }): PlayerId =>
   s.seats[s.turn] as PlayerId;
 
-/** Has this (target, card) pair already been called this round? */
-export const alreadyCalled = (log: readonly LogEvent[], target: PlayerId, card: Card): boolean =>
-  log.some((e) => e.t === "call" && e.target === target && e.card === card);
-
 /** Lowest total wins; ties share it. */
 export function leaders(totals: Record<PlayerId, number>): PlayerId[] {
   const best = Math.min(...Object.values(totals));
@@ -225,8 +208,6 @@ function newRound(prev: BadamState, round: number, ctx: GameCtx): BadamState {
     phase: "play",
     lanes: emptyLanes(),
     playedBy: {},
-    holdbacks: Object.fromEntries(prev.seats.map((p) => [p, []])),
-    give: null,
     log: [],
     ready: [],
   };
@@ -246,7 +227,6 @@ function endRound(s: BadamState, winner: PlayerId): BadamState {
   return {
     ...s,
     phase: "roundOver",
-    give: null,
     ready: [],
     roundScores: [...s.roundScores, scores],
     totals,
@@ -280,8 +260,6 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
       removed: null,
       lanes: emptyLanes(),
       playedBy: {},
-      holdbacks: {},
-      give: null,
       log: [],
       ready: [],
       roundScores: [],
@@ -295,8 +273,6 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
     switch (s.phase) {
       case "play":
         return [currentPlayer(s)];
-      case "give":
-        return s.give?.waiting ?? [];
       case "roundOver":
         return s.seats.filter((p) => !s.ready.includes(p));
       case "over":
@@ -313,28 +289,14 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
         if (s.phase !== "play") return "Not now";
         if (currentPlayer(s) !== by) return "It's not your turn";
         if (action.type === "pass") {
-          return s.lanes.H ? null : "Open the round with 7♥";
+          if (!s.lanes.H) return "Open the round with 7♥";
+          // You must play if you can: a pass is only for when nothing fits.
+          return legalCards(s.lanes, hand).length > 0
+            ? "You have a card that fits — play it"
+            : null;
         }
         if (!hand.includes(action.card)) return "You don't have that card";
         return isPlayable(s.lanes, action.card) ? null : "That card can't go down yet";
-      }
-      case "call": {
-        if (s.phase !== "play") return "You can only call during play";
-        if (action.target === by) return "You can't call yourself";
-        if (!s.seats.includes(action.target)) return "That player isn't in this game";
-        // Only a card the target has put on the table can be called. Otherwise a free call
-        // would let anyone probe which cards somebody is still sitting on.
-        if (s.playedBy[action.card] !== action.target) {
-          return "You can only call a card they've played";
-        }
-        if (alreadyCalled(s.log, action.target, action.card)) {
-          return "Someone already called that card";
-        }
-        return null;
-      }
-      case "give": {
-        if (s.phase !== "give" || !s.give?.waiting.includes(by)) return "You don't owe a card";
-        return hand.includes(action.card) ? null : "You don't have that card";
       }
       case "ready": {
         if (s.phase !== "roundOver") return "Not now";
@@ -361,45 +323,8 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
         if (after.hands[by]?.length === 0) return endRound(after, by);
         return { ...after, turn: nextTurn(after) };
       }
-      case "pass": {
-        // Record every card that could have gone down — the evidence a call is checked against.
-        const known = s.holdbacks[by] ?? [];
-        const fresh = legalCards(s.lanes, hand).filter((c) => !known.includes(c));
-        return {
-          ...s,
-          holdbacks: { ...s.holdbacks, [by]: [...known, ...fresh] },
-          log: [...s.log, { t: "pass", by }],
-          turn: nextTurn(s),
-        };
-      }
-      case "call": {
-        const { target, card } = action;
-        const correct = (s.holdbacks[target] ?? []).includes(card);
-        const log: LogEvent[] = [...s.log, { t: "call", by, target, card, correct }];
-        // A wrong call costs nothing (family rule for now) — add a penalty here if it's abused.
-        if (!correct) return { ...s, log };
-        // Everyone except the target owes them a card. Someone down to their last card is
-        // let off — giving it away would hand them the round.
-        const waiting = s.seats.filter((p) => p !== target && (s.hands[p]?.length ?? 0) > 1);
-        if (waiting.length === 0) return { ...s, log };
-        return { ...s, log, phase: "give", give: { target, waiting } };
-      }
-      case "give": {
-        const give = s.give as NonNullable<BadamState["give"]>;
-        const { card } = action;
-        const waiting = give.waiting.filter((p) => p !== by);
-        return {
-          ...s,
-          hands: {
-            ...s.hands,
-            [by]: hand.filter((c) => c !== card),
-            [give.target]: sortCards([...(s.hands[give.target] ?? []), card]),
-          },
-          log: [...s.log, { t: "give", from: by, to: give.target, card }],
-          phase: waiting.length === 0 ? "play" : "give",
-          give: waiting.length === 0 ? null : { ...give, waiting },
-        };
-      }
+      case "pass":
+        return { ...s, log: [...s.log, { t: "pass", by }], turn: nextTurn(s) };
       case "ready": {
         const ready = [...s.ready, by];
         if (ready.length < s.seats.length) return { ...s, ready };
@@ -424,12 +349,7 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
       hasRemoved: s.removed !== null,
       lanes: s.lanes,
       playedBy: s.playedBy,
-      myHoldbacks: seated ? (s.holdbacks[player] ?? []) : [],
-      give: s.give,
-      // Only the giver and the receiver learn which card changed hands.
-      log: s.log.map((e) =>
-        e.t === "give" && e.from !== player && e.to !== player ? { ...e, card: null } : e,
-      ),
+      log: s.log,
       ready: s.ready,
       roundScores: s.roundScores,
       totals: s.totals,
@@ -450,17 +370,10 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
     switch (s.phase) {
       case "play": {
         if (currentPlayer(s) !== player) return null;
-        // Play the costliest card that fits (7♥ first of all). Passing for an absent player
-        // would record hold-backs against them and could stall the round on their cards.
+        // Play the costliest card that fits (7♥ first of all); pass only if nothing fits.
         const legal = legalCards(s.lanes, s.hands[player] ?? []);
         const best = [...legal].sort((a, b) => cardPoints(b) - cardPoints(a))[0];
         return best ? { type: "play", card: best } : { type: "pass" };
-      }
-      case "give": {
-        // Hand over the most expensive card — the kindest choice for the absent player.
-        const hand = s.hands[player] ?? [];
-        const worst = [...hand].sort((a, b) => cardPoints(b) - cardPoints(a))[0];
-        return worst ? { type: "give", card: worst } : null;
       }
       case "roundOver":
         return s.ready.includes(player) ? null : { type: "ready" };

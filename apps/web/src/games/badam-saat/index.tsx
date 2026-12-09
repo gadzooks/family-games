@@ -1,5 +1,4 @@
 import {
-  alreadyCalled,
   type BadamAction,
   type BadamView,
   type Card,
@@ -23,7 +22,7 @@ import { type BadamEvent, badamEvents } from "./events";
 import { RoundSummary, ScoreCard } from "./summary";
 import { Table } from "./table";
 
-type Pick = { kind: "play" | "give" | "call"; card: Card };
+type Pick = { kind: "play"; card: Card };
 
 export function BadamBoard({
   view,
@@ -42,83 +41,58 @@ export function BadamBoard({
 
   const seated = view.me !== null;
   const myTurn = seated && view.phase === "play" && currentPlayer(view) === view.me;
-  const iOwe = seated && view.phase === "give" && !!view.give?.waiting.includes(me);
   const playable = myTurn ? legalCards(view.lanes, view.hand) : [];
-
-  const callable = (card: Card) => {
-    const owner = view.playedBy[card];
-    return (
-      canAct &&
-      seated &&
-      view.phase === "play" &&
-      !!owner &&
-      owner !== me &&
-      !alreadyCalled(view.log, owner, card)
-    );
-  };
 
   // Tap-then-confirm, as in Qwixx: a tap only selects; the action bar sends it. A selection
   // that stops being valid (someone else moved) is simply ignored.
   const [rawPick, setPick] = useState<Pick | null>(null);
-  const pick =
-    rawPick &&
-    ((rawPick.kind === "play" && playable.includes(rawPick.card)) ||
-      (rawPick.kind === "give" && iOwe && view.hand.includes(rawPick.card)) ||
-      (rawPick.kind === "call" && callable(rawPick.card)))
-      ? rawPick
-      : null;
-  const toggle = (next: Pick) =>
-    setPick(pick?.kind === next.kind && pick.card === next.card ? null : next);
+  const pick = rawPick && playable.includes(rawPick.card) ? rawPick : null;
+  const toggle = (next: Pick) => setPick(pick?.card === next.card ? null : next);
   const send = (action: BadamAction) => {
     setPick(null);
     // Only one card you could play? Then skip the Undo bar.
     sendAction(action, { forced: action.type === "play" && playable.length === 1 });
   };
 
-  // A double tap on a card you could play (or owe) sends it straight away; a single tap
-  // selects it and the action bar asks to confirm.
+  // A double tap on a card you could play sends it straight away; a single tap selects it
+  // and the action bar asks to confirm.
   const doubleTap = useDoubleTap();
   const tapOwn = (card: Card) => {
     if (!canAct) return;
-    const kind = iOwe ? "give" : "play";
     // The second tap may land on a neighbouring card if the first moved things; the card
     // that was tapped first is the one meant.
     // Quick play: one tap is enough.
     const first = quickPlay ? card : doubleTap(card);
-    if (first !== null && (kind === "give" || playable.includes(first))) {
-      send({ type: kind, card: first });
+    if (first !== null && playable.includes(first)) {
+      send({ type: "play", card: first });
       return;
     }
-    if (kind === "play" && !playable.includes(card)) {
+    if (!playable.includes(card)) {
       showToast(`${cardLabel(card)} can't go down yet`, "hint");
       return;
     }
-    toggle({ kind, card });
+    toggle({ kind: "play", card });
   };
 
-  // Quick play passes for you when nothing fits (with a card that fits, holding it back
-  // is a choice, so that's left to you).
+  // Quick play passes for you when nothing fits.
   const auto =
     quickPlay && canAct && myTurn && playable.length === 0 ? ({ type: "pass" } as const) : null;
   useAutoAction(JSON.stringify(view), auto, (a) => sendAction(a, { forced: true }));
 
-  // Keyboard: ← → go through the cards you could play (or give), Enter plays the picked
-  // one, P passes.
-  const kind = iOwe ? "give" : "play";
-  const choices = iOwe ? view.hand : playable;
-  const picked = pick && pick.kind === kind ? pick.card : null;
+  // Keyboard: ← → go through the cards you could play, Enter plays the picked one,
+  // P passes (only when nothing fits).
   useGameKeys(
     {
-      ...cursorKeys(choices, picked, (card) => setPick(card ? { kind, card } : null)),
+      ...cursorKeys(playable, pick?.card ?? null, (card) =>
+        setPick(card ? { kind: "play", card } : null),
+      ),
       enter: () => {
-        if (pick?.kind === "call") {
-          send({ type: "call", target: view.playedBy[pick.card] ?? "", card: pick.card });
-        } else if (pick) send({ type: pick.kind, card: pick.card });
+        if (pick) send({ type: "play", card: pick.card });
         else if (view.phase === "roundOver" && seated && !view.ready.includes(me)) {
           send({ type: "ready" });
         }
       },
-      p: () => myTurn && send({ type: "pass" }),
+      p: () => myTurn && playable.length === 0 && !!view.lanes.H && send({ type: "pass" }),
     },
     canAct && !readOnly,
   );
@@ -136,9 +110,6 @@ export function BadamBoard({
         view={view}
         events={events}
         nameOf={nameOf}
-        callable={callable}
-        picked={pick?.kind === "call" ? pick.card : null}
-        onPick={(card) => toggle({ kind: "call", card })}
         mine={canAct ? playable : []}
         onSlot={tapOwn}
       />
@@ -147,7 +118,6 @@ export function BadamBoard({
         me={me}
         pick={pick}
         myTurn={myTurn}
-        iOwe={iOwe}
         playable={playable}
         canAct={canAct}
         readOnly={readOnly}
@@ -161,8 +131,8 @@ export function BadamBoard({
         <Hand
           cards={view.hand}
           playable={playable}
-          mode={!canAct ? "idle" : iOwe ? "give" : myTurn ? "play" : "idle"}
-          selected={pick && pick.kind !== "call" ? pick.card : null}
+          mode={canAct && myTurn ? "play" : "idle"}
+          selected={pick?.card ?? null}
           onSelect={tapOwn}
         />
       )}
@@ -227,7 +197,6 @@ function Dock({
   onScores(): void;
 }) {
   const turn = view.phase === "play" ? currentPlayer(view) : null;
-  const waiting = view.phase === "give" ? (view.give?.waiting ?? []) : [];
   return (
     <nav
       aria-label="Players"
@@ -237,7 +206,7 @@ function Dock({
       <ul className="flex h-[4.25rem] items-center justify-center gap-1 px-[4.75rem]">
         {view.seats.map((id) => {
           const count = view.handCounts[id] ?? 0;
-          const active = turn === id || waiting.includes(id);
+          const active = turn === id;
           const ready = view.phase === "roundOver" && view.ready.includes(id);
           const mine = id === view.me;
           return (
@@ -284,21 +253,8 @@ function Dock({
 }
 
 /** What a log entry says, in a few words. */
-function moveText(e: LogEvent, me: string, nameOf: (id: string) => string): string {
-  switch (e.t) {
-    case "play":
-      return `${nameOf(e.by)} played ${cardLabel(e.card)}`;
-    case "pass":
-      return `${nameOf(e.by)} passed`;
-    case "call":
-      return `📣 ${nameOf(e.by)} called ${nameOf(e.target)} on ${cardLabel(e.card)} — ${
-        e.correct ? "caught!" : "wrong"
-      }`;
-    case "give":
-      return `🎁 ${nameOf(e.from)} gave ${e.to === me ? "you" : nameOf(e.to)} ${
-        e.card ? cardLabel(e.card) : "a card"
-      }`;
-  }
+function moveText(e: LogEvent, nameOf: (id: string) => string): string {
+  return e.t === "play" ? `${nameOf(e.by)} played ${cardLabel(e.card)}` : `${nameOf(e.by)} passed`;
 }
 
 function ActionBar({
@@ -306,7 +262,6 @@ function ActionBar({
   me,
   pick,
   myTurn,
-  iOwe,
   playable,
   canAct,
   readOnly,
@@ -318,7 +273,6 @@ function ActionBar({
   me: string;
   pick: Pick | null;
   myTurn: boolean;
-  iOwe: boolean;
   playable: Card[];
   canAct: boolean;
   readOnly: boolean;
@@ -329,11 +283,10 @@ function ActionBar({
   // Quick play plays on one tap, so the hints say "Tap".
   const tap = useQuickPlay() ? "Tap" : "Double-tap";
   const yourMove =
-    !readOnly &&
-    (myTurn || iOwe || (view.phase === "roundOver" && !!view.me && !view.ready.includes(me)));
-  const lit = yourMove || pick?.kind === "call";
+    !readOnly && (myTurn || (view.phase === "roundOver" && !!view.me && !view.ready.includes(me)));
+  const lit = yourMove;
   const latest = view.log.at(-1);
-  const lastMove = latest ? moveText(latest, me, nameOf) : null;
+  const lastMove = latest ? moveText(latest, nameOf) : null;
   const line = (title: ReactNode, note: ReactNode, buttons?: ReactNode) => (
     <Line lit={lit} badge={yourMove} title={title} note={note}>
       {buttons}
@@ -351,16 +304,7 @@ function ActionBar({
       </>,
     );
 
-  if (pick?.kind === "call") {
-    const target = view.playedBy[pick.card] as string;
-    return confirm(
-      `Call ${nameOf(target)} on ${cardLabel(pick.card)}?`,
-      "A wrong call costs nothing",
-      "📣 Call",
-      { type: "call", target, card: pick.card },
-    );
-  }
-  if (pick?.kind === "play") {
+  if (pick) {
     return confirm(
       `Play ${cardLabel(pick.card)}?`,
       tap === "Tap" ? "Enter plays it" : "or double-tap next time",
@@ -370,12 +314,6 @@ function ActionBar({
         card: pick.card,
       },
     );
-  }
-  if (pick?.kind === "give" && view.give) {
-    return confirm(`Give ${cardLabel(pick.card)}?`, `to ${nameOf(view.give.target)}`, "🎁 Give", {
-      type: "give",
-      card: pick.card,
-    });
   }
 
   switch (view.phase) {
@@ -390,27 +328,14 @@ function ActionBar({
         );
       }
       if (!view.lanes.H) return line("You start with 7♥!", `${tap} it to open the round`);
-      const risky = playable.length > 0;
+      // You must play if you can, so Pass only shows when nothing fits.
+      if (playable.length > 0) return line("Your turn", `${tap} a glowing card`);
       return line(
         "Your turn",
-        risky ? `${tap} a glowing card` : "Nothing fits — pass",
-        <SmallButton
-          primary={!risky}
-          className={risky ? "text-berry ring-berry/40" : ""}
-          disabled={!canAct}
-          onClick={() => send({ type: "pass" })}
-        >
-          {risky ? "🤫 Pass" : "Pass"}
+        "Nothing fits — pass",
+        <SmallButton primary disabled={!canAct} onClick={() => send({ type: "pass" })}>
+          Pass
         </SmallButton>,
-      );
-    }
-    case "give": {
-      const give = view.give;
-      if (!give) return null;
-      if (iOwe) return line(`${nameOf(give.target)} got caught! 📣`, `${tap} a card to give`);
-      return line(
-        give.target === me ? "You got caught! 📣" : "Giving cards…",
-        `Waiting for ${give.waiting.map(nameOf).join(", ")}`,
       );
     }
     case "roundOver": {
@@ -446,37 +371,26 @@ function ActionBar({
 
 const CONFETTI = ["bg-q-red", "bg-sun", "bg-leaf", "bg-lake", "bg-paper"];
 
-/** Big moments: calls (with a rubber stamp), someone going out, and the winner. */
+/** Big moments: someone going out, and the winner. */
 function Banners({ events, nameOf }: { events: BadamEvent[]; nameOf(id: string): string }) {
-  const lines = events.flatMap(
-    (e): { key: string; text: string; tone: string; stamp?: string }[] => {
-      switch (e.type) {
-        case "call":
-          return [
-            {
-              key: `call${e.card}`,
-              text: `📣 ${nameOf(e.by)} called ${nameOf(e.target)} on ${cardLabel(e.card)}`,
-              tone: e.correct ? "bg-leaf" : "bg-ink",
-              stamp: e.correct ? "CAUGHT!" : "WRONG",
-            },
-          ];
-        case "out":
-          return [{ key: "out", text: `🎉 ${nameOf(e.winner)} went out!`, tone: "bg-lake" }];
-        case "win":
-          return [
-            {
-              key: "win",
-              text: `🏆 ${e.winners.map(nameOf).join(" & ")} ${
-                e.winners.length > 1 || nameOf(e.winners[0] ?? "") === "You" ? "win" : "wins"
-              }!`,
-              tone: "bg-ink text-2xl",
-            },
-          ];
-        default:
-          return [];
-      }
-    },
-  );
+  const lines = events.flatMap((e): { key: string; text: string; tone: string }[] => {
+    switch (e.type) {
+      case "out":
+        return [{ key: "out", text: `🎉 ${nameOf(e.winner)} went out!`, tone: "bg-lake" }];
+      case "win":
+        return [
+          {
+            key: "win",
+            text: `🏆 ${e.winners.map(nameOf).join(" & ")} ${
+              e.winners.length > 1 || nameOf(e.winners[0] ?? "") === "You" ? "win" : "wins"
+            }!`,
+            tone: "bg-ink text-2xl",
+          },
+        ];
+      default:
+        return [];
+    }
+  });
   const won = events.some((e) => e.type === "win" || e.type === "out");
   if (lines.length === 0) return null;
   return (
@@ -492,15 +406,6 @@ function Banners({ events, nameOf }: { events: BadamEvent[]; nameOf(id: string):
             className={`relative rounded-2xl px-5 py-3 text-center font-display font-black text-white shadow-xl motion-safe:animate-banner-pop ${l.tone}`}
           >
             {l.text}
-            {l.stamp && (
-              <span
-                className={`absolute -top-4 -right-3 rotate-12 rounded-lg border-4 bg-paper px-2 py-0.5 text-lg tracking-widest motion-safe:animate-stamp ${
-                  l.stamp === "CAUGHT!" ? "border-leaf text-leaf" : "border-berry text-berry"
-                }`}
-              >
-                {l.stamp}
-              </span>
-            )}
           </p>
         ))}
       </div>
