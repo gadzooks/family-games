@@ -12,9 +12,11 @@ import {
   act,
   addBot,
   botStep,
+  canHurry,
   chat,
   createRoom,
   dueBots,
+  fastPace,
   isError,
   join,
   type RoomState,
@@ -22,6 +24,7 @@ import {
   removeBot,
   setBotLevel,
   setConnected,
+  setPace,
   sit,
   skip,
   start,
@@ -32,6 +35,8 @@ import {
 const ROOM_IDLE_MS = 24 * 60 * 60 * 1000;
 /** How long a computer player "thinks" before moving, so humans can follow along. */
 const BOT_THINK_MS = { min: 900, max: 1800 };
+/** With "fast computers" on for everyone seated, bots wait this fraction of the usual time. */
+const FAST_PACE = 0.25;
 /**
  * Extra wait when a bot acts on fresh dice: the web app's roll animation takes up to
  * ~4 s, and a bot shouldn't cross a number before the dice have landed on screen.
@@ -140,7 +145,7 @@ export class GameRoom extends DurableObject<Env> {
 
     switch (msg.type) {
       case "start": {
-        const out = start(room, playerId, msg.gameId, serverCtx());
+        const out = start(room, playerId, msg.gameId, serverCtx(), msg.options);
         return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
       }
       case "action": {
@@ -166,6 +171,21 @@ export class GameRoom extends DurableObject<Env> {
       case "setBotLevel": {
         const out = setBotLevel(room, playerId, msg.level);
         return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
+      }
+      case "setPace": {
+        const out = setPace(room, playerId, msg.fast);
+        if (isError(out)) return send(ws, error(out.error, out.message));
+        return out.room === room ? undefined : this.commit(out.room);
+      }
+      case "hurry": {
+        // Solo only, and only while a computer is thinking: move it now. Anything else is a
+        // harmless no-op (a Space press in a room with other people just does nothing).
+        if (!canHurry(room, playerId) || this.botDueAt === null) return;
+        const now = Date.now();
+        if (this.botDueAt - now < 100) return;
+        await this.setBotDue(now);
+        await this.ctx.storage.setAlarm(now);
+        return;
       }
       case "skip": {
         const out = skip(room, playerId, serverCtx());
@@ -278,7 +298,9 @@ export class GameRoom extends DurableObject<Env> {
     if (this.botDueAt !== null) return;
     const think = BOT_THINK_MS.min + Math.random() * (BOT_THINK_MS.max - BOT_THINK_MS.min);
     const pause = (freshRoll(prev, room) ? AFTER_ROLL_MS : 0) + gamePause(prev, room);
-    const due = Math.round(Date.now() + think + pause);
+    // Everyone at the table asked for fast computers: a fraction of the usual wait.
+    const scale = fastPace(room) ? FAST_PACE : 1;
+    const due = Math.round(Date.now() + (think + pause) * scale);
     await this.setBotDue(due);
     await this.ctx.storage.setAlarm(due);
   }

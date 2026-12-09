@@ -21,7 +21,11 @@ export interface GameProps<View = unknown, Action = unknown> {
   players: PublicPlayer[];
   /** False while disconnected or read-only: render controls disabled. */
   canAct: boolean;
-  sendAction(action: Action): void;
+  /**
+   * Send a move. `forced`: it was the only move possible (e.g. one playable card), so
+   * it goes out at once, without the Undo bar.
+   */
+  sendAction(action: Action, opts?: { forced?: boolean }): void;
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: heterogeneous map of game components.

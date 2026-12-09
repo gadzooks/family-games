@@ -5,10 +5,12 @@ import {
   addBot,
   botStep,
   CHAT_HISTORY,
+  canHurry,
   chat,
   createRoom,
   dueBots,
   effectiveHost,
+  fastPace,
   isError,
   join,
   MAX_ROOM_PLAYERS,
@@ -19,6 +21,7 @@ import {
   removeBot,
   setBotLevel,
   setConnected,
+  setPace,
   sit,
   skip,
   start,
@@ -539,5 +542,87 @@ describe("computer players", () => {
     // Rematch keeps the bots.
     const again = ok(rematch(r, host, ctx));
     expect(again.game?.players).toHaveLength(4);
+  });
+});
+
+describe("pace (fast computers, hurry)", () => {
+  it("computers go fast only when every person seated asked for it", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const [asha, ravi] = ids as [string, string];
+    expect(fastPace(room)).toBe(false);
+    const one = ok(setPace(room, asha, true));
+    expect(fastPace(one)).toBe(false); // Ravi didn't ask: nobody rushes him
+    const both = ok(setPace(one, ravi, true));
+    expect(fastPace(both)).toBe(true);
+    // Ravi going offline leaves Asha alone, and she asked: fast.
+    expect(fastPace(ok(setPace(one, ravi, false)))).toBe(false);
+    expect(fastPace(setConnected(one, ravi, false))).toBe(true);
+    expect(fastPace(ok(setPace(both, asha, false)))).toBe(false);
+  });
+
+  it("setting the same pace again changes nothing", () => {
+    const { room, ids } = roomWith(["Asha"]);
+    const r = ok(setPace(room, ids[0] as string, false));
+    expect(r).toBe(room);
+  });
+
+  it("computers and strangers can't set a pace", () => {
+    const { room, ids } = roomWith(["Asha"]);
+    const r = ok(addBot(room, ids[0] as string, ident));
+    const bot = r.players.find((p) => p.bot)?.id as string;
+    expect(setPace(r, bot, true)).toMatchObject({ error: "NOT_A_PLAYER" });
+    expect(setPace(r, "nobody", true)).toMatchObject({ error: "NOT_A_PLAYER" });
+  });
+
+  it("only the one person at a table of computers may hurry them", () => {
+    const { room, ids } = roomWith(["Asha"]);
+    const asha = ids[0] as string;
+    const solo = ok(addBot(room, asha, ident));
+    expect(canHurry(solo, asha)).toBe(true);
+    const out = join(solo, "Ravi", undefined, ident);
+    if (isError(out)) throw new Error(out.message);
+    expect(canHurry(out.room, asha)).toBe(false);
+    expect(canHurry(out.room, out.player.id)).toBe(false);
+  });
+});
+
+describe("game options", () => {
+  function twoPlayers() {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    return { room, host: ids[0] as string };
+  }
+  type Sari = { options: { quickStart: boolean; mustCapture: boolean; partners: boolean } };
+  const sariOptions = (r: RoomState) => (r.game?.state as Sari | undefined)?.options;
+
+  it("are parsed with the game's schema, defaults filled in, and kept with the game", () => {
+    const { room, host } = twoPlayers();
+    const r = ok(start(room, host, "saripat", ctx, { quickStart: true }));
+    const opts = { quickStart: true, mustCapture: false, partners: false };
+    expect(r.game?.options).toEqual(opts);
+    expect(sariOptions(r)).toEqual(opts);
+    // No options at all: every default.
+    const plain = ok(start(room, host, "saripat", ctx));
+    expect(sariOptions(plain)?.quickStart).toBe(false);
+  });
+
+  it("that don't fit the schema are refused", () => {
+    const { room, host } = twoPlayers();
+    expect(start(room, host, "saripat", ctx, { quickStart: "yes" })).toMatchObject({
+      error: "BAD_OPTIONS",
+    });
+  });
+
+  it("carry over to a rematch", () => {
+    const { room, host } = twoPlayers();
+    const r = ok(start(room, host, "saripat", ctx, { mustCapture: true }));
+    const over = { ...r, status: "over" as const };
+    const again = ok(rematch(over, host, ctx));
+    expect(sariOptions(again)?.mustCapture).toBe(true);
+  });
+
+  it("are ignored by games without a schema", () => {
+    const { room, host } = twoPlayers();
+    const r = ok(start(room, host, "tictactoe", ctx, { anything: 1 }));
+    expect(r.game?.options).toBeUndefined();
   });
 });

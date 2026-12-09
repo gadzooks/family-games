@@ -58,7 +58,10 @@ export function FiveBoard({
       : null;
   const send = (action: FiveAction) => {
     setPick(null);
-    sendAction(action);
+    // Only one card you could play (or give back)? Then there's nothing to undo.
+    sendAction(action, {
+      forced: (action.type === "play" || action.type === "give") && lit.length === 1,
+    });
   };
   const doubleTap = useDoubleTap();
   const tapOwn = (card: Card) => {

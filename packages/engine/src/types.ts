@@ -42,6 +42,13 @@ export interface GameDefinition<State, Action, View = State, Options = unknown> 
    */
   allowSpectators?: boolean;
 
+  /**
+   * Optional. Zod schema for this game's options (house rules chosen in the lobby). The
+   * room parses the `start` message's `options` with it and passes the result to setup();
+   * games without one never see options. Give every field a default so `{}` parses.
+   */
+  optionsSchema?: ZodType<Options>;
+
   setup(players: PlayerId[], ctx: GameCtx, options?: Options): State;
 
   /** Players allowed to act right now (may be several — Qwixx white-sum phase). */

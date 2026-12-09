@@ -5,6 +5,7 @@ import { badamSaat } from "@fg/game-badam-saat";
 import { fiveThreeTwo } from "@fg/game-five-three-two";
 import { mendicot } from "@fg/game-mendicot";
 import { qwixx } from "@fg/game-qwixx";
+import { saripat } from "@fg/game-saripat";
 import { tictactoe } from "@fg/game-tictactoe";
 
 export const games = {
@@ -13,6 +14,7 @@ export const games = {
   badamsaat: badamSaat,
   fivethreetwo: fiveThreeTwo,
   mendicot,
+  saripat,
 } as const satisfies Record<string, AnyGameDefinition>;
 
 export type GameId = keyof typeof games;

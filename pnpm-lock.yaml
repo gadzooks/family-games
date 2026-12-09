@@ -240,6 +240,9 @@ importers:
       '@fg/game-qwixx':
         specifier: workspace:*
         version: link:../../packages/games/qwixx
+      '@fg/game-saripat':
+        specifier: workspace:*
+        version: link:../../packages/games/saripat
       '@fg/game-tictactoe':
         specifier: workspace:*
         version: link:../../packages/games/tictactoe
@@ -307,6 +310,9 @@ importers:
       '@fg/game-qwixx':
         specifier: workspace:*
         version: link:qwixx
+      '@fg/game-saripat':
+        specifier: workspace:*
+        version: link:saripat
       '@fg/game-tictactoe':
         specifier: workspace:*
         version: link:tictactoe
@@ -339,6 +345,15 @@ importers:
         version: 4.6.7
 
   packages/games/qwixx:
+    dependencies:
+      '@fg/engine':
+        specifier: workspace:*
+        version: link:../../engine
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/games/saripat:
     dependencies:
       '@fg/engine':
         specifier: workspace:*

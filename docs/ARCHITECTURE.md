@@ -8,7 +8,7 @@ A one-page map. The full spec and milestones are in `PLAN.md`, and the reasons b
 packages/
   engine/        @fg/engine     GameDefinition interface, GameCtx, BotLevel, seeded RNG, dice helpers (+ shuffle, M9)
   protocol/      @fg/protocol   client→server Zod schemas, server→client TS types, error codes, room codes
-  games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat, fivethreetwo, mendicot } keyed by gameId
+  games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat, fivethreetwo, mendicot, saripat } keyed by gameId
     tictactoe/   @fg/game-tictactoe
     qwixx/       @fg/game-qwixx      rules + bot.ts
     badam-saat/  @fg/game-badam-saat rules (hidden hands, allowSpectators: false) + bot.ts
@@ -53,13 +53,14 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 
 ## Server: pure room logic vs. Durable Object glue
 
-- **`apps/server/src/room.ts`** holds all room behaviour as pure functions over `RoomState`: `join`, `sit`, `start`, `rematch`, `act`, `skip`, `addBot`, `removeBot`, `setBotLevel`, `botStep`, `chat`, `stateFor`. Each returns a new state, or `{ error }`, and they are unit-tested in plain Node.
+- **`apps/server/src/room.ts`** holds all room behaviour as pure functions over `RoomState`: `join`, `sit`, `start`, `rematch`, `act`, `skip`, `addBot`, `removeBot`, `setBotLevel`, `setPace`, `botStep`, `chat`, `stateFor`. Each returns a new state, or `{ error }`, and they are unit-tested in plain Node.
 - **`apps/server/src/game-room.ts`** is the Durable Object, a thin wrapper:
   - **WebSocket Hibernation API.** It accepts sockets with `ctx.acceptWebSocket`. The player id rides in the socket attachment, so the DO can be evicted between messages without dropping connections.
   - **Keep-alive.** Raw `"ping"` gets `"pong"` via `setWebSocketAutoResponse`, without waking the DO.
   - **Persistence.** The whole `RoomState` is `storage.put` after every change and loaded in `blockConcurrencyWhile`.
   - **One alarm, two jobs.** It is either a pending **bot move** (`botDueAt`, after a 0.9–1.8 s "think" delay) or the **24 h idle cleanup** that deletes the room.
   - **Bot pacing.** On top of the think delay, a game may ask bots to wait so people can see what just happened: `GameDefinition.botPauseMs(prev, next)` (5-3-2: 3.2 s after a trick is won). Qwixx's dice wait (`freshRoll`) predates the hook.
+  - **Fast pace and hurry.** When every person seated has "fast computers" on (`setPace`, `fastPace`), the whole wait is scaled to a quarter. `hurry` (Space bar) re-sets the alarm to now, but only for someone alone with computers (`canHurry`), so nobody else at a table is rushed.
 - **`apps/server/src/app.ts`** holds the Hono routes: `/api/health`, `POST /api/rooms`, `GET /api/rooms/:code` (exists check), and `/api/rooms/:code/ws`.
 - Everything else is served from **static assets**, the built web app with SPA fallback. That makes it one deploy, with a same-origin WebSocket.
 
@@ -74,7 +75,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 ## Web app
 
 - `routes/home.tsx` creates or joins a room, shows a collage of the games, and offers "Back to room" for the last room this device was in (`storage.ts`: `fg:last-room`; Reset forgets name, last room and seat tokens). `routes/room.tsx` covers the lobby: game picker (picture panels from `games/art.tsx`), computers, start and rematch.
-- **Undo is a delay, not a rollback.** `UndoableGame` in `routes/room.tsx` holds an undoable move (`undoLabel` in `games/registry.ts`) on the phone for 3.5 s with `components/undo-bar.tsx`; Undo drops it, ✕ or the timer sends it. The server never sees an undone move. Automated browsers default the delay to 0 (`undoDelayMs`, override with `fg:undo-ms`).
+- **Undo is a delay, not a rollback.** `UndoableGame` in `routes/room.tsx` holds an undoable move (`undoLabel` in `games/registry.ts`) on the phone for 3.5 s with `components/undo-bar.tsx`; Undo drops it, ✕ or the timer sends it. The server never sees an undone move. Automated browsers default the delay to 0 (`undoDelayMs`, override with `fg:undo-ms`, which ⚙ Settings writes). A move a game marks `forced` (the only card that could be played) skips the bar; so does a quick third tap after a double tap (its click is swallowed so it doesn't queue the move again), and the Space bar.
 - **`net/socket.ts`** is the reconnecting WebSocket: backoff with jitter, ping every 25 s, and a reconnect when the tab comes back online or visible. **`store/room.ts`** is the Zustand store holding the last snapshot.
 - **`games/shared/`** holds what the card games share: card faces and names (`cards.tsx`, which only parses the common card id format "SA"/"H10", never a game's rules), the fanned `Hand`, the one-line action bar pieces (`action-bar.tsx`), and the trick-taking felt pieces — big card, trump badge, trump picker, felt height (`felt.tsx`).
 - **`games/registry.ts`** maps a gameId to a React component (`GameProps`: `view`, `me`, `activePlayers`, `players`, `canAct`, `sendAction`, …) and to "How to play" cards. A game listed in `ownSeats` draws its own player strip, so the room hides its name chips while that game is played.
@@ -92,11 +93,11 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 ## Adding a game (checklist)
 
 1. **Rules package.** Create `packages/games/<id>/` (`@fg/game-<id>`) exporting one named `GameDefinition` with `setup`, `activePlayers`, `validate`, `apply`, `viewFor`, `result` and `actionSchema`.
-   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators` (M9).
+   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators` (M9), `optionsSchema` (M24: house rules; the room parses `start.options` with it, refuses misfits with `BAD_OPTIONS`, passes the result to `setup()` and keeps it in `room.game.options` for rematches).
    - Tests go next to the source.
 2. **Server side.** Register it in `packages/games/registry.ts`, add it to `packages/games/package.json`, and update `registry.test.ts`.
 3. **Web side.**
    - Add the dependency in `apps/web/package.json`.
    - Put the component in `apps/web/src/games/<id>`. A card game reuses `games/shared/` (card faces, fanned hand, action bar, felt pieces).
-   - Register it in `apps/web/src/games/registry.ts`, with its rules cards.
+   - Register it in `apps/web/src/games/registry.ts`, with its rules cards. Until it has a component there, `shownGames` keeps it off the home page and out of the lobby, so a game's rules can ship before its screen. House rules (if the game has an `optionsSchema`) go in `gameOptions` there: the lobby shows them as switches, remembers the host's choice per game in localStorage (`fg:options:<id>`), and sends it with `start` (solo "Play now" too).
 4. **Docs.** Add a §8 entry and milestones to `PLAN.md`, add rule choices to `DECISIONS.md`, and update this file if a new cross-cutting mechanism was needed.

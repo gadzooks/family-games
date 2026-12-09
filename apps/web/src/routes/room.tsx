@@ -1,4 +1,4 @@
-import { games, getGame } from "@fg/games";
+import { getGame } from "@fg/games";
 import {
   BOT_LEVELS,
   type BotLevelName,
@@ -6,25 +6,37 @@ import {
   parseRoomCode,
   type StateMessage,
 } from "@fg/protocol";
-import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
 import { Reactions } from "../components/reactions";
 import { RulesDialog } from "../components/rules-dialog";
+import { SettingsDialog } from "../components/settings-dialog";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
 import { UndoBar } from "../components/undo-bar";
 import { GAME_BLURB, GameArt } from "../games/art";
-import { gameComponents, gameRules, ownSeats, undoLabel } from "../games/registry";
+import {
+  gameComponents,
+  gameOptions,
+  gameRules,
+  ownSeats,
+  shownGames,
+  startOptions,
+  undoLabel,
+} from "../games/registry";
 import type { AnyGameComponent, GameProps } from "../games/types";
+import { DOUBLE_TAP_MS } from "../hooks/use-double-tap";
 import { useTurnCue } from "../hooks/use-turn-cue";
+import { readPlayIntent, soloSeats } from "../play-intent";
 import {
   hasSeenRules,
   markRulesSeen,
   savedName,
   saveLastRoom,
   saveName,
+  saveOptions,
   undoDelayMs,
 } from "../storage";
 import { useRoom } from "../store/room";
@@ -61,6 +73,35 @@ export default function Room() {
   return <Connected code={code} name={name} spectate={spectate} />;
 }
 
+/**
+ * "Play now with computers" from the home page: once we're the host of the fresh room,
+ * seat enough computers and start the game. Runs once; the intent is then dropped from
+ * the history entry so Back or a reload lands in a normal lobby.
+ */
+function useSoloStart(state: StateMessage | null, me: string | null) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const send = useRoom((s) => s.send);
+  const conn = useRoom((s) => s.conn);
+  const intent = readPlayIntent(location.state);
+  const botsSent = useRef(false);
+  useEffect(() => {
+    if (!intent?.solo || !state || !me || conn !== "open") return;
+    if (state.room.hostId !== me || state.room.status !== "lobby") return;
+    const target = soloSeats(intent.gameId);
+    const seated = state.room.players.length;
+    if (!botsSent.current) {
+      botsSent.current = true;
+      for (let i = seated; i < target; i++) send({ type: "addBot" });
+      if (seated < target) return; // start once the server shows them seated
+    }
+    if (seated >= target) {
+      send({ type: "start", gameId: intent.gameId, options: startOptions(intent.gameId) });
+      navigate(location.pathname, { replace: true, state: { gameId: intent.gameId } });
+    }
+  }, [intent, state, me, conn, send, navigate, location.pathname]);
+}
+
 /** Is `me` watching rather than seated? */
 const isSpectator = (state: StateMessage, me: string) =>
   state.room.spectators.some((p) => p.id === me);
@@ -81,6 +122,8 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
   useEffect(() => {
     if (me) saveLastRoom(code);
   }, [me, code]);
+
+  useSoloStart(state, me);
 
   useTurnCue(!!me && state?.room.status === "playing" && (state.activePlayers ?? []).includes(me));
 
@@ -152,6 +195,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
 function RoomHeader({ code, onHelp }: { code: string; onHelp?: () => void }) {
   const conn = useRoom((s) => s.conn);
   const [copied, setCopied] = useState(false);
+  const [settings, setSettings] = useState(false);
 
   async function share() {
     const url = `${location.origin}/room/${code}`;
@@ -173,6 +217,16 @@ function RoomHeader({ code, onHelp }: { code: string; onHelp?: () => void }) {
         ← Games
       </Link>
       <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSettings(true)}
+          className="flex size-9 items-center justify-center rounded-full bg-white text-lg ring-2 ring-ink/10"
+          title="Settings"
+          aria-label="Settings"
+        >
+          ⚙
+        </button>
+        {settings && <SettingsDialog onClose={() => setSettings(false)} />}
         {onHelp && (
           <button
             type="button"
@@ -351,10 +405,11 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
   const isHost = state.room.hostId === me;
   const connected = state.room.players.filter((p) => p.connected).length; // bots count
   const hasBots = state.room.players.some((p) => p.bot);
-  const options = Object.values(games);
-  // Default to a game that can seat the computers, if there are any.
+  const options = shownGames;
+  // The game picked on the home page, if any; else one that can seat the computers.
+  const picked = readPlayIntent(useLocation().state)?.gameId;
   const [gameId, setGameId] = useState<string>(
-    state.gameId ?? (hasBots ? options.find((g) => g.bot) : options[0])?.id ?? "",
+    state.gameId ?? picked ?? (hasBots ? options.find((g) => g.bot) : options[0])?.id ?? "",
   );
   const def = getGame(gameId);
   // Adding a computer switches the pick to a game that can seat it, so "is the table
@@ -424,6 +479,7 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
           );
         })}
       </div>
+      {!isRematch && <HouseRules gameId={gameId} players={connected} />}
       <Computers
         state={state}
         onAdd={onAddBot}
@@ -431,7 +487,13 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
       />
       <Button
         disabled={!fits || conn !== "open"}
-        onClick={() => send(isRematch ? { type: "rematch" } : { type: "start", gameId })}
+        onClick={() =>
+          send(
+            isRematch
+              ? { type: "rematch" }
+              : { type: "start", gameId, options: startOptions(gameId) },
+          )
+        }
       >
         {isRematch ? "Play again" : label}
       </Button>
@@ -450,6 +512,52 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
         </p>
       )}
     </div>
+  );
+}
+
+/** The chosen game's house rules, as switches. The choice is remembered for next time. */
+function HouseRules({ gameId, players }: { gameId: string; players: number }) {
+  const known = gameOptions[gameId];
+  const [values, setValues] = useState(() => startOptions(gameId) ?? {});
+  // Picking another game shows (and keeps) that game's own choices.
+  useEffect(() => setValues(startOptions(gameId) ?? {}), [gameId]);
+  const shown = known?.options.filter((o) => o.players === undefined || o.players === players);
+  if (!shown?.length) return null;
+  const flip = (key: string) => {
+    const next = { ...values, [key]: !values[key] };
+    setValues(next);
+    saveOptions(gameId, next);
+  };
+  return (
+    <fieldset className="flex flex-col gap-1 rounded-2xl bg-white/70 p-3 ring-2 ring-ink/10">
+      <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-ink/50">
+        House rules
+      </legend>
+      {shown.map((o) => (
+        <label key={o.key} className="flex cursor-pointer items-center justify-between gap-3 py-1">
+          <span className="flex flex-col leading-tight">
+            <span className="font-bold">{o.label}</span>
+            <span className="text-xs text-ink/60">{o.note}</span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!!values[o.key]}
+            aria-label={o.label}
+            onClick={() => flip(o.key)}
+            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+              values[o.key] ? "bg-leaf" : "bg-ink/20"
+            }`}
+          >
+            <span
+              className={`absolute top-1 left-1 size-5 rounded-full bg-paper shadow transition-transform ${
+                values[o.key] ? "translate-x-5" : ""
+              }`}
+            />
+          </button>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -535,7 +643,7 @@ function Lobby({
           How to play
         </span>
         <div className="flex flex-wrap justify-center gap-2">
-          {Object.values(games)
+          {shownGames
             .filter((g) => gameRules[g.id])
             .map((g) => (
               <button
@@ -594,7 +702,7 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
   );
 }
 
-type Pending = { id: number; action: unknown; label: string; ms: number };
+type Pending = { id: number; action: unknown; label: string; ms: number; at: number };
 let pendingId = 0;
 
 /**
@@ -616,6 +724,7 @@ function UndoableGame({
   send(action: unknown): void;
 }) {
   const [pending, setPending] = useState<Pending | null>(null);
+  const roomSend = useRoom((s) => s.send);
   // Refs so the timer and the unmount cleanup always see the latest move and socket.
   const latest = useRef({ pending, send });
   latest.current = { pending, send };
@@ -635,16 +744,62 @@ function UndoableGame({
   // Unmounting (leaving the room, the game ending) sends a move that was still waiting.
   useEffect(() => flush, [flush]);
 
-  const sendAction = (action: unknown) => {
+  const sendAction = (action: unknown, opts?: { forced?: boolean }) => {
     const label = undoLabel[gameId]?.(action as { type: string });
     const ms = undoDelayMs();
-    if (!label || ms === 0) return send(action);
-    setPending({ id: ++pendingId, action, label, ms });
+    // Nothing to undo when it was the only move there was.
+    if (!label || ms === 0 || opts?.forced) return send(action);
+    const next = { id: ++pendingId, action, label, ms, at: performance.now() };
+    // Update the ref now, not on the next render, so a very quick third tap sees it.
+    latest.current.pending = next;
+    setPending(next);
   };
+
+  // Triple tap: a double tap just queued this move; one more quick tap sends it now. That
+  // tap's own click is swallowed: until the server replies, the board still looks as it
+  // did, so the click would otherwise queue (or select) the same move all over again.
+  const swallowClick = useRef(false);
+  const onPointerDownCapture = () => {
+    swallowClick.current = false; // a leftover from a tap that never clicked
+    const p = latest.current.pending;
+    if (p && performance.now() - p.at <= DOUBLE_TAP_MS) {
+      swallowClick.current = true;
+      flush();
+    }
+  };
+  const onClickCapture = (e: MouseEvent) => {
+    if (!swallowClick.current) return;
+    swallowClick.current = false;
+    e.stopPropagation();
+    e.preventDefault();
+  };
+
+  // Space bar: send a waiting move now, and (if playing alone) wake the computers up.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      // Leave Space alone in text fields (chat) and on buttons, where it means "press".
+      if (t?.closest("input, textarea, button, [contenteditable]")) return;
+      e.preventDefault();
+      flush();
+      roomSend({ type: "hurry" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [flush, roomSend]);
 
   return (
     <>
-      <Game {...props} canAct={canAct && !pending} sendAction={sendAction} />
+      {/* Capture phase: sees the third tap even though the game ignores taps while a
+          move waits (canAct is false then). */}
+      <div
+        className="contents"
+        onPointerDownCapture={onPointerDownCapture}
+        onClickCapture={onClickCapture}
+      >
+        <Game {...props} canAct={canAct && !pending} sendAction={sendAction} />
+      </div>
       {pending && (
         <UndoBar
           id={pending.id}

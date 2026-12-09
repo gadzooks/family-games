@@ -11,6 +11,7 @@ export const GAME_BG: Record<string, string> = {
   fivethreetwo: "bg-gradient-to-br from-lake to-[#1d4f78]",
   mendicot: "bg-gradient-to-br from-berry to-[#8f2343]",
   qwixx: "bg-gradient-to-br from-sun to-[#e08a1c]",
+  saripat: "bg-gradient-to-br from-madder to-madder-dark",
   tictactoe: "bg-gradient-to-br from-paper to-[#efe4cc]",
 };
 
@@ -66,11 +67,44 @@ function QwixxArt() {
   );
 }
 
+/** A little cloth cross with a few tokens on it. */
+function SaripatArt() {
+  const arm = "absolute rounded-[3px] bg-ivory";
+  const token = (top: string, left: string, color: string) => (
+    <span
+      className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow ring-1 ring-black/30"
+      style={{
+        top,
+        left,
+        background: `radial-gradient(circle at 35% 30%, #fff8 0 30%, transparent 46%), ${color}`,
+      }}
+    />
+  );
+  return (
+    <div className="relative size-[5.5rem] rotate-6">
+      <span className={`${arm} inset-x-[36%] inset-y-0`} />
+      <span className={`${arm} inset-x-0 inset-y-[36%]`} />
+      <span
+        className="absolute inset-[36%] rounded-[2px]"
+        style={{
+          background:
+            "conic-gradient(from 45deg, var(--color-berry) 0 25%, var(--color-lake) 0 50%, var(--color-sun) 0 75%, var(--color-leaf) 0 100%)",
+        }}
+      />
+      {token("14%", "42%", "var(--color-lake)")}
+      {token("58%", "86%", "var(--color-berry)")}
+      {token("82%", "58%", "var(--color-leaf)")}
+      {token("40%", "12%", "var(--color-sun)")}
+    </div>
+  );
+}
+
 const ART: Record<string, () => ReactNode> = {
   badamsaat: () => <Fan cards={["S7", "H7", "D7", "C7"]} />,
   fivethreetwo: () => <Fan cards={["H5", "S3", "D2"]} spread={16} />,
   mendicot: () => <Fan cards={["C10", "H10", "S10", "D10"]} />,
   qwixx: QwixxArt,
+  saripat: SaripatArt,
   tictactoe: TicTacToeArt,
 };
 
@@ -105,5 +139,6 @@ export const GAME_BLURB: Record<string, string> = {
   fivethreetwo: "Make your trick target",
   mendicot: "Team up, capture the 10s",
   qwixx: "Roll, cross off, race",
+  saripat: "Race round the cross",
   tictactoe: "Three in a row",
 };

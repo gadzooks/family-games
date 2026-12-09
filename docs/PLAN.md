@@ -128,6 +128,8 @@ Client → server:
 | `addBot` | `{}`                                     | host only, between games (M8) |
 | `removeBot` | `{ playerId }`                        | host only, between games (M8) |
 | `setBotLevel` | `{ level: "easy" \| "medium" \| "hard" }` | host only, between games; one level for every bot in the room (M8) |
+| `setPace` | `{ fast: boolean }` | a seated person's own "fast computers" preference; bots hurry only when every person seated has it on |
+| `hurry` | `{}` | Space bar: the bot that's thinking moves now. Ignored unless the sender is the only person seated |
 
 Server → client:
 
@@ -398,6 +400,43 @@ interface MendiState {
 
 **UI** (phones, older players) — your partner across the felt, opponents left and right; the trick in the middle and the centre pile in the corner showing how many tricks and **which tens** are in it, with a 🔥 on whoever won the last trick ("takes the pile if they win again" in the action bar). The dock has one panel per team: its players, tens caught this hand out of the tens it needs ("1/3 tens"), and Kots. It leaves room at the sides for the room's reactions and chat buttons, so 📋 Scores sits on the felt header. Same patterns as 5-3-2: trump badge, trump picker on the felt, fanned hand with legal cards lifted, double-tap, one-line action bar, hand summary in place of the felt, score card. Banners only for a pile taken with tens in it, a Kot, and the winner.
 
+### 8.6 Saripat / Chausar (2–4 players, race game on a cross-shaped board)
+
+Rules from the Kokankanya Saripat set (kokankanya.com/product/saripat), which describes it as "similar to modern day ludo, with some changes in the rules". Where the page is silent we follow Ludo; family choices are noted. Nothing is hidden, so spectators are welcome and "view as" works.
+
+**Board** — a cross: a 3×3 centre ("home") with four arms of 3 columns × 8 squares. Drawn on a 19×19 grid with arm 0 at the bottom (the UI turns the board so your arm is at the bottom).
+- The **track** is the 68 squares round the outside of the cross: in each arm, out along one side column (8), across the tip (1), back along the other side (8). Play goes anticlockwise: bottom → right → top → left.
+- Each arm's **middle column** (the 7 squares inside its tip) is that player's **home column**, leading to the centre.
+- **Safe squares** (marked ✕ on the cloth): 12 — in every arm the tip and the 4th square from the end of each side column. Any number of tokens, from any player, can share one; nothing is captured there.
+
+**Seats** — 2 players sit opposite (arms 0 and 2), 3 take arms 0–2, 4 take all four. Each has **4 tokens**, which start off the board.
+
+**Turn** — roll **two dice**, then use each die to move one token by that many squares (the same token twice is fine), in either order. A die that can't be used is lost; when neither can be used the turn passes by itself. If a die *can* be used, it must be. No extra rolls.
+- **Entering**: a token comes onto the board, at the first track square of its own arm, **only on a double six**, which uses both dice (page rule). *Option "Quick start"*: any 6 enters a token, using that die.
+- A token goes once round the track (67 squares), up its own home column and into the centre, which needs the **exact** count (75 steps from entry).
+- **Captures**: landing on a square that isn't safe and holds another player's tokens sends them all back off the board; they need another entering roll. A player's own tokens can share a square. Nothing is captured in a home column.
+- *Option "Must capture"* (the page's optional rule, off by default): a token that hasn't captured anything can't turn into its home column; it goes round the track again.
+
+**Partners** — *option, 4 players only*: seats 1 & 3 against 2 & 4 ("like carrom"). Partners don't capture each other. Once all your tokens are home you use your rolls to move your partner's tokens. A team wins when all 8 of its tokens are home.
+
+**End** — the first player (or team) with every token home wins and the game ends. Scores are tokens home.
+
+**State sketch**
+```ts
+interface SariOptions { quickStart: boolean; mustCapture: boolean; partners: boolean }
+interface Token { at: number; captured: boolean } // at: -1 off the board, 0..74 steps from entry, 75 home
+interface SariState {
+  seats: PlayerId[]; arms: number[]; options: SariOptions;
+  tokens: Record<PlayerId, Token[]>;
+  turn: number; phase: "roll" | "move" | "over";
+  dice: [number, number] | null; used: [boolean, boolean];
+  log: SariEvent[]; // recent rolls, moves, captures and lost dice, for the UI
+}
+```
+- **Actions:** `roll`; `move{owner, token, die}` (a token off the board + `die` = enter).
+
+**Required unit tests** — board geometry (68-square loop, 12 safe squares, each arm's path ends in the centre, entry squares); entering on a double six only (and on any 6 with Quick start); moving by each die, either order, same token twice; exact count to home; captures send tokens back, never on safe squares or home columns, own tokens stack; a lost die and an automatic pass; Must capture sends an uncaptured token round again; partners don't capture each other, a finished player moves their partner's tokens, the team wins together; options rejected when invalid; views are the same for everyone; no mutation.
+
 ## 9. Milestones
 
 Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and a short summary. Stop after each one for review.
@@ -461,4 +500,16 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   *Accept:* a game with 3 bots plays several hands in a phone-sized browser.
 - **M23 — Mendicot how to play + browser test.** Walkthrough cards and a Playwright test with 4 phones (trumps, a trick, spectators refused) plus a vs-bots run.
   *Accept:* `pnpm test:browser` passes.
+- **M24 — Game options + Saripat rules.**
+  - `GameDefinition.optionsSchema` (optional Zod schema): the room parses the `start` message's `options` with it (`BAD_OPTIONS` when they don't fit), passes them to `setup()` and keeps them for rematches. Games without a schema still ignore options.
+  - `@fg/game-saripat` with the 8.6 test list, registered as `saripat`.
+  *Accept:* tests green; no UI yet.
+- **M25 — Saripat computer players.** Easy (random legal move), Medium (capture > enter > reach safety or home > advance the token furthest back), Hard (scores each move by progress, captures, and the danger of ending within reach of an opponent).
+  *Accept:* bots-only simulations always move legally and finish, with and without each option; Hard beats Medium beats Easy on average.
+- **M26 — Saripat board UI.** The cross board drawn from the rules' geometry (turned so your arm is at the bottom), ✕ safe squares, tokens with stacking counts, two dice with the roll animation, legal moves lit: tap a token, then a die (or tap a lit square). Lobby option toggles (Quick start, Must capture, Partners) for games with options.
+  *Accept:* a game against 3 bots plays to the end in a phone-sized browser.
+- **M27 — Saripat how to play + browser test.** Walkthrough cards and a Playwright test (enter, capture, home).
+  *Accept:* `pnpm test:browser` passes.
+- **M28 — 5-3-2 Hard looks ahead.** Hard guesses the hidden cards many times (consistent with what's been seen, including suits someone has shown they're out of), plays each candidate card out to the end of the hand with Medium's rules, and picks the best on average, counting tricks against each player's target.
+  *Accept:* Hard clearly beats two Mediums over many simulated matches (it only just does today: +0.8 against −0.4 a match).
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.

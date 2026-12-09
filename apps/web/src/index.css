@@ -18,6 +18,10 @@
   --color-felt-dark: #16492c;
   --color-wood: #7a4a24;
   --color-card-red: #d22f3c;
+  /* Saripat: an embroidered cloth board. Madder-dyed red with ivory squares. */
+  --color-madder: #9b3324;
+  --color-madder-dark: #5a1b13;
+  --color-ivory: #f7eedb;
   --font-display: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -290,6 +294,23 @@ body {
       scale: 0.6;
     }
   }
+  /* Home "play" sheet: rises from the bottom and settles (ease-out-expo, no overshoot);
+     the game's photo inside drops in a beat later, tilted as on the collage. */
+  --animate-sheet-up: sheet-up 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  @keyframes sheet-up {
+    from {
+      translate: 0 100%;
+    }
+  }
+  --animate-photo-drop: photo-drop 520ms 80ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  @keyframes photo-drop {
+    from {
+      opacity: 0;
+      translate: 0 1.5rem;
+      rotate: 0deg;
+      scale: 0.85;
+    }
+  }
   /* Undo bar: slides up, then its timer strip runs down (duration set inline). */
   --animate-undo-in: undo-in 220ms ease-out both;
   @keyframes undo-in {
@@ -318,6 +339,20 @@ body {
     100% {
       opacity: 0;
       translate: 0 0.75rem;
+    }
+  }
+}
+
+@theme {
+  /* Saripat: a token that can move breathes, so it's clear what to tap. */
+  --animate-token-ready: token-ready 1100ms ease-in-out infinite;
+  @keyframes token-ready {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgb(255 255 255 / 0.9);
+    }
+    50% {
+      box-shadow: 0 0 0 5px rgb(255 255 255 / 0);
     }
   }
 }

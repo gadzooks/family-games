@@ -17,13 +17,16 @@ import {
   trickWinner,
   trumpMaker,
 } from "./five-three-two";
+import { lookAhead } from "./look-ahead";
 
 // Computer players for 5-3-2. They decide from viewFor(state, bot) only — their own hand
 // and what's public — so they can't peek at other hands or the face-down pull order.
 //   easy:   random trumps, random legal cards.
 //   medium: longest suit as trumps; wins a trick as cheaply as it can, else throws its lowest.
-//   hard:   also counts cards — knows which cards are still out, so it leads cards nobody
-//           can beat, draws trumps when it holds most of them, and keeps winners for later.
+//   hard:   picks trumps and gives back like medium, but plays by looking ahead: it deals
+//           the cards it can't see many ways (each consistent with what it knows), plays
+//           every card it could play out to the end of the hand with medium's rules, and
+//           picks the one that wins the most tricks on average.
 
 const pickRandom = <T>(xs: readonly T[], ctx: GameCtx): T =>
   xs[Math.floor(ctx.random() * xs.length)] as T;
@@ -73,7 +76,7 @@ function isBoss(card: Card, out: readonly Card[], trump: Suit | null): boolean {
   return true;
 }
 
-function lead(view: FiveView, level: BotLevel): Card {
+export function lead(view: FiveView, level: BotLevel): Card {
   const hand = view.hand;
   const trump = view.trump;
   if (level === "medium") {
@@ -103,7 +106,7 @@ function lead(view: FiveView, level: BotLevel): Card {
   return lowest(ofSuit(off, longest).length ? ofSuit(off, longest) : off);
 }
 
-function follow(view: FiveView, legal: Card[], level: BotLevel): Card {
+export function follow(view: FiveView, legal: Card[], level: BotLevel): Card {
   const trump = view.trump;
   const led = suitOf((view.trick[0] as { card: Card }).card);
   const best = trickWinner(view.trick, trump).card;
@@ -135,6 +138,7 @@ function follow(view: FiveView, legal: Card[], level: BotLevel): Card {
 function choosePlay(view: FiveView, level: BotLevel, ctx: GameCtx): Card {
   const legal = legalCards(view.hand, view.trick);
   if (level === "easy") return pickRandom(legal, ctx);
+  if (level === "hard") return lookAhead(view, ctx);
   if (view.trick.length === 0) return lead(view, level);
   return follow(view, legal, level);
 }
