@@ -1,4 +1,5 @@
-// Quick play (Settings), keyboard shortcuts, and the home page's "Back to <game>".
+// Quick play (Settings), keyboard shortcuts, the start-of-game show, and the home page's
+// "Back to <game>".
 // Run with `pnpm test:browser`.
 import { type Browser, expect, type Page, test } from "@playwright/test";
 
@@ -115,6 +116,39 @@ test("Quick play plays a Badam Saat card on one tap", async ({ browser }) => {
   for (const p of pages) {
     await expect(p.locator('[data-lane="H"] [data-card="H7"]')).toBeVisible();
   }
+});
+
+test("a new game opens with the same show on every phone, but not on a reload", async ({
+  browser,
+}) => {
+  const asha = await phone(browser);
+  const ravi = await phone(browser);
+  // Automated browsers skip the show unless asked for it.
+  for (const p of [asha, ravi]) {
+    await p.context().addInitScript(() => localStorage.setItem("fg:intros", "1"));
+  }
+  await room([
+    [asha, "Asha"],
+    [ravi, "Ravi"],
+  ]);
+  await asha.getByRole("button", { name: /^Qwixx/ }).click();
+  await asha.getByRole("button", { name: "Start game" }).click();
+
+  const intro = (p: Page) => p.locator("[data-game-intro]");
+  // Checked while the show is still up (it lasts 3.4 s): the same one on both phones, and
+  // it never takes a tap.
+  const show = await intro(asha).getAttribute("data-game-intro");
+  expect(show).toBeTruthy();
+  await expect(intro(ravi)).toHaveAttribute("data-game-intro", show ?? "");
+  await expect(intro(asha)).toHaveCSS("pointer-events", "none");
+  // It's gone after a few seconds.
+  await expect(intro(asha)).toHaveCount(0, { timeout: 6000 });
+
+  // Rejoining a game in progress goes straight to the board.
+  await ravi.reload();
+  await expect(ravi.locator('[data-sheet="mine"]')).toBeVisible();
+  await ravi.waitForTimeout(500);
+  await expect(intro(ravi)).toHaveCount(0);
 });
 
 test("home says which game the last room was playing", async ({ browser }) => {

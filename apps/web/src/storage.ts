@@ -83,6 +83,19 @@ const LEVEL_KEY = "fg:bot-level";
 export const savedBotLevel = () => get(LEVEL_KEY);
 export const saveBotLevel = (level: string) => set(LEVEL_KEY, level);
 
+const INTROS_KEY = "fg:intros";
+/**
+ * "Game intros": a short show (cards shuffling, dice rolling…) when a new game starts. On
+ * by default, except in automated browsers (navigator.webdriver), where tests opt in with
+ * `fg:intros` = "1", so the other tests' screens and timings stay as they were.
+ */
+export function gameIntros(): boolean {
+  const saved = get(INTROS_KEY);
+  if (saved !== null) return saved === "1";
+  return !(typeof navigator !== "undefined" && navigator.webdriver);
+}
+export const saveGameIntros = (on: boolean) => set(INTROS_KEY, on ? "1" : "0");
+
 const QUICK_KEY = "fg:quick-play";
 /**
  * "Quick play": one tap plays (no Confirm), dice roll themselves, and a pass that's the

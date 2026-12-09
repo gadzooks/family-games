@@ -17,6 +17,7 @@ import {
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
+import { GameIntro } from "../components/game-intro";
 import { Reactions } from "../components/reactions";
 import { RulesDialog } from "../components/rules-dialog";
 import { SettingsDialog } from "../components/settings-dialog";
@@ -30,6 +31,7 @@ import {
   gameOptions,
   gameRules,
   gameShortcuts,
+  introKind,
   ownSeats,
   shownGames,
   startOptions,
@@ -211,6 +213,14 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
         <Reactions players={[...state.room.players, ...state.room.spectators]} me={me} />
       )}
       <ErrorToast />
+      {state && (
+        <GameIntro
+          status={state.room.status}
+          seq={state.seq}
+          gameName={getGame(state.gameId ?? "")?.name ?? ""}
+          kind={introKind[state.gameId ?? ""] ?? "board"}
+        />
+      )}
       {shortcuts && (
         <ShortcutsDialog
           gameName={playingId ? getGame(playingId)?.name : undefined}

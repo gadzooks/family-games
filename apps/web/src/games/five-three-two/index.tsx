@@ -86,7 +86,7 @@ export function FiveBoard({
         iGive
           ? "Keep at least 1 of that suit — give a glowing card"
           : view.trick.length === 0
-            ? "Trumps can't be led until someone cuts — play a glowing card"
+            ? "Trumps can't be led yet — play a glowing card"
             : `Follow ${SUIT_GLYPH[suitOf(view.trick[0]?.card ?? card)]} — play a glowing card`,
         "hint",
       );
@@ -243,20 +243,23 @@ function useLastTrickHold(view: FiveView): [boolean, () => void] {
 }
 
 /**
- * The score card opens by itself once, at the end of the game. After a round the summary
- * already shows the scores, and a pop-up there would only cover the Deal button.
+ * The score card opens by itself at the end of every round (and of the game), once the
+ * round's last trick has had its moment on the felt. Not again on a reload.
  */
 function useScoreCard(view: FiveView, holding: boolean): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(false);
-  const seen = useRef(view.lastRound?.round ?? 0);
+  const seen = useRef(view.phase === "over" ? -1 : (view.lastRound?.round ?? 0));
   const ended = view.phase === "over" ? -1 : (view.lastRound?.round ?? 0);
+  const phase = view.phase;
   useEffect(() => {
     if (holding) return;
     if (ended !== seen.current) {
       seen.current = ended;
-      if (ended === -1) setOpen(true);
+      // A rematch starts with no finished round: nothing to show yet. Someone who dealt
+      // the next round while the last trick was still showing has moved on already.
+      if (ended !== 0 && (phase === "roundOver" || phase === "over")) setOpen(true);
     }
-  }, [ended, holding]);
+  }, [ended, holding, phase]);
   return [open, setOpen];
 }
 

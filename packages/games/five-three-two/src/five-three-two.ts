@@ -188,22 +188,31 @@ export function legalCards(hand: readonly Card[], trick: readonly Play[]): Card[
 }
 
 /**
- * Has someone cut this round — played a trump on a trick led in another suit? Until then
- * trumps can't be led (see `playableCards`).
+ * Are trumps open for anyone to lead this round? They are once someone has cut (played a
+ * trump on a trick led in another suit), or once the player who chose trumps (`maker`) has
+ * played a trump in any finished trick. Until then only the maker may lead them (see
+ * `playableCards`).
  */
-export function trumpsBroken(log: readonly LogEvent[], trump: Suit | null): boolean {
+export function trumpsBroken(
+  log: readonly LogEvent[],
+  trump: Suit | null,
+  maker: PlayerId,
+): boolean {
   if (!trump) return false;
   return log.some((e) => {
     if (e.t !== "trick") return false;
     const [first, ...rest] = e.plays;
-    return !!first && suitOf(first.card) !== trump && rest.some((p) => suitOf(p.card) === trump);
+    if (!first) return false;
+    if (e.plays.some((p) => p.by === maker && suitOf(p.card) === trump)) return true;
+    return suitOf(first.card) !== trump && rest.some((p) => suitOf(p.card) === trump);
   });
 }
 
 /**
  * The cards `player` may play now: follow the led suit if you can; and a trump may only
- * be led once someone has cut this round, by the player who chose trumps, or by a player
- * holding nothing but trumps.
+ * be led by the player who chose trumps, by anyone once trumps are open (someone has cut,
+ * or the chooser has played a trump: `trumpsBroken`), or by a player holding nothing but
+ * trumps.
  */
 export function playableCards(
   s: {
@@ -217,7 +226,8 @@ export function playableCards(
   hand: readonly Card[],
 ): Card[] {
   const legal = legalCards(hand, s.trick);
-  if (s.trick.length || !s.trump || player === trumpMaker(s) || trumpsBroken(s.log, s.trump)) {
+  const maker = trumpMaker(s);
+  if (s.trick.length || !s.trump || player === maker || trumpsBroken(s.log, s.trump, maker)) {
     return legal;
   }
   const offTrump = legal.filter((c) => suitOf(c) !== s.trump);
@@ -429,7 +439,7 @@ export const fiveThreeTwo: GameDefinition<FiveState, FiveAction, FiveView> = {
         if (!legalCards(hand, s.trick).includes(action.card)) return "Follow the suit led";
         return playableCards(s, by, hand).includes(action.card)
           ? null
-          : "Trumps can't be led until someone cuts";
+          : "Trumps can't be led until someone cuts or the trump chooser plays one";
       case "ready":
         if (s.phase !== "roundOver") return "Not now";
         return s.ready.includes(by) ? "Already ready" : null;

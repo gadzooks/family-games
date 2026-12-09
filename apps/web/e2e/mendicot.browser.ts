@@ -3,8 +3,12 @@ import { type Browser, expect, type Locator, type Page, test } from "@playwright
 
 async function phone(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext(test.info().project.use);
-  // Skip the first-time "How to play" walkthrough, as a returning player would.
-  await ctx.addInitScript(() => localStorage.setItem("fg:rules-seen:mendicot", "1"));
+  await ctx.addInitScript(() => {
+    // Skip the first-time "How to play" walkthrough, as a returning player would.
+    localStorage.setItem("fg:rules-seen:mendicot", "1");
+    // Computers hurry (¼ of the wait) when every person at the table has this on.
+    localStorage.setItem("fg:fast-bots", "1");
+  });
   return ctx.newPage();
 }
 
@@ -31,8 +35,18 @@ async function doubleTap(card: Locator): Promise<void> {
   await card.locator(":scope > span > span").first().dblclick();
 }
 
+/** Phones that have had the score card pop up by itself. */
+const scoreCardsSeen = new WeakSet<Page>();
+
 /** Whatever this phone is asked to do right now, do the simplest thing. Returns false if idle. */
 async function move(p: Page): Promise<boolean> {
+  // The score card pops up after every hand; close it to get back to the table.
+  const scores = p.locator("[data-score-card]");
+  if (await scores.isVisible()) {
+    scoreCardsSeen.add(p);
+    await scores.getByRole("button", { name: "Close" }).click();
+    await expect(scores).toHaveCount(0);
+  }
   const bar = p.locator("[data-action-bar]");
   const text = (await bar.textContent()) ?? "";
   if (!/Your move/.test(text)) return false;
@@ -134,12 +148,16 @@ test("one player and three computers play several hands", async ({ browser }) =>
           await asha.screenshot({ path: test.info().outputPath("pile.png") });
         }
         await move(asha);
-        return Number((await asha.locator("section[aria-label=Table] strong").textContent()) ?? 0);
+        // The table (with the hand number) is hidden while a hand's summary shows.
+        const hand = asha.locator("section[aria-label=Table] strong");
+        return (await hand.count()) ? Number((await hand.textContent()) ?? 0) : 0;
       },
       { timeout: 160_000, intervals: [200] },
     )
     .toBeGreaterThanOrEqual(3);
   expect(shot).toBe(true);
+  // The score card popped up by itself after each hand.
+  expect(scoreCardsSeen.has(asha)).toBe(true);
   await asha.getByRole("button", { name: "Scores" }).click();
   await expect(asha.locator("[data-score-card] li")).toHaveCount(2);
   await asha.screenshot({ path: test.info().outputPath("scores.png") });

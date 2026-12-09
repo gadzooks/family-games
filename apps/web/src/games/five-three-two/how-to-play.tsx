@@ -142,7 +142,8 @@ export const fiveRules: RuleStep[] = [
         <br />
         <strong>Leading trumps:</strong> only the player who chose them may lead a trump straight
         away. Everyone else waits until someone has <strong>cut</strong> (played a trump when out of
-        the suit led), unless trumps are all they have left.
+        the suit led) or the player who chose trumps has played one, unless trumps are all they have
+        left.
       </>
     ),
     Demo: TrickDemo,

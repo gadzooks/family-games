@@ -1,4 +1,5 @@
 import { games } from "@fg/games";
+import type { IntroKind } from "../components/intros/pick";
 import type { Shortcut } from "../components/shortcuts-dialog";
 import { savedOptions } from "../storage";
 import { BadamBoard } from "./badam-saat";
@@ -130,6 +131,17 @@ export const ownSeats: ReadonlySet<string> = new Set([
   "saripat",
   "connectfive",
 ]);
+
+/** What each game is played with, so its start-of-game show fits (components/game-intro.tsx). */
+export const introKind: Partial<Record<string, IntroKind>> = {
+  badamsaat: "cards",
+  fivethreetwo: "cards",
+  mendicot: "cards",
+  connectfive: "cards",
+  qwixx: "dice",
+  saripat: "dice",
+  tictactoe: "board",
+};
 
 type Move = { type: string; card?: string; color?: string };
 const card = (a: Move) => (a.card ? cardLabel(a.card) : "");

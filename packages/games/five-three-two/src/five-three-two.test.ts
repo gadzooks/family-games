@@ -84,8 +84,36 @@ describe("leading trumps", () => {
     expect(playableCards(table(), "b", ["H9", "S8"])).toEqual(["H9", "S8"]);
   });
   it("lets anyone lead trumps once someone has cut", () => {
-    expect(trumpsBroken(cut, "H")).toBe(true);
+    expect(trumpsBroken(cut, "H", "b")).toBe(true);
     expect(playableCards(table(cut), "c", ["H9", "S8"])).toEqual(["H9", "S8"]);
+  });
+  it("lets anyone lead trumps once the player who chose them has played one", () => {
+    const makerLed: FiveState["log"] = [
+      {
+        t: "trick",
+        plays: [
+          { by: "b", card: "HA" },
+          { by: "c", card: "H8" },
+          { by: "a", card: "H9" },
+        ],
+        winner: "b",
+      },
+    ];
+    expect(trumpsBroken(makerLed, "H", "b")).toBe(true);
+    expect(playableCards(table(makerLed), "c", ["H9", "S8"])).toEqual(["H9", "S8"]);
+    // Following a trump lead with one counts too.
+    const makerFollowed: FiveState["log"] = [
+      {
+        t: "trick",
+        plays: [
+          { by: "c", card: "HK" },
+          { by: "a", card: "H8" },
+          { by: "b", card: "H9" },
+        ],
+        winner: "c",
+      },
+    ];
+    expect(playableCards(table(makerFollowed), "a", ["HQ", "S8"])).toEqual(["HQ", "S8"]);
   });
   it("lets a player with only trumps lead one", () => {
     expect(playableCards(table(), "a", ["H9", "HK"])).toEqual(["H9", "HK"]);
@@ -94,15 +122,16 @@ describe("leading trumps", () => {
     const led: FiveState["log"] = [
       {
         t: "trick",
+        // c holds only trumps so leads one; b (who chose trumps) has none left to follow.
         plays: [
-          { by: "b", card: "HA" },
-          { by: "c", card: "H8" },
-          { by: "a", card: "S9" },
+          { by: "c", card: "HA" },
+          { by: "a", card: "H8" },
+          { by: "b", card: "S9" },
         ],
-        winner: "b",
+        winner: "c",
       },
     ];
-    expect(trumpsBroken(led, "H")).toBe(false);
+    expect(trumpsBroken(led, "H", "b")).toBe(false);
   });
   it("doesn't limit following: a void player may still cut", () => {
     const t = { ...table(), trick: [{ by: "b", card: "S9" }] };

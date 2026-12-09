@@ -119,7 +119,8 @@ test("two phones take turns covering spaces, and watchers are kept out", async (
     await expect.poll(() => move(p), { timeout: 10_000 }).toBe(true);
     await expect(async () => expect(await chips(ravi)).toEqual(await chips(asha))).toPass();
   }
-  expect((await chips(asha)).length).toBeGreaterThanOrEqual(5);
+  // Most turns add a chip; a dead-card swap adds none and a one-eyed Jack lifts one.
+  expect((await chips(asha)).length).toBeGreaterThanOrEqual(3);
 
   // A third person can't watch: hands are secret.
   const eve = await phone(browser);

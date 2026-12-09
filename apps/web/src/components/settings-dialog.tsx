@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { setQuickPlay, useQuickPlay } from "../hooks/use-quick-play";
 import {
   fastComputers,
+  gameIntros,
   saveFastComputers,
+  saveGameIntros,
   saveUndoDelayMs,
   UNDO_CHOICES,
   undoDelayMs,
@@ -25,6 +27,7 @@ export function SettingsDialog({
   const send = useRoom((s) => s.send);
   const [undo, setUndo] = useState(undoDelayMs);
   const [fast, setFast] = useState(fastComputers);
+  const [intros, setIntros] = useState(gameIntros);
   const quick = useQuickPlay();
 
   useEffect(() => {
@@ -99,6 +102,16 @@ export function SettingsDialog({
           note="Computers move quicker when everyone at the table has this on."
           on={fast}
           onToggle={toggleFast}
+        />
+
+        <Toggle
+          title="Game intros"
+          note="A little show — cards shuffling, dice rolling — when a new game starts."
+          on={intros}
+          onToggle={() => {
+            setIntros(!intros);
+            saveGameIntros(!intros);
+          }}
         />
 
         <section className="flex flex-col gap-1 rounded-2xl bg-ink/5 p-3 text-sm text-ink/70">

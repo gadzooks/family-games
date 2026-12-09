@@ -5,8 +5,12 @@ import { type Browser, expect, type Locator, type Page, test } from "@playwright
 
 async function phone(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext(test.info().project.use);
-  // Skip the first-time "How to play" walkthrough, as a returning player would.
-  await ctx.addInitScript(() => localStorage.setItem("fg:rules-seen:badamsaat", "1"));
+  await ctx.addInitScript(() => {
+    // Skip the first-time "How to play" walkthrough, as a returning player would.
+    localStorage.setItem("fg:rules-seen:badamsaat", "1");
+    // Computers hurry (¼ of the wait) when every person at the table has this on.
+    localStorage.setItem("fg:fast-bots", "1");
+  });
   return ctx.newPage();
 }
 

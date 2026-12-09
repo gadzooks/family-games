@@ -385,3 +385,301 @@ body {
     }
   }
 }
+
+/* ---------------------------------------------------------------------------------------
+   Start-of-game shows (components/intros). Plain keyframes used from inline `animation`
+   styles: each card or die brings its own path in CSS variables (--x, --y, --r…), so one
+   keyframe serves a whole fan of cards. The overlay is hidden for reduced motion anyway.
+   --------------------------------------------------------------------------------------- */
+@keyframes intro-overlay {
+  0% {
+    opacity: 0;
+  }
+  6%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* The game's name and tagline pop in at the end of every show. */
+@keyframes intro-title {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    translate: 0 1rem;
+  }
+  60% {
+    scale: 1.08;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+/* Riffle: a card leaves its half of the deck and drops onto the pile in the middle. */
+@keyframes intro-riffle {
+  from {
+    translate: var(--x) var(--y);
+    rotate: var(--r);
+  }
+  to {
+    translate: 0 var(--sy);
+    rotate: 0deg;
+  }
+}
+/* The squared-up deck gives a little hop. */
+@keyframes intro-hop {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  40% {
+    translate: 0 -1.2rem;
+    rotate: -5deg;
+  }
+  70% {
+    rotate: 4deg;
+  }
+}
+/* Spread: each card swings out to its place in the fan… */
+@keyframes intro-fan {
+  from {
+    rotate: 0deg;
+  }
+  to {
+    rotate: var(--r);
+  }
+}
+/* …and turns face up. */
+@keyframes intro-flip {
+  from {
+    transform: rotateY(180deg);
+  }
+  to {
+    transform: rotateY(0deg);
+  }
+}
+/* Fountain: cards burst out of the middle, hang for a moment, then fly off as if dealt. */
+@keyframes intro-fountain {
+  0% {
+    translate: 0 0;
+    scale: 0.2;
+    rotate: 0deg;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  50%,
+  65% {
+    translate: var(--x) var(--y);
+    scale: 1;
+    rotate: var(--r);
+    opacity: 1;
+  }
+  100% {
+    translate: var(--x2) var(--y2);
+    scale: 0.7;
+    rotate: var(--r2);
+    opacity: 0;
+  }
+}
+/* Tornado: the arm spins round the middle while the card on it is drawn inwards. */
+@keyframes intro-orbit {
+  from {
+    rotate: var(--a);
+  }
+  to {
+    rotate: calc(var(--a) + 900deg);
+  }
+}
+@keyframes intro-spiral {
+  from {
+    translate: var(--rad) 0;
+    scale: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  to {
+    translate: 0 0;
+    scale: 0.5;
+    opacity: 0;
+  }
+}
+/* House of cards: each card drops into place… */
+@keyframes intro-drop {
+  from {
+    translate: 0 -14rem;
+    opacity: 0;
+  }
+}
+/* …and then the whole thing falls down. */
+@keyframes intro-collapse {
+  to {
+    translate: var(--fx) 12rem;
+    rotate: var(--fr);
+    opacity: 0;
+  }
+}
+/* Big words that slam in like a rubber stamp ("Oops!", "GO!", "Jackpot!"). */
+@keyframes intro-stamp {
+  from {
+    scale: 3;
+    rotate: -14deg;
+    opacity: 0;
+  }
+  to {
+    scale: 1;
+    rotate: -6deg;
+    opacity: 1;
+  }
+}
+/* Dice throw: in from the left, bouncing lower each time, to the die's own spot. */
+@keyframes intro-throw {
+  0% {
+    translate: -16rem -6rem;
+    animation-timing-function: ease-in;
+  }
+  40% {
+    translate: calc(var(--x) - 5rem) 0;
+    animation-timing-function: ease-out;
+  }
+  58% {
+    translate: calc(var(--x) - 2.5rem) -2.5rem;
+    animation-timing-function: ease-in;
+  }
+  74% {
+    translate: calc(var(--x) - 1rem) 0;
+    animation-timing-function: ease-out;
+  }
+  86% {
+    translate: calc(var(--x) - 0.3rem) -0.7rem;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    translate: var(--x) 0;
+  }
+}
+/* Dice cup: rattles hard, then tips over to the right. */
+@keyframes intro-cup {
+  0%,
+  60% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  6%,
+  18%,
+  30%,
+  42%,
+  54% {
+    rotate: -14deg;
+    translate: -0.4rem -0.6rem;
+  }
+  12%,
+  24%,
+  36%,
+  48% {
+    rotate: 14deg;
+    translate: 0.4rem -0.2rem;
+  }
+  72%,
+  100% {
+    rotate: 105deg;
+    translate: 0.5rem 1.5rem;
+  }
+}
+/* The dice tumble out of the cup's mouth to their spots. */
+@keyframes intro-spill {
+  from {
+    translate: -4rem -1rem;
+    scale: 0.4;
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+}
+/* Countdown numbers: in big, hold, shrink away. */
+@keyframes intro-count {
+  0% {
+    scale: 3;
+    opacity: 0;
+  }
+  25%,
+  75% {
+    scale: 1;
+    opacity: 1;
+  }
+  100% {
+    scale: 0.6;
+    opacity: 0;
+  }
+}
+/* The rocket shudders on the pad, then goes. */
+@keyframes intro-launch {
+  0% {
+    translate: 0 0;
+  }
+  8%,
+  24% {
+    translate: -3px 0;
+  }
+  16%,
+  32% {
+    translate: 3px 0;
+  }
+  40% {
+    translate: 0 0;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    translate: 0 -40rem;
+  }
+}
+@keyframes intro-puff {
+  from {
+    scale: 0.3;
+    opacity: 0.9;
+    translate: 0 0;
+  }
+  to {
+    scale: 2.4;
+    opacity: 0;
+    translate: var(--x) var(--y);
+  }
+}
+/* Slot machine reel: spins down through the symbols and settles on the last one. */
+@keyframes intro-reel {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(-4rem * var(--n));
+  }
+}
+/* Spotlight beams sweep back and forth across the stage. */
+@keyframes intro-sweep {
+  from {
+    rotate: var(--from);
+  }
+  to {
+    rotate: var(--to);
+  }
+}
+/* The drum on a drumroll. */
+@keyframes intro-drum {
+  0%,
+  100% {
+    scale: 1;
+    translate: 0 0;
+  }
+  50% {
+    scale: 1.12;
+    translate: 0 -0.25rem;
+  }
+}

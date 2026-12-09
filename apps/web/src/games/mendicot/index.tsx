@@ -181,15 +181,21 @@ export function MendiBoard({
 
 // ---------------------------------------------------------------------------
 
-/** The score card opens by itself at the end of the game (hands have their own summary). */
+/**
+ * The score card opens by itself at the end of every hand (and of the game), once per
+ * hand — not again on a reload while the hand summary is still showing.
+ */
 function useScoreCard(view: MendiView): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(false);
-  const over = view.phase === "over";
-  const seen = useRef(over);
+  const ended = view.phase === "over" ? -1 : view.results.length;
+  const seen = useRef(ended);
   useEffect(() => {
-    if (over && !seen.current) setOpen(true);
-    seen.current = over;
-  }, [over]);
+    if (ended !== seen.current) {
+      seen.current = ended;
+      // A rematch starts with no finished hand: nothing to show yet.
+      if (ended !== 0) setOpen(true);
+    }
+  }, [ended]);
   return [open, setOpen];
 }
 

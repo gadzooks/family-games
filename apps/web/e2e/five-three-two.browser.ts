@@ -3,8 +3,12 @@ import { type Browser, expect, type Locator, type Page, test } from "@playwright
 
 async function phone(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext(test.info().project.use);
-  // Skip the first-time "How to play" walkthrough, as a returning player would.
-  await ctx.addInitScript(() => localStorage.setItem("fg:rules-seen:fivethreetwo", "1"));
+  await ctx.addInitScript(() => {
+    // Skip the first-time "How to play" walkthrough, as a returning player would.
+    localStorage.setItem("fg:rules-seen:fivethreetwo", "1");
+    // Computers hurry (¼ of the wait) when every person at the table has this on.
+    localStorage.setItem("fg:fast-bots", "1");
+  });
   return ctx.newPage();
 }
 
@@ -48,8 +52,9 @@ async function move(p: Page): Promise<boolean> {
     await down.click();
     return true;
   }
+  // Wait out the last trick (the score card pops up after it) before dealing on.
   const deal = p.getByRole("button", { name: /^Deal round/ });
-  if (await deal.isVisible()) {
+  if ((await deal.isVisible()) && !(await p.locator("[data-last-trick]").isVisible())) {
     await deal.click();
     return true;
   }
@@ -139,19 +144,27 @@ test("one player against two computers plays rounds with pulls", async ({ browse
   // Play until someone pulls (round 2 nearly always starts with a pull). Waiting for
   // round 3 took too long against a real deployment, where computers think for a second
   // or two and each finished trick stays on the table for a moment.
+  let popped = false;
   await expect
     .poll(
       async () => {
-        if (await asha.locator("[data-face-down]").isVisible()) return true;
+        // At the end of a round, the score card pops up once the last trick has shown.
+        if (await asha.locator("[data-last-trick]").isVisible()) {
+          await expect(asha.locator("[data-score-card]")).toBeVisible({ timeout: 8000 });
+        }
         if (await asha.locator("[data-score-card]").isVisible()) {
+          popped = true;
           await asha.getByRole("button", { name: "Close" }).click();
         }
+        if (await asha.locator("[data-face-down]").isVisible()) return true;
         await move(asha);
         return false;
       },
       { timeout: 130_000, intervals: [250] },
     )
     .toBe(true);
+  // The score card popped up by itself when round 1 ended.
+  expect(popped).toBe(true);
   await asha.screenshot({ path: test.info().outputPath("pull.png") });
 });
 
