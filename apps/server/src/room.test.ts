@@ -1,4 +1,5 @@
-import { createTestCtx } from "@fg/engine";
+import { type AnyGameDefinition, createTestCtx } from "@fg/engine";
+import { games } from "@fg/games";
 import { describe, expect, it } from "vitest";
 import {
   act,
@@ -527,30 +528,65 @@ describe("computer players", () => {
     expect(dueBots(r)).toEqual(bots);
     expect(dueBots(setConnected(r, host, false))).toEqual([]);
   });
+});
 
-  it("a game with only bots for opponents plays to the end", () => {
-    const { room, host } = withBots(3);
-    let r = ok(start(room, host, "qwixx", ctx));
-    for (let i = 0; r.status === "playing"; i++) {
-      if (i > 3000) throw new Error("game did not end");
-      const step = botStep(r, ctx);
-      if (step) {
-        r = ok(step);
-        continue;
+/**
+ * Every game with computer players, played start to finish through the room functions —
+ * the same path the Durable Object takes, minus the network. Asha (the only person) moves
+ * with the game's own bot; the other seats are computers moved by `botStep`. This is what
+ * the browser tests used to do by tapping through whole games, in milliseconds.
+ */
+describe("every game plays to the end through the room", () => {
+  const withBots = (Object.values(games) as AnyGameDefinition[]).filter((g) => g.bot);
+
+  it.each(withBots.map((g) => [g.id, g] as const))("%s", (_id, def) => {
+    const seats = Math.min(4, def.maxPlayers);
+    const { room, ids } = roomWith(["Asha"]);
+    const host = ids[0] as string;
+    let r = room;
+    for (let i = 1; i < seats; i++) r = ok(addBot(r, host, ident));
+    const gameCtx = createTestCtx(7);
+    r = ok(start(r, host, def.id, gameCtx));
+    expect(r.game?.players).toHaveLength(seats);
+
+    let seq = r.seq;
+    let rounds = 0;
+    for (let step = 0; r.status === "playing"; step++) {
+      if (step > 20_000) throw new Error(`${def.id} did not end`);
+      const moved = botStep(r, gameCtx);
+      if (moved) {
+        r = ok(moved);
+      } else {
+        // Nobody else to wait on: it must be Asha's move. She plays like an easy bot.
+        const state = r.game?.state;
+        expect(def.activePlayers(state)).toContain(host);
+        const action = def.bot?.(state, host, "easy", gameCtx) ?? def.skipAction?.(state, host);
+        if (!action) throw new Error(`${def.id}: no move for Asha`);
+        // Round-based games (Badam Saat, 5-3-2, Mendicot) go on until a player calls it a
+        // day: after two rounds, Asha finishes instead of readying for the next one.
+        const isReady = (action as { type?: string }).type === "ready";
+        if (isReady && ++rounds > 2) r = ok(act(r, host, { type: "finish" }, gameCtx));
+        else r = ok(act(r, host, action, gameCtx));
       }
-      // Asha's turn: roll if she can, otherwise pass.
-      for (const action of [{ type: "roll" }, { type: "passWhite" }, { type: "passColor" }]) {
-        const out = act(r, host, action, ctx);
-        if (!isError(out)) {
-          r = out.room;
-          break;
-        }
+      expect(r.seq).toBeGreaterThan(seq); // every change bumps seq
+      seq = r.seq;
+
+      // Open games show every seat the same view; secret ones turn away outsiders.
+      const msg = stateFor(r, host);
+      if (def.openInformation) {
+        expect(stateFor(r, r.game?.players[1] as string).view).toEqual(msg.view);
+      } else if (r.status === "playing") {
+        expect(stateFor(r, "outsider").view).toBeUndefined();
       }
     }
+
     expect(r.status).toBe("over");
-    // Rematch keeps the bots.
-    const again = ok(rematch(r, host, ctx));
-    expect(again.game?.players).toHaveLength(4);
+    expect(stateFor(r, host).result?.over).toBe(true);
+    // A rematch seats the same four again, starting with the next player.
+    const again = ok(rematch(r, host, gameCtx));
+    expect(again.status).toBe("playing");
+    expect(again.game?.players).toHaveLength(seats);
+    expect(again.game?.players[0]).not.toBe(r.game?.players[0]);
   });
 });
 

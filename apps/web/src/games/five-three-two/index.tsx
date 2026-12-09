@@ -14,6 +14,7 @@ import { useAutoAction } from "../../hooks/use-auto-action";
 import { useDoubleTap } from "../../hooks/use-double-tap";
 import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
 import { useQuickPlay } from "../../hooks/use-quick-play";
+import { showScale } from "../../storage";
 import { useRoom } from "../../store/room";
 import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
 import { cardLabel, SUIT_GLYPH, SUITS, type Suit, seatColor } from "../shared/cards";
@@ -236,7 +237,7 @@ function useLastTrickHold(view: FiveView): [boolean, () => void] {
   const holding = heldRound === view.round && view.phase === "roundOver";
   useEffect(() => {
     if (!holding) return;
-    const t = setTimeout(() => setHeldRound(null), LAST_TRICK_MS);
+    const t = setTimeout(() => setHeldRound(null), LAST_TRICK_MS * showScale());
     return () => clearTimeout(t);
   }, [holding]);
   return [holding, () => setHeldRound(null)];

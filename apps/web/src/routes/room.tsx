@@ -184,7 +184,10 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-4 pb-24">
+    // overflow-x-clip: the hand's outer cards (and their badges) fan into the side padding and
+    // can poke past the screen edge; a phone would then zoom the whole page out a little.
+    // (clip, unlike hidden, isn't a scroll container, so sticky banners still stick.)
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 overflow-x-clip p-4 pb-24">
       <ConnectionBanner />
       <RoomHeader
         code={code}

@@ -10,9 +10,13 @@ export default defineConfig({
   testMatch: "**/*.browser.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  // Multi-phone games with random deals and computer timing are occasionally slow,
-  // especially against a deployment; a test that passes on retry is reported as flaky.
-  retries: 3,
+  // Multi-phone games with random deals and computer timing are occasionally slow against
+  // a deployment, so CI retries (a pass on retry is reported as flaky). Locally a failure
+  // shows at once instead of hiding behind silent re-runs.
+  retries: process.env.CI ? 2 : 0,
+  // Each test opens up to 4 browser contexts beside wrangler and vite; capping local
+  // workers keeps a laptop from starving the dev servers (and timing tests out).
+  workers: process.env.CI ? undefined : 4,
   reporter: process.env.CI ? "github" : "list",
   timeout: 60_000,
   use: {

@@ -9,6 +9,7 @@ import {
   saveLastRoom,
   saveName,
   saveToken,
+  showScale,
   undoDelayMs,
 } from "./storage";
 
@@ -85,5 +86,18 @@ describe("undo delay", () => {
     localStorage.removeItem("fg:undo-ms");
     vi.stubGlobal("navigator", { webdriver: true });
     expect(undoDelayMs()).toBe(0);
+  });
+});
+
+describe("show scale", () => {
+  beforeEach(memoryStorage);
+
+  it("is 1 for people, 0.1 under automation, and can be overridden", () => {
+    vi.stubGlobal("navigator", { webdriver: false });
+    expect(showScale()).toBe(1);
+    vi.stubGlobal("navigator", { webdriver: true });
+    expect(showScale()).toBe(0.1);
+    localStorage.setItem("fg:show-scale", "1");
+    expect(showScale()).toBe(1);
   });
 });

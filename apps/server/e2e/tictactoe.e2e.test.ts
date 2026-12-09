@@ -1,101 +1,32 @@
 // End-to-end: boots the real Worker + GameRoom DO locally (same runtime as `wrangler dev`)
 // and plays a full tic-tac-toe game with two WebSocket clients.
-import { mkdirSync } from "node:fs";
-import type { CreateRoomResponse, ServerMessage, StateMessage } from "@fg/protocol";
+import type { CreateRoomResponse } from "@fg/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { unstable_startWorker } from "wrangler";
+import {
+  Client as BaseClient,
+  createRoom as newRoom,
+  startWorker,
+  type TestWorker,
+} from "./client";
 
-type Worker = Awaited<ReturnType<typeof unstable_startWorker>>;
-let worker: Worker;
+let worker: TestWorker;
 let base: URL;
 
 beforeAll(async () => {
-  mkdirSync(new URL("../../web/dist", import.meta.url), { recursive: true }); // assets dir must exist
-  worker = await unstable_startWorker({
-    config: new URL("../wrangler.jsonc", import.meta.url).pathname,
-    dev: { server: { port: 0 }, inspector: false, persist: false },
-  });
-  await worker.ready;
-  base = await worker.url;
+  worker = await startWorker();
+  base = worker.base;
 }, 60_000);
 
 afterAll(async () => {
   await worker?.dispose();
 });
 
-/** Minimal test client: records every message and lets tests await a matching one. */
-class Client {
-  private inbox: ServerMessage[] = [];
-  private cursor = 0;
-  private wake: (() => void) | null = null;
-  private constructor(readonly ws: WebSocket) {
-    ws.addEventListener("message", (e) => {
-      if (e.data === "pong") return;
-      this.inbox.push(JSON.parse(String(e.data)) as ServerMessage);
-      this.wake?.();
-    });
-  }
-
-  static async connect(code: string): Promise<Client> {
-    const url = new URL(`/api/rooms/${code}/ws`, base);
-    url.protocol = "ws:";
-    const ws = new WebSocket(url);
-    await new Promise((resolve, reject) => {
-      ws.addEventListener("open", resolve, { once: true });
-      ws.addEventListener("error", reject, { once: true });
-    });
-    return new Client(ws);
-  }
-
-  send(msg: unknown): void {
-    this.ws.send(typeof msg === "string" ? msg : JSON.stringify(msg));
-  }
-
-  /** Next message (after previously consumed ones) matching `pred`; skips others. */
-  async next<T extends ServerMessage>(pred: (m: ServerMessage) => m is T, ms?: number): Promise<T>;
-  async next(pred: (m: ServerMessage) => boolean, ms?: number): Promise<ServerMessage>;
-  async next(pred: (m: ServerMessage) => boolean, ms = 5000): Promise<ServerMessage> {
-    const deadline = Date.now() + ms;
-    for (;;) {
-      while (this.cursor < this.inbox.length) {
-        const m = this.inbox[this.cursor++] as ServerMessage;
-        if (pred(m)) return m;
-      }
-      const left = deadline - Date.now();
-      if (left <= 0)
-        throw new Error(`Timed out; last messages: ${JSON.stringify(this.inbox.slice(-3))}`);
-      await new Promise<void>((r) => {
-        this.wake = r;
-        setTimeout(r, left);
-      });
-    }
-  }
-
-  welcome() {
-    return this.next((m): m is Extract<ServerMessage, { type: "welcome" }> => m.type === "welcome");
-  }
-  error(code: string) {
-    return this.next((m) => m.type === "error" && m.code === code);
-  }
-  state(pred: (s: StateMessage) => boolean = () => true, ms?: number) {
-    return this.next((m): m is StateMessage => m.type === "state" && pred(m), ms);
-  }
-
-  close(): Promise<void> {
-    return new Promise((r) => {
-      this.ws.addEventListener("close", () => r(), { once: true });
-      this.ws.close();
-    });
-  }
-}
+/** This file's tests talk to one Worker: bind the shared client to it. */
+const Client = { connect: (code: string) => BaseClient.connect(base, code) };
+type Client = BaseClient;
+const createRoom = () => newRoom(base);
 
 type Board = { board: (string | null)[] };
-
-async function createRoom(): Promise<string> {
-  const res = await fetch(new URL("/api/rooms", base), { method: "POST" });
-  expect(res.status).toBe(201);
-  return ((await res.json()) as CreateRoomResponse).code;
-}
 
 describe("GameRoom over WebSockets", () => {
   it("rejects WebSockets to rooms that were never created", async () => {
