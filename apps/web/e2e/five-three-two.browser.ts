@@ -39,6 +39,7 @@ async function move(p: Page): Promise<boolean> {
   const choice = p.locator("[data-trump-choice]").first();
   if (await choice.isVisible()) {
     await choice.click();
+    await p.getByRole("button", { name: /^Yes, / }).click();
     return true;
   }
   // The face-down cards overlap; the last one is on top, so nothing covers it.
@@ -74,7 +75,12 @@ test("three phones choose trumps, play a trick, and keep watchers out", async ({
   }
   expect(makers).toHaveLength(1);
   const maker = makers[0] as Page;
+  // Picking a suit asks first; Change goes back to the four suits.
+  await maker.locator('[data-trump-choice="S"]').click();
+  await expect(maker.getByText("Make Spades trumps?")).toBeVisible();
+  await maker.getByRole("button", { name: "Change" }).click();
   await maker.locator('[data-trump-choice="H"]').click();
+  await maker.getByRole("button", { name: "Yes, Hearts" }).click();
   for (const p of pages) {
     await expect(p.locator('[data-trump="H"]')).toBeVisible();
     await expect(p.locator("[data-hand] button")).toHaveCount(10);

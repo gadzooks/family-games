@@ -4,7 +4,7 @@ import {
   type FiveAction,
   type FiveView,
   givable,
-  legalCards,
+  playableCards,
   suitOf,
 } from "@fg/game-five-three-two";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -47,7 +47,7 @@ export function FiveBoard({
   const myTurn = seated && view.phase === "play" && currentPlayer(view) === view.me;
   const pull = view.pull;
   const iGive = seated && pull?.taker === me && pull.stage === "give";
-  const playable = myTurn ? legalCards(view.hand, view.trick) : [];
+  const playable = myTurn ? playableCards(view, me, view.hand) : [];
   const giveable = iGive && pull?.taken ? givable(view.hand) : [];
   const lit = iGive ? giveable : playable;
 
@@ -85,7 +85,9 @@ export function FiveBoard({
       showToast(
         iGive
           ? "Keep at least 1 of that suit — give a glowing card"
-          : `Follow ${SUIT_GLYPH[suitOf(view.trick[0]?.card ?? card)]} — play a glowing card`,
+          : view.trick.length === 0
+            ? "Trumps can't be led until someone cuts — play a glowing card"
+            : `Follow ${SUIT_GLYPH[suitOf(view.trick[0]?.card ?? card)]} — play a glowing card`,
         "hint",
       );
       return;
@@ -97,6 +99,9 @@ export function FiveBoard({
   const showSummary = !holding && (view.phase === "roundOver" || view.phase === "over");
   const [scoresOpen, setScoresOpen] = useScoreCard(view, holding);
   const choosing = view.phase === "trump" && view.seats[(view.dealer + 1) % 3] === me;
+  // Trumps are asked twice: a tap picks a suit, "Yes" confirms (cleared outside the choice).
+  const [rawTrumpPick, setTrumpPick] = useState<Suit | null>(null);
+  const trumpPick = choosing && canAct ? rawTrumpPick : null;
   const handMode = !canAct ? "idle" : myTurn || iGive ? "play" : choosing ? "give" : "idle";
 
   // Quick play: when there's only one card you could play (or give back), it goes.
@@ -122,11 +127,15 @@ export function FiveBoard({
   const cursor = onTable && rawCursor && options.includes(rawCursor) ? rawCursor : null;
   useGameKeys(
     {
-      ...cursorKeys(options, onTable ? cursor : (pick?.card ?? null), (x) =>
-        onTable ? setCursor(x) : setPick(x ? { kind: iGive ? "give" : "play", card: x } : null),
-      ),
+      ...cursorKeys(options, onTable ? cursor : (pick?.card ?? null), (x) => {
+        if (onTable) {
+          setCursor(x);
+          setTrumpPick(null);
+        } else setPick(x ? { kind: iGive ? "give" : "play", card: x } : null);
+      }),
       enter: () => {
-        if (choosing && cursor) send({ type: "trump", suit: cursor as Suit });
+        if (choosing && trumpPick) send({ type: "trump", suit: trumpPick });
+        else if (choosing && cursor) setTrumpPick(cursor as Suit);
         else if (taking && cursor) send({ type: "take", index: Number(cursor.slice(5)) });
         else if (pick) send({ type: pick.kind, card: pick.card });
         else if (view.phase === "roundOver" && seated && !view.ready.includes(me)) {
@@ -174,6 +183,8 @@ export function FiveBoard({
           onTrump={(suit) => send({ type: "trump", suit })}
           onTake={(index) => send({ type: "take", index })}
           cursor={cursor}
+          trumpPick={trumpPick}
+          onPickTrump={setTrumpPick}
         />
       )}
       <ActionBar
@@ -195,7 +206,7 @@ export function FiveBoard({
           selected={pick?.card ?? null}
           onSelect={tapOwn}
           aceHigh
-          trump={view.trump}
+          trump={view.trump ?? trumpPick}
         />
       )}
       <Dock view={view} me={me} nameOf={nameOf} onScores={() => setScoresOpen(true)} />

@@ -8,6 +8,7 @@ import {
   type FiveView,
   legalCards,
   type Play,
+  playableCards,
   playedCards,
   rankOf,
   type Suit,
@@ -148,7 +149,7 @@ function playOut(view: FiveView, hands: Record<PlayerId, Card[]>, first: Card): 
 
 /** Hard's card: the one that wins the most tricks over many guesses at the hidden hands. */
 export function lookAhead(view: FiveView, ctx: GameCtx, samples = SAMPLES): Card {
-  const legal = legalCards(view.hand, view.trick);
+  const legal = playableCards(view, view.me as PlayerId, view.hand);
   if (legal.length === 1) return legal[0] as Card;
   const totals = new Map<Card, number>(legal.map((c) => [c, 0]));
   const guesses = Math.max(8, Math.min(samples, Math.floor(PLAYOUTS / legal.length)));
