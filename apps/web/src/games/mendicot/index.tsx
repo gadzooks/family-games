@@ -13,21 +13,29 @@ import {
   tensNeeded,
   trumpMaker,
 } from "@fg/game-mendicot";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Confetti } from "../../components/confetti";
 import { Button } from "../../components/ui";
 import { useAutoAction } from "../../hooks/use-auto-action";
-import { useDoubleTap } from "../../hooks/use-double-tap";
-import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
-import { useQuickPlay } from "../../hooks/use-quick-play";
+import { useTapToPlay } from "../../hooks/use-double-tap";
+import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { useRoom } from "../../store/room";
 import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
 import { cardLabel, SUIT_GLYPH, SUITS, type Suit, seatColor } from "../shared/cards";
 import { Hand } from "../shared/hand";
+import { namesFor } from "../shared/names";
+import { useScoreCard } from "../shared/use-score-card";
+import { useTransient } from "../shared/use-transient";
 import type { GameProps } from "../types";
 import { handSuits, type MendiEvent, mendiEvents, myTeam, tableTrick, teamName } from "./logic";
 import { HandSummary, ScoreCard } from "./summary";
 import { Table, TenChip } from "./table";
+
+/** This board's keyboard shortcuts (also listed in the shortcuts dialog, H). */
+export const mendiKeys = {
+  pick: { keys: ["←", "→"], does: "Pick trumps or a card to play" },
+  play: { keys: ["Enter"], does: "Play it, or deal the next hand" },
+} satisfies GameKeys;
 
 /**
  * Mendicot for a phone: the felt with the trick (partner across, opponents either side),
@@ -44,10 +52,9 @@ export function MendiBoard({
   sendAction,
   quickPlay,
 }: GameProps<MendiView, MendiAction>) {
-  const realName = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
-  const nameOf = (id: string) => (id === me && !readOnly ? "You" : realName(id));
+  const { nameOf } = namesFor(players, me, readOnly);
   const showToast = useRoom((s) => s.showToast);
-  const celebration = useMendiEvents(view);
+  const celebration = useTransient(view, mendiEvents, SHOW_MS);
 
   const seated = view.me !== null;
   const myTurn = seated && view.phase === "play" && currentPlayer(view) === view.me;
@@ -61,7 +68,7 @@ export function MendiBoard({
     // Only one card you could play? Then there's nothing to undo.
     sendAction(action, { forced: action.type === "play" && playable.length === 1 });
   };
-  const doubleTap = useDoubleTap();
+  const tapToPlay = useTapToPlay(quickPlay);
   const tapOwn = (card: Card) => {
     if (!canAct) return;
     if (view.phase === "trump") {
@@ -71,9 +78,8 @@ export function MendiBoard({
       );
       return;
     }
-    // Quick play: one tap is enough.
-    const first = quickPlay ? card : doubleTap(card);
-    if (first !== null && playable.includes(first)) {
+    const first = tapToPlay(card, playable);
+    if (first) {
       send({ type: "play", card: first });
       return;
     }
@@ -92,7 +98,9 @@ export function MendiBoard({
   };
 
   const showSummary = view.phase === "handOver" || view.phase === "over";
-  const [scoresOpen, setScoresOpen] = useScoreCard(view);
+  const [scoresOpen, setScoresOpen] = useScoreCard(
+    view.phase === "over" ? -1 : view.results.length,
+  );
   const choosing = view.phase === "trump" && trumpMaker(view) === me;
   const handMode = !canAct ? "idle" : myTurn ? "play" : choosing ? "give" : "idle";
 
@@ -110,11 +118,12 @@ export function MendiBoard({
   const [rawCursor, setCursor] = useState<string | null>(null);
   const cursor = onTable && rawCursor ? rawCursor : null;
   useGameKeys(
+    mendiKeys,
     {
-      ...(onTable
-        ? cursorKeys<string>(SUITS, cursor, setCursor)
-        : cursorKeys(playable, pick, setPick)),
-      enter: () => {
+      pick: onTable
+        ? moveCursor<string>(SUITS, cursor, setCursor)
+        : moveCursor(playable, pick, setPick),
+      play: () => {
         if (onTable && cursor) send({ type: "trump", suit: cursor as Suit });
         else if (pick) send({ type: "play", card: pick });
         else if (view.phase === "handOver" && seated && !view.ready.includes(me)) {
@@ -159,6 +168,7 @@ export function MendiBoard({
         myTurn={myTurn}
         canAct={canAct}
         readOnly={readOnly}
+        quickPlay={quickPlay}
         nameOf={nameOf}
         send={send}
         onCancel={() => setPick(null)}
@@ -181,43 +191,7 @@ export function MendiBoard({
 
 // ---------------------------------------------------------------------------
 
-/**
- * The score card opens by itself at the end of every hand (and of the game), once per
- * hand — not again on a reload while the hand summary is still showing.
- */
-function useScoreCard(view: MendiView): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(false);
-  const ended = view.phase === "over" ? -1 : view.results.length;
-  const seen = useRef(ended);
-  useEffect(() => {
-    if (ended !== seen.current) {
-      seen.current = ended;
-      // A rematch starts with no finished hand: nothing to show yet.
-      if (ended !== 0) setOpen(true);
-    }
-  }, [ended]);
-  return [open, setOpen];
-}
-
 const SHOW_MS = 3000;
-
-/** The events of the latest change, kept for a few seconds so banners can show. */
-function useMendiEvents(view: MendiView): { id: number; events: MendiEvent[] } | null {
-  const prev = useRef(view);
-  const nextId = useRef(0);
-  const [current, setCurrent] = useState<{ id: number; events: MendiEvent[] } | null>(null);
-  useEffect(() => {
-    const events = mendiEvents(prev.current, view);
-    prev.current = view;
-    if (events.length) setCurrent({ id: ++nextId.current, events });
-  }, [view]);
-  useEffect(() => {
-    if (!current) return;
-    const t = setTimeout(() => setCurrent(null), SHOW_MS);
-    return () => clearTimeout(t);
-  }, [current]);
-  return current;
-}
 
 /**
  * The dock: one panel per team — its players (whoever the game is waiting on ringed), the
@@ -298,6 +272,7 @@ function ActionBar({
   myTurn,
   canAct,
   readOnly,
+  quickPlay,
   nameOf,
   send,
   onCancel,
@@ -308,12 +283,13 @@ function ActionBar({
   myTurn: boolean;
   canAct: boolean;
   readOnly: boolean;
+  /** Quick play is on (always false when read-only), so hints say "Tap". */
+  quickPlay: boolean;
   nameOf(id: string): string;
   send(a: MendiAction): void;
   onCancel(): void;
 }) {
-  // Quick play plays on one tap, so the hints say "Tap".
-  const tap = useQuickPlay() ? "Tap" : "Double-tap";
+  const tap = quickPlay ? "Tap" : "Double-tap";
   const maker = trumpMaker(view);
   const yourMove =
     !readOnly &&

@@ -6,23 +6,32 @@ import {
   type LogEvent,
   legalCards,
 } from "@fg/game-badam-saat";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Confetti } from "../../components/confetti";
 import { Button } from "../../components/ui";
 import { useAutoAction } from "../../hooks/use-auto-action";
-import { useDoubleTap } from "../../hooks/use-double-tap";
-import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
-import { useQuickPlay } from "../../hooks/use-quick-play";
+import { useTapToPlay } from "../../hooks/use-double-tap";
+import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { useRoom } from "../../store/room";
 import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
 import { CardBack, cardLabel, seatColor } from "../shared/cards";
 import { Hand } from "../shared/hand";
+import { namesFor } from "../shared/names";
+import { useScoreCard } from "../shared/use-score-card";
+import { useTransient } from "../shared/use-transient";
 import type { GameProps } from "../types";
 import { type BadamEvent, badamEvents } from "./events";
 import { RoundSummary, ScoreCard } from "./summary";
 import { Table } from "./table";
 
 type Pick = { kind: "play"; card: Card };
+
+/** This board's keyboard shortcuts (also listed in the shortcuts dialog, H). */
+export const badamKeys = {
+  pick: { keys: ["←", "→"], does: "Pick a card to play (or to give)" },
+  play: { keys: ["Enter"], does: "Play it, or deal the next round" },
+  pass: { keys: ["P"], does: "Pass" },
+} satisfies GameKeys;
 
 export function BadamBoard({
   view,
@@ -33,10 +42,9 @@ export function BadamBoard({
   sendAction,
   quickPlay,
 }: GameProps<BadamView, BadamAction>) {
-  const realName = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
-  const nameOf = (id: string) => (id === me && !readOnly ? "You" : realName(id));
+  const { nameOf } = namesFor(players, me, readOnly);
   const showToast = useRoom((s) => s.showToast);
-  const celebration = useBadamEvents(view);
+  const celebration = useTransient(view, badamEvents, SHOW_MS);
   const events = celebration?.events ?? [];
 
   const seated = view.me !== null;
@@ -56,14 +64,11 @@ export function BadamBoard({
 
   // A double tap on a card you could play sends it straight away; a single tap selects it
   // and the action bar asks to confirm.
-  const doubleTap = useDoubleTap();
+  const tapToPlay = useTapToPlay(quickPlay);
   const tapOwn = (card: Card) => {
     if (!canAct) return;
-    // The second tap may land on a neighbouring card if the first moved things; the card
-    // that was tapped first is the one meant.
-    // Quick play: one tap is enough.
-    const first = quickPlay ? card : doubleTap(card);
-    if (first !== null && playable.includes(first)) {
+    const first = tapToPlay(card, playable);
+    if (first) {
       send({ type: "play", card: first });
       return;
     }
@@ -82,23 +87,26 @@ export function BadamBoard({
   // Keyboard: ← → go through the cards you could play, Enter plays the picked one,
   // P passes (only when nothing fits).
   useGameKeys(
+    badamKeys,
     {
-      ...cursorKeys(playable, pick?.card ?? null, (card) =>
+      pick: moveCursor(playable, pick?.card ?? null, (card) =>
         setPick(card ? { kind: "play", card } : null),
       ),
-      enter: () => {
+      play: () => {
         if (pick) send({ type: "play", card: pick.card });
         else if (view.phase === "roundOver" && seated && !view.ready.includes(me)) {
           send({ type: "ready" });
         }
       },
-      p: () => myTurn && playable.length === 0 && !!view.lanes.H && send({ type: "pass" }),
+      pass: () => myTurn && playable.length === 0 && !!view.lanes.H && send({ type: "pass" }),
     },
     canAct && !readOnly,
   );
 
   const showSummary = view.phase === "roundOver" || view.phase === "over";
-  const [scoresOpen, setScoresOpen] = useScoreCard(view);
+  const [scoresOpen, setScoresOpen] = useScoreCard(
+    view.phase === "over" ? -1 : (view.lastRound?.round ?? 0),
+  );
 
   // During play everything has to fit on one phone screen: table, one-line action bar and
   // hand, with the players and scores in a dock along the bottom.
@@ -121,6 +129,7 @@ export function BadamBoard({
         playable={playable}
         canAct={canAct}
         readOnly={readOnly}
+        quickPlay={quickPlay}
         nameOf={nameOf}
         send={send}
         onCancel={() => setPick(null)}
@@ -143,43 +152,7 @@ export function BadamBoard({
 
 // ---------------------------------------------------------------------------
 
-/**
- * Whether the score card pop-up is open. It opens by itself when a round (or the game)
- * ends, once per round — not again on a reload while the summary is still showing.
- */
-function useScoreCard(view: BadamView): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(false);
-  const seen = useRef(view.lastRound?.round ?? 0);
-  const ended = view.phase === "over" ? -1 : (view.lastRound?.round ?? 0);
-  useEffect(() => {
-    if (ended !== seen.current) {
-      seen.current = ended;
-      // A rematch starts with no finished round: nothing to show yet.
-      if (ended !== 0) setOpen(true);
-    }
-  }, [ended]);
-  return [open, setOpen];
-}
-
 const SHOW_MS = 3500;
-
-/** The events of the latest change, kept for a few seconds so animations can play. */
-function useBadamEvents(view: BadamView): { id: number; events: BadamEvent[] } | null {
-  const prev = useRef(view);
-  const nextId = useRef(0);
-  const [current, setCurrent] = useState<{ id: number; events: BadamEvent[] } | null>(null);
-  useEffect(() => {
-    const events = badamEvents(prev.current, view);
-    prev.current = view;
-    if (events.length) setCurrent({ id: ++nextId.current, events });
-  }, [view]);
-  useEffect(() => {
-    if (!current) return;
-    const t = setTimeout(() => setCurrent(null), SHOW_MS);
-    return () => clearTimeout(t);
-  }, [current]);
-  return current;
-}
 
 /**
  * The dock along the bottom of the screen: everyone's colour disc (the same colour as the
@@ -265,6 +238,7 @@ function ActionBar({
   playable,
   canAct,
   readOnly,
+  quickPlay,
   nameOf,
   send,
   onCancel,
@@ -276,12 +250,13 @@ function ActionBar({
   playable: Card[];
   canAct: boolean;
   readOnly: boolean;
+  /** Quick play is on (always false when read-only), so hints say "Tap". */
+  quickPlay: boolean;
   nameOf(id: string): string;
   send(a: BadamAction): void;
   onCancel(): void;
 }) {
-  // Quick play plays on one tap, so the hints say "Tap".
-  const tap = useQuickPlay() ? "Tap" : "Double-tap";
+  const tap = quickPlay ? "Tap" : "Double-tap";
   const yourMove =
     !readOnly && (myTurn || (view.phase === "roundOver" && !!view.me && !view.ready.includes(me)));
   const lit = yourMove;

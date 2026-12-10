@@ -1,6 +1,6 @@
 import { type AnyGameDefinition, createTestCtx } from "@fg/engine";
 import { games } from "@fg/games";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   addBot,
@@ -13,11 +13,14 @@ import {
   effectiveHost,
   fastPace,
   finishedGame,
+  handle,
   isError,
   join,
+  loadRoom,
   MAX_ROOM_PLAYERS,
   MAX_SPECTATORS,
   type Outcome,
+  ROOM_VERSION,
   type RoomState,
   rematch,
   removeBot,
@@ -452,6 +455,7 @@ describe("chat", () => {
 });
 
 describe("computer players", () => {
+  afterEach(() => vi.restoreAllMocks());
   /** Asha (host) plus `n` bots. */
   function withBots(n: number) {
     const { room, ids } = roomWith(["Asha"]);
@@ -521,6 +525,19 @@ describe("computer players", () => {
     expect(dueBots(r)).toEqual([]);
     const state = r.game?.state as { whiteSubmitted: string[] };
     expect(state.whiteSubmitted).toEqual(bots);
+  });
+
+  it("a computer whose move throws falls back to the game's skip action", () => {
+    const { room, host, bots } = withBots(2);
+    let r = ok(start(room, host, "qwixx", ctx));
+    r = ok(act(r, host, { type: "roll" }, ctx));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(games.qwixx, "bot").mockImplementation(() => {
+      throw new Error("bot bug");
+    });
+    r = ok(botStep(r, ctx) as Outcome);
+    const state = r.game?.state as { whiteSubmitted: string[] };
+    expect(state.whiteSubmitted).toEqual(bots); // they passed instead
   });
 
   it("bots don't move while no human is online", () => {
@@ -843,3 +860,137 @@ function playUpToLast(r: RoomState, x: string, o: string): RoomState {
   }
   return r;
 }
+
+describe("a game whose code throws", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const quiet = () => vi.spyOn(console, "error").mockImplementation(() => {});
+
+  it("leaves the room as it was and answers INTERNAL (apply, validate, setup)", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const a = ids[0] as string;
+    const r = ok(start(room, a, "tictactoe", ctx));
+    const before = structuredClone(r);
+    quiet();
+    const boom = () => {
+      throw new Error("game bug");
+    };
+
+    const applySpy = vi.spyOn(games.tictactoe, "apply").mockImplementation(boom);
+    const out = act(r, a, { type: "place", cell: 0 }, ctx);
+    expect(isError(out) && out.error).toBe("INTERNAL");
+    applySpy.mockRestore();
+
+    vi.spyOn(games.tictactoe, "validate").mockImplementation(boom);
+    expect(isError(act(r, a, { type: "place", cell: 0 }, ctx))).toBe(true);
+
+    vi.spyOn(games.qwixx, "setup").mockImplementation(boom);
+    const lobby = roomWith(["Asha", "Ravi"]);
+    const started = start(lobby.room, lobby.ids[0] as string, "qwixx", ctx);
+    expect(isError(started) && started.error).toBe("INTERNAL");
+
+    expect(r).toEqual(before);
+  });
+
+  it("a throwing skipAction skips nobody instead of crashing", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const [a, b] = ids as [string, string];
+    let r = ok(start(room, a, "qwixx", ctx));
+    r = ok(act(r, a, { type: "roll" }, ctx));
+    r = setConnected(r, b, false);
+    quiet();
+    vi.spyOn(games.qwixx, "skipAction").mockImplementation(() => {
+      throw new Error("skip bug");
+    });
+    const out = skip(r, a, ctx);
+    expect(isError(out) && out.error).toBe("NOTHING_TO_SKIP");
+  });
+});
+
+describe("handle (the DO's dispatch)", () => {
+  const deps = { ctx: () => ctx, newIdentity: ident };
+
+  it("routes each message to its room function", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const [a, b] = ids as [string, string];
+    let r = ok(handle(room, a, { type: "addBot" }, deps));
+    expect(r.players.filter((p) => p.bot)).toHaveLength(1);
+    const bot = r.players.find((p) => p.bot)?.id as string;
+    r = ok(handle(r, a, { type: "removeBot", playerId: bot }, deps));
+    r = ok(handle(r, a, { type: "setBotLevel", level: "hard" }, deps));
+    expect(r.botLevel).toBe("hard");
+    r = ok(handle(r, b, { type: "setPace", fast: true }, deps));
+    r = ok(handle(r, a, { type: "start", gameId: "tictactoe" }, deps));
+    expect(r.status).toBe("playing");
+    r = ok(handle(r, a, { type: "action", action: { type: "place", cell: 0 } }, deps));
+    expect(stateFor(r, a).activePlayers).toEqual([b]);
+  });
+
+  it("returns the same room object when nothing changed", () => {
+    const { room, ids } = roomWith(["Asha"]);
+    const out = handle(room, ids[0] as string, { type: "setPace", fast: false }, deps);
+    expect(!isError(out) && out.room).toBe(room);
+  });
+
+  it("passes errors through for the sender", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const out = handle(room, ids[1] as string, { type: "start", gameId: "tictactoe" }, deps);
+    expect(isError(out) && out.error).toBe("NOT_HOST");
+    const skipped = handle(room, ids[0] as string, { type: "skip" }, deps);
+    expect(isError(skipped) && skipped.error).toBe("NOT_PLAYING");
+  });
+});
+
+describe("loadRoom (rooms saved by an earlier deploy)", () => {
+  it("returns null when nothing was saved", () => {
+    expect(loadRoom(undefined)).toBeNull();
+  });
+
+  it("fills in what a version-0 room didn't have", () => {
+    const { room } = roomWith(["Asha"]);
+    const { v: _v, spectators: _s, chat: _c, botLevel: _b, ...old } = room;
+    const loaded = loadRoom(old);
+    expect(loaded).toEqual({
+      ...room,
+      v: ROOM_VERSION,
+      spectators: [],
+      chat: [],
+      botLevel: "medium",
+    });
+  });
+
+  it("keeps a game whose rules haven't changed", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    expect(loadRoom(structuredClone(r))).toEqual(r);
+  });
+
+  it("sends the room back to the lobby when the game's state version moved on", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    const saved = {
+      ...r,
+      game: { ...(r.game as NonNullable<RoomState["game"]>), stateVersion: 7 },
+    };
+    const loaded = loadRoom(saved) as RoomState;
+    expect(loaded.status).toBe("lobby");
+    expect(loaded.game).toBeUndefined();
+    expect(loaded.players).toEqual(r.players);
+    expect(loaded.seq).toBeGreaterThan(r.seq);
+    expect(isError(start(loaded, ids[0] as string, "tictactoe", ctx))).toBe(false);
+  });
+
+  it("sends the room back to the lobby when its game no longer exists", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    const saved = { ...r, game: { ...(r.game as NonNullable<RoomState["game"]>), id: "chess" } };
+    expect(loadRoom(saved)?.status).toBe("lobby");
+  });
+
+  it("sends the game back to the lobby when a newer deploy saved the room", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    const loaded = loadRoom({ ...r, v: ROOM_VERSION + 1 }) as RoomState;
+    expect(loaded.status).toBe("lobby");
+    expect(loaded.v).toBe(ROOM_VERSION);
+  });
+});

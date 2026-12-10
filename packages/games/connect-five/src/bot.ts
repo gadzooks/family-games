@@ -68,15 +68,15 @@ export function windowCount(
   chips: Chips,
   lines: readonly Line[],
   team: Team,
-  window: readonly number[],
+  span: readonly number[],
 ): number {
   let n = 0;
-  for (const cell of window) {
+  for (const cell of span) {
     const owner = chips[cell];
     if (isCorner(cell) || owner === team) n++;
     else if (owner !== null) return -1;
   }
-  const overlap = (l: Line) => l.cells.filter((c) => window.includes(c)).length;
+  const overlap = (l: Line) => l.cells.filter((c) => span.includes(c)).length;
   if (lines.some((l) => l.team === team && overlap(l) > 1)) return -1;
   return n;
 }
@@ -184,14 +184,14 @@ function placeValue(
   const ourLines = view.lines.filter((l) => l.team === team).length;
   // Spaces that would finish one of our lines next turn, with a card we already hold.
   const finishers = new Set<number>();
-  for (const window of WINDOWS_AT[cell] ?? []) {
-    const ours = windowCount(view.chips, view.lines, team, window);
+  for (const span of WINDOWS_AT[cell] ?? []) {
+    const ours = windowCount(view.chips, view.lines, team, span);
     if (ours >= 0) {
       // A line that wins the game is worth everything.
       if (ours === 4 && ourLines + 1 >= view.target) v += 1e7;
       v += w.build[ours] ?? 0;
       if (reach && ours < 4) {
-        const open = window.filter((c) => c !== cell && view.chips[c] === null && !isCorner(c));
+        const open = span.filter((c) => c !== cell && view.chips[c] === null && !isCorner(c));
         // Each other empty space we already hold a card for brings the line a step nearer.
         const held = open.filter((c) => reach.cells.has(c)).length;
         const step = (w.build[ours + 1] ?? 0) - (w.build[ours] ?? 0);
@@ -204,7 +204,7 @@ function placeValue(
     }
     for (let t = 0; t < view.teams; t++) {
       if (t === team) continue;
-      const theirs = windowCount(view.chips, view.lines, t, window);
+      const theirs = windowCount(view.chips, view.lines, t, span);
       if (theirs < 0) continue;
       // Counting cards: a four whose last space they can't cover is less urgent to block.
       const urgency = reach && theirs === 4 ? 0.2 + 0.8 * oddsTheyCover(view, team, cell) : 1;
@@ -226,15 +226,15 @@ function placeValue(
 function removeValue(view: C5View, team: Team, cell: number, w: Weights): number {
   const owner = view.chips[cell] as Team;
   let v = 0;
-  for (const window of WINDOWS_AT[cell] ?? []) {
-    const theirs = windowCount(view.chips, view.lines, owner, window);
+  for (const span of WINDOWS_AT[cell] ?? []) {
+    const theirs = windowCount(view.chips, view.lines, owner, span);
     if (theirs >= 1) v += w.block[theirs] ?? 0;
   }
   // The space is open again — a little worth for us if it opens our own windows.
   const opened = [...view.chips];
   opened[cell] = null;
-  for (const window of WINDOWS_AT[cell] ?? []) {
-    const ours = windowCount(opened, view.lines, team, window);
+  for (const span of WINDOWS_AT[cell] ?? []) {
+    const ours = windowCount(opened, view.lines, team, span);
     if (ours >= 0) v += (w.build[ours] ?? 0) / 4;
   }
   return v;

@@ -8,8 +8,8 @@ import {
   teamMembers,
   tensNeeded,
 } from "@fg/game-mendicot";
-import { useEffect, useRef } from "react";
 import { Button } from "../../components/ui";
+import { useModal } from "../../hooks/use-modal";
 import { seatColor } from "../shared/cards";
 import { handsWon, myTeam, teamName } from "./logic";
 import { TenChip } from "./table";
@@ -138,10 +138,7 @@ export function HandSummary({ view, me, nameOf, onScores }: Props & { onScores()
  * team's Kots and hands won. A native <dialog> (showModal gives the backdrop, focus trap and Esc).
  */
 export function ScoreCard({ view, me, nameOf, onClose }: Props & { onClose(): void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
+  const ref = useModal();
   const mine = myTeam(view, me);
   const order = mine === 0 ? TEAMS : ([1, 0] as Team[]);
   const best = view.results.length ? leadingTeams(view) : [];

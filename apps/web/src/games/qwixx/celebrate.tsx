@@ -1,38 +1,17 @@
 import type { QwixxState } from "@fg/game-qwixx";
-import { useEffect, useRef, useState } from "react";
 import { Confetti } from "../../components/confetti";
+import { type Transient, useTransient } from "../shared/use-transient";
 import { type GameEvent, gameEvents } from "./events";
 import { ROW } from "./styles";
 
 const SHOW_MS = 3500;
 
-export interface Celebration {
-  /** Changes with every new celebration, to restart the animations. */
-  id: number;
-  events: GameEvent[];
-}
+export type Celebration = Transient<GameEvent>;
 
 /** The events of the latest state change, cleared after a few seconds. */
 export function useCelebration(state: QwixxState): Celebration | null {
-  const prev = useRef(state);
-  const nextId = useRef(0);
-  const [celebration, setCelebration] = useState<Celebration | null>(null);
-
-  useEffect(() => {
-    const events = gameEvents(prev.current, state);
-    prev.current = state;
-    if (events.length) setCelebration({ id: ++nextId.current, events });
-    // A rematch clears last game's banner.
-    else if (state.phase === "roll" && !state.dice) setCelebration(null);
-  }, [state]);
-
-  useEffect(() => {
-    if (!celebration) return;
-    const t = setTimeout(() => setCelebration(null), SHOW_MS);
-    return () => clearTimeout(t);
-  }, [celebration]);
-
-  return celebration;
+  // A rematch clears last game's banner.
+  return useTransient(state, gameEvents, SHOW_MS, (s) => s.phase === "roll" && !s.dice);
 }
 
 const CONFETTI_COLORS = ["bg-q-red", "bg-q-yellow", "bg-q-green", "bg-q-blue", "bg-sun"];

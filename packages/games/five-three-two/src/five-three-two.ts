@@ -1,3 +1,14 @@
+import {
+  type Card,
+  cardSchema as cardSchemaFor,
+  deck,
+  rankValue,
+  SUITS,
+  type Suit,
+  sortCards as sortBy,
+  suitOf,
+  suitSchema,
+} from "@fg/cards";
 import { type GameCtx, type GameDefinition, type PlayerId, shuffle } from "@fg/engine";
 import { z } from "zod";
 // Circular import (bot.ts uses helpers from here). Safe: fiveBot is only called at play
@@ -13,38 +24,24 @@ import { fiveBot } from "./bot";
 // Cards
 // ---------------------------------------------------------------------------
 
-export const SUITS = ["S", "H", "D", "C"] as const;
-export type Suit = (typeof SUITS)[number];
-export const suitSchema = z.enum(SUITS);
+export type { Card, Suit };
+export { SUITS, suitOf, suitSchema };
 
 /** Rank labels from low to high. Aces are high in this game. */
 export const RANKS = ["7", "8", "9", "10", "J", "Q", "K", "A"] as const;
 
-/** A card id such as "S9", "H10", "DA" — suit letter, then rank label (same as Badam Saat). */
-export type Card = string;
+export const cardSchema = cardSchemaFor(RANKS);
 
-export const cardSchema = z.string().regex(/^[SHDC]([7-9]|10|J|Q|K|A)$/, "Not a card");
-
-export const suitOf = (card: Card): Suit => card[0] as Suit;
 /** 7 … 14 (Ace). */
-export const rankOf = (card: Card): number =>
-  RANKS.indexOf(card.slice(1) as (typeof RANKS)[number]) + 7;
+export const rankOf = rankValue(RANKS, 7);
 
 /** The 30-card pack: 8 to Ace in every suit, plus the 7 of hearts and the 7 of spades. */
-export const DECK: readonly Card[] = [
-  ...SUITS.flatMap((s) => RANKS.slice(1).map((r) => `${s}${r}`)),
-  "H7",
-  "S7",
-];
+export const DECK: readonly Card[] = [...deck(SUITS, RANKS.slice(1)), "H7", "S7"];
 
 export const TRICKS_PER_ROUND = 10;
 
 /** Suits alternate black and red so neighbouring suits never look alike; low to high. */
-const SORT_SUITS: Suit[] = ["S", "H", "C", "D"];
-export function sortCards(cards: readonly Card[]): Card[] {
-  const key = (c: Card) => SORT_SUITS.indexOf(suitOf(c)) * 20 + rankOf(c);
-  return [...cards].sort((a, b) => key(a) - key(b));
-}
+export const sortCards = (cards: readonly Card[]): Card[] => sortBy(cards, rankOf);
 
 // ---------------------------------------------------------------------------
 // State

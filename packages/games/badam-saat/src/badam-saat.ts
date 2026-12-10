@@ -1,3 +1,13 @@
+import {
+  type Card,
+  cardSchema as cardSchemaFor,
+  deck,
+  rankValue,
+  SUITS,
+  type Suit,
+  sortCards as sortBy,
+  suitOf,
+} from "@fg/cards";
 import { type GameCtx, type GameDefinition, type PlayerId, shuffle } from "@fg/engine";
 import { z } from "zod";
 // Circular import (bot.ts uses helpers from here). Safe: badamBot is only called at play
@@ -12,8 +22,8 @@ import { badamBot } from "./bot";
 // Cards
 // ---------------------------------------------------------------------------
 
-export const SUITS = ["S", "H", "D", "C"] as const;
-export type Suit = (typeof SUITS)[number];
+export type { Card, Suit };
+export { SUITS, suitOf };
 
 /** Index = rank (1 = Ace … 13 = King). */
 export const RANK_LABELS = [
@@ -33,20 +43,17 @@ export const RANK_LABELS = [
   "K",
 ] as const;
 
-/** A card id such as "S9", "H10", "DA", "CK" — suit letter, then rank label. */
-export type Card = string;
+/** Aces low in this game: A, 2 … K. */
+const ACE_LOW = RANK_LABELS.slice(1);
 
-export const cardSchema = z.string().regex(/^[SHDC](A|[2-9]|10|J|Q|K)$/, "Not a card");
+export const cardSchema = cardSchemaFor(ACE_LOW);
 
 export const makeCard = (suit: Suit, rank: number): Card => `${suit}${RANK_LABELS[rank]}`;
-export const suitOf = (card: Card): Suit => card[0] as Suit;
-export const rankOf = (card: Card): number =>
-  RANK_LABELS.indexOf(card.slice(1) as (typeof RANK_LABELS)[number]);
+/** 1 (Ace) … 13 (King). */
+export const rankOf = rankValue(ACE_LOW, 1);
 
 /** All 52 cards, suit by suit, Ace to King. */
-export const DECK: readonly Card[] = SUITS.flatMap((s) =>
-  Array.from({ length: 13 }, (_, i) => makeCard(s, i + 1)),
-);
+export const DECK: readonly Card[] = deck(SUITS, ACE_LOW);
 
 /** The card that opens every round. */
 export const OPENER: Card = "H7";
@@ -59,10 +66,7 @@ export const handPoints = (hand: readonly Card[]): number =>
   hand.reduce((sum, c) => sum + cardPoints(c), 0);
 
 /** Sort by suit (S, H, D, C), then rank. */
-export function sortCards(cards: readonly Card[]): Card[] {
-  const key = (c: Card) => SUITS.indexOf(suitOf(c)) * 20 + rankOf(c);
-  return [...cards].sort((a, b) => key(a) - key(b));
-}
+export const sortCards = (cards: readonly Card[]): Card[] => sortBy(cards, rankOf, SUITS);
 
 // ---------------------------------------------------------------------------
 // State

@@ -1,5 +1,6 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
 import type { RuleStep } from "../games/types";
+import { useModal } from "../hooks/use-modal";
 import { Button } from "./ui";
 
 /**
@@ -16,15 +17,9 @@ export function RulesDialog({
   steps: RuleStep[];
   onClose(): void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useModal();
   const [at, setAt] = useState(0);
   const swipeFrom = useRef<number | null>(null);
-
-  useEffect(() => {
-    // No cleanup: unmounting removes the dialog from the page. (Calling close() there would
-    // fire onClose, which in dev's StrictMode double-mount would shut it straight away.)
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
 
   const step = steps[at];
   if (!step) return null;

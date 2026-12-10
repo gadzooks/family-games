@@ -14,6 +14,8 @@ Test strategy (what each kind of test owns, browser-test rules): **`docs/TESTING
 - Keep `docs/ARCHITECTURE.md` current when packages, data flow or cross-cutting mechanisms change.
 - Prefer small, readable code over clever abstractions. This is also a learning project — add brief comments where a Cloudflare / Durable Object / WebSocket concept is non-obvious.
 - Do not add dependencies beyond the stack below without asking.
+- Project skills in `.claude/skills/`: `add-game` (new game, milestone by milestone), `finish-milestone` (checks, docs, a simplification pass, `/code-review`, one commit, then stop for review), `persisted-state-change` (RoomState, a game's State, or D1 schema).
+- The architecture rules below are enforced by `apps/server/e2e/architecture.test.ts` (part of `pnpm test`).
 - Tests follow `docs/TESTING.md`. Play games by calling code, never through a browser. Rules and bots go in the game package, whole games through the room in `room.test.ts`, sync, secrets and reconnects in the WebSocket e2e tests (`apps/server/e2e`), and what a screen shows and sends in component tests (`*.test.tsx`). The browser suite is one functional smoke test per game (start, one real move). Don't add browser tests beyond that.
 
 ## Stack (do not substitute without asking)
@@ -32,8 +34,22 @@ Test strategy (what each kind of test owns, browser-test rules): **`docs/TESTING
 1. **Game rules are pure.** `packages/games/*` must not import anything from Cloudflare, React, the DOM, or Node. No `Math.random`, no `Date.now` — randomness and time come in via the `ctx` argument.
 2. **Server is authoritative.** Clients send *intents* (actions); the server validates with the game definition and broadcasts the resulting state. Clients never compute dice or decide legality on their own (they may use `validate()` only to grey out UI).
 3. **The room layer is game-agnostic.** `apps/server` must not import a specific game except through the game registry (`packages/games/registry.ts`).
-4. **Full-state sync.** Server sends the full per-player view plus a monotonically increasing `seq` on every change. No diffs.
+4. **Full-state sync.** Server sends the full per-player view plus a monotonically increasing `seq` on every change. No diffs. The client keeps only snapshots newer than the one it holds.
 5. All inbound messages are parsed with the Zod schemas in `packages/protocol`. Reject anything that fails.
+
+## Design rules (from the M36–M41 architecture review)
+
+These are the habits that let the code drift before. The ones marked (enforced) are in `apps/server/e2e/architecture.test.ts`.
+
+- **Extract on the second copy.** Before copying code from another game, move it into a shared place: `packages/cards` or `packages/engine` for rules helpers, `apps/web/src/games/shared/` or `hooks/` for UI. Share only what's truly identical, and pass the differences in as parameters.
+- **Per-game data lives with the game.** Rules-side hooks go on its `GameDefinition`. Web-side things go on its `GameUi` (`games/<game>/ui.ts`). Never add a map keyed by a game id elsewhere; `Record<GameId, …>` in a registry is the only exception.
+- **The server never looks inside a game's state.** If the room needs to know something about a game (pacing, rounds, versions), add an optional `GameDefinition` hook.
+- **Game code can fail; the room can't.** The room calls game code only through `guarded()` / `attempt()`. In the DO, everything that runs game code or can throw happens before `save()`, and nothing after the save may throw.
+- **Anything saved outlives a deploy.** Changing `RoomState`, a game's `State` or the D1 schema goes through the `persisted-state-change` skill.
+- **Boards get everything through `GameProps`**, such as `quickPlay` (enforced) and `readOnly`. They don't read global settings themselves.
+- **Only `apps/web/src/storage.ts` touches `localStorage`** (enforced), through its typed `KEYS` table.
+- **Split, don't grow.** Files in `apps/web/src` stay at or under 500 lines, everything else at or under 700 (enforced). Split by component or concern into a folder, as `routes/room/` does.
+- **Declare once.** A list that drives behaviour and is also shown to people (keyboard shortcuts, house rules) is one value that both read (`GameKeys`, `GameUi.options`).
 
 ## Commands
 

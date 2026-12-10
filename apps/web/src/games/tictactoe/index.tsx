@@ -1,5 +1,6 @@
 import { type TicTacToeAction, type TicTacToeState, tictactoe } from "@fg/game-tictactoe";
-import type { GameProps } from "./types";
+import { namesFor } from "../shared/names";
+import type { GameProps } from "../types";
 
 const LINES = [
   [0, 1, 2],
@@ -34,8 +35,7 @@ export function TicTacToeBoard({
 }: GameProps<TicTacToeState, TicTacToeAction>) {
   const [x] = view.players;
   // When viewing someone else's screen, "You" would be confusing: use real names.
-  const nameOf = (id: string) =>
-    id === me && !readOnly ? "You" : (players.find((p) => p.id === id)?.name ?? "?");
+  const { nameOf } = namesFor(players, me, readOnly);
   const line = winningLine(view.board);
 
   let status: string;

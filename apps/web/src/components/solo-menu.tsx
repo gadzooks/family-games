@@ -1,6 +1,7 @@
 import { getGame } from "@fg/games";
 import type { StateMessage } from "@fg/protocol";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useModal } from "../hooks/use-modal";
 import { saveBotLevel } from "../storage";
 import { useRoom } from "../store/room";
 import { BotLevelControl, levelLabel } from "./bot-level";
@@ -42,12 +43,9 @@ export function SoloMenu({ state, me }: { state: StateMessage; me: string }) {
 function SoloSheet({ state, onClose }: { state: StateMessage; onClose(): void }) {
   const send = useRoom((s) => s.send);
   const conn = useRoom((s) => s.conn);
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useModal();
   // First tap on restart arms it; the second (the confirm button) sends it.
   const [confirming, setConfirming] = useState(false);
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
   const hasRounds = !!getGame(state.gameId ?? "")?.restartRound;
   const what = hasRounds ? "round" : "game";
   const offline = conn !== "open";

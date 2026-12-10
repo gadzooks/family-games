@@ -1,3 +1,4 @@
+import { type Card, cardSchema as cardSchemaFor, deck, type Suit, suitOf } from "@fg/cards";
 import { type GameCtx, type GameDefinition, type PlayerId, shuffle } from "@fg/engine";
 import { z } from "zod";
 // Circular import (bot.ts uses helpers from here). Safe: c5Bot is only called at play
@@ -12,15 +13,12 @@ import { c5Bot } from "./bot";
 // Cards
 // ---------------------------------------------------------------------------
 
-export const SUITS = ["S", "H", "C", "D"] as const;
-export type Suit = (typeof SUITS)[number];
+export type { Card, Suit };
+export { suitOf };
+/** This game's own suit order: it decides the deck's order, and with it every seeded deal. */
+export const SUITS = ["S", "H", "C", "D"] as const satisfies readonly Suit[];
 export const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"] as const;
-
-/** A card id such as "S9", "H10", "DJ" — suit letter, then rank label (as in the other games). */
-export type Card = string;
-export const cardSchema = z.string().regex(/^[SHDC]([2-9]|10|J|Q|K|A)$/, "Not a card");
-
-export const suitOf = (card: Card): Suit => card[0] as Suit;
+export const cardSchema = cardSchemaFor(RANKS);
 export const isJack = (card: Card): boolean => card.slice(1) === "J";
 /** Two-eyed Jacks are wild: cover any open space. */
 export const isTwoEyed = (card: Card): boolean => card === "DJ" || card === "CJ";
@@ -28,9 +26,7 @@ export const isTwoEyed = (card: Card): boolean => card === "DJ" || card === "CJ"
 export const isOneEyed = (card: Card): boolean => card === "HJ" || card === "SJ";
 
 /** Two full decks: 104 cards. */
-export const DECK: readonly Card[] = [0, 1].flatMap(() =>
-  SUITS.flatMap((s) => RANKS.map((r) => `${s}${r}`)),
-);
+export const DECK: readonly Card[] = [0, 1].flatMap(() => deck(SUITS, RANKS));
 
 // ---------------------------------------------------------------------------
 // Board
@@ -273,10 +269,10 @@ export function findNewLines(
       c += dc;
     }
     for (let start = 0; start + 5 <= run.length; start++) {
-      const window = run.slice(start, start + 5);
-      if (!window.includes(cell)) continue;
-      const shared = (l: number[]) => l.filter((x) => window.includes(x)).length;
-      if ([...ours, ...found].every((l) => shared(l) <= 1)) found.push(window);
+      const span = run.slice(start, start + 5);
+      if (!span.includes(cell)) continue;
+      const shared = (l: number[]) => l.filter((x) => span.includes(x)).length;
+      if ([...ours, ...found].every((l) => shared(l) <= 1)) found.push(span);
     }
   }
   return found;

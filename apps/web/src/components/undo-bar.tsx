@@ -2,8 +2,8 @@ import type { CSSProperties } from "react";
 
 /**
  * The "you can still take that back" bar. A move sits on this phone for `ms` while the
- * bar's timer strip runs down and the bar fades; then it's sent (see GameArea in
- * routes/room.tsx). Undo drops the move; ✕ sends it right away.
+ * bar's timer strip runs down and the bar fades; then it's sent (see UndoableGame in
+ * routes/room/undoable-game.tsx). Undo drops the move; ✕ sends it right away.
  */
 export function UndoBar({
   id,

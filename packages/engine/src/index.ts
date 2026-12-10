@@ -1,4 +1,11 @@
-export { createSeededRandom, createTestCtx, rollDie, shuffle } from "./random";
+export {
+  createSeededRandom,
+  createTestCtx,
+  DICE_SETTLE_MS,
+  freshRoll,
+  rollDie,
+  shuffle,
+} from "./random";
 export type {
   AnyGameDefinition,
   BotLevel,

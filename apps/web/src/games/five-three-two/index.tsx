@@ -7,24 +7,29 @@ import {
   playableCards,
   suitOf,
 } from "@fg/game-five-three-two";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Confetti } from "../../components/confetti";
-import { Button } from "../../components/ui";
 import { useAutoAction } from "../../hooks/use-auto-action";
-import { useDoubleTap } from "../../hooks/use-double-tap";
-import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
-import { useQuickPlay } from "../../hooks/use-quick-play";
+import { useTapToPlay } from "../../hooks/use-double-tap";
+import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { showScale } from "../../storage";
 import { useRoom } from "../../store/room";
-import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
 import { cardLabel, SUIT_GLYPH, SUITS, type Suit, seatColor } from "../shared/cards";
 import { Hand } from "../shared/hand";
+import { namesFor } from "../shared/names";
+import { useScoreCard } from "../shared/use-score-card";
+import { useTransient } from "../shared/use-transient";
 import type { GameProps } from "../types";
-import { type FiveEvent, fiveEvents, pullsLeft, tableTrick } from "./logic";
+import { ActionBar, type CardPick } from "./action-bar";
+import { type FiveEvent, fiveEvents } from "./logic";
 import { RoundStrip, RoundSummary, ScoreCard } from "./summary";
 import { Table } from "./table";
 
-type Pick = { kind: "play" | "give"; card: Card };
+/** This board's keyboard shortcuts (also listed in the shortcuts dialog, H). */
+export const fiveKeys = {
+  pick: { keys: ["←", "→"], does: "Pick trumps, a card to take, or a card to play" },
+  choose: { keys: ["Enter"], does: "Choose it, or deal the next round" },
+} satisfies GameKeys;
 
 /**
  * 5-3-2 for a phone: the felt with the trick and the trump badge, a one-line action bar,
@@ -39,10 +44,9 @@ export function FiveBoard({
   sendAction,
   quickPlay,
 }: GameProps<FiveView, FiveAction>) {
-  const realName = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
-  const nameOf = (id: string) => (id === me && !readOnly ? "You" : realName(id));
+  const { nameOf } = namesFor(players, me, readOnly);
   const showToast = useRoom((s) => s.showToast);
-  const celebration = useFiveEvents(view);
+  const celebration = useTransient(view, fiveEvents, SHOW_MS);
 
   const seated = view.me !== null;
   const myTurn = seated && view.phase === "play" && currentPlayer(view) === view.me;
@@ -54,7 +58,7 @@ export function FiveBoard({
 
   // Tap-then-confirm, as in Badam Saat: a tap selects and the action bar sends it; a double
   // tap sends at once. A selection that stops being valid is simply ignored.
-  const [rawPick, setPick] = useState<Pick | null>(null);
+  const [rawPick, setPick] = useState<CardPick | null>(null);
   const pick =
     rawPick &&
     ((rawPick.kind === "play" && playable.includes(rawPick.card)) ||
@@ -68,7 +72,7 @@ export function FiveBoard({
       forced: (action.type === "play" || action.type === "give") && lit.length === 1,
     });
   };
-  const doubleTap = useDoubleTap();
+  const tapToPlay = useTapToPlay(quickPlay);
   const tapOwn = (card: Card) => {
     if (!canAct) return;
     if (view.phase === "trump") {
@@ -76,9 +80,8 @@ export function FiveBoard({
       return;
     }
     const kind = iGive ? "give" : "play";
-    // Quick play: one tap is enough.
-    const first = quickPlay ? card : doubleTap(card);
-    if (first !== null && lit.includes(first)) {
+    const first = tapToPlay(card, lit);
+    if (first) {
       send({ type: kind, card: first });
       return;
     }
@@ -98,7 +101,11 @@ export function FiveBoard({
 
   const [holding, releaseHold] = useLastTrickHold(view);
   const showSummary = !holding && (view.phase === "roundOver" || view.phase === "over");
-  const [scoresOpen, setScoresOpen] = useScoreCard(view, holding);
+  const [scoresOpen, setScoresOpen] = useScoreCard(
+    view.phase === "over" ? -1 : (view.lastRound?.round ?? 0),
+    // Someone who dealt the next round while the last trick was showing has moved on.
+    { wait: holding, show: view.phase === "roundOver" || view.phase === "over" },
+  );
   const choosing = view.phase === "trump" && view.seats[(view.dealer + 1) % 3] === me;
   // Trumps are asked twice: a tap picks a suit, "Yes" confirms (cleared outside the choice).
   const [rawTrumpPick, setTrumpPick] = useState<Suit | null>(null);
@@ -127,14 +134,15 @@ export function FiveBoard({
   const [rawCursor, setCursor] = useState<string | null>(null);
   const cursor = onTable && rawCursor && options.includes(rawCursor) ? rawCursor : null;
   useGameKeys(
+    fiveKeys,
     {
-      ...cursorKeys(options, onTable ? cursor : (pick?.card ?? null), (x) => {
+      pick: moveCursor(options, onTable ? cursor : (pick?.card ?? null), (x) => {
         if (onTable) {
           setCursor(x);
           setTrumpPick(null);
         } else setPick(x ? { kind: iGive ? "give" : "play", card: x } : null);
       }),
-      enter: () => {
+      choose: () => {
         if (choosing && trumpPick) send({ type: "trump", suit: trumpPick });
         else if (choosing && cursor) setTrumpPick(cursor as Suit);
         else if (taking && cursor) send({ type: "take", index: Number(cursor.slice(5)) });
@@ -195,6 +203,7 @@ export function FiveBoard({
         myTurn={myTurn}
         canAct={canAct}
         readOnly={readOnly}
+        quickPlay={quickPlay}
         nameOf={nameOf}
         send={send}
         onCancel={() => setPick(null)}
@@ -243,46 +252,7 @@ function useLastTrickHold(view: FiveView): [boolean, () => void] {
   return [holding, () => setHeldRound(null)];
 }
 
-/**
- * The score card opens by itself at the end of every round (and of the game), once the
- * round's last trick has had its moment on the felt. Not again on a reload.
- */
-function useScoreCard(view: FiveView, holding: boolean): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(false);
-  const seen = useRef(view.phase === "over" ? -1 : (view.lastRound?.round ?? 0));
-  const ended = view.phase === "over" ? -1 : (view.lastRound?.round ?? 0);
-  const phase = view.phase;
-  useEffect(() => {
-    if (holding) return;
-    if (ended !== seen.current) {
-      seen.current = ended;
-      // A rematch starts with no finished round: nothing to show yet. Someone who dealt
-      // the next round while the last trick was still showing has moved on already.
-      if (ended !== 0 && (phase === "roundOver" || phase === "over")) setOpen(true);
-    }
-  }, [ended, holding, phase]);
-  return [open, setOpen];
-}
-
 const SHOW_MS = 3000;
-
-/** The events of the latest change, kept for a few seconds so banners can show. */
-function useFiveEvents(view: FiveView): { id: number; events: FiveEvent[] } | null {
-  const prev = useRef(view);
-  const nextId = useRef(0);
-  const [current, setCurrent] = useState<{ id: number; events: FiveEvent[] } | null>(null);
-  useEffect(() => {
-    const events = fiveEvents(prev.current, view);
-    prev.current = view;
-    if (events.length) setCurrent({ id: ++nextId.current, events });
-  }, [view]);
-  useEffect(() => {
-    if (!current) return;
-    const t = setTimeout(() => setCurrent(null), SHOW_MS);
-    return () => clearTimeout(t);
-  }, [current]);
-  return current;
-}
 
 /**
  * The dock: each player's colour disc with "tricks won / target" under it, and the score
@@ -367,139 +337,6 @@ function Dock({
       </ul>
     </nav>
   );
-}
-
-function ActionBar({
-  view,
-  me,
-  pick,
-  myTurn,
-  canAct,
-  readOnly,
-  nameOf,
-  send,
-  onCancel,
-}: {
-  view: FiveView;
-  me: string;
-  pick: Pick | null;
-  myTurn: boolean;
-  canAct: boolean;
-  readOnly: boolean;
-  nameOf(id: string): string;
-  send(a: FiveAction): void;
-  onCancel(): void;
-}) {
-  // Quick play plays on one tap, so the hints say "Tap".
-  const tap = useQuickPlay() ? "Tap" : "Double-tap";
-  const pull = view.pull;
-  const maker = view.seats[(view.dealer + 1) % view.seats.length] as string;
-  const yourMove =
-    !readOnly &&
-    (myTurn ||
-      (view.phase === "trump" && maker === me) ||
-      pull?.taker === me ||
-      (view.phase === "roundOver" && !!view.me && !view.ready.includes(me)));
-  const line = (title: ReactNode, note: ReactNode, buttons?: ReactNode) => (
-    <Line lit={yourMove} badge={yourMove} title={title} note={note}>
-      {buttons}
-    </Line>
-  );
-
-  if (pick) {
-    const to = pull ? nameOf(pull.victim) : "";
-    return line(
-      pick.kind === "play" ? `Play ${cardLabel(pick.card)}?` : `Give ${cardLabel(pick.card)}?`,
-      pick.kind === "play"
-        ? tap === "Tap"
-          ? "Enter plays it"
-          : "or double-tap next time"
-        : `back to ${to}`,
-      <>
-        <SmallButton onClick={onCancel}>Change</SmallButton>
-        <SmallButton
-          primary
-          disabled={!canAct}
-          onClick={() => send({ type: pick.kind, card: pick.card })}
-        >
-          {pick.kind === "play" ? "✓ Play" : "🎁 Give"}
-        </SmallButton>
-      </>,
-    );
-  }
-
-  switch (view.phase) {
-    case "trump":
-      return maker === me
-        ? line("Choose trumps", "You need 5 tricks — pick your strongest suit")
-        : line(
-            <>
-              Dealing<span className="motion-safe:animate-pulse">…</span>
-            </>,
-            `You need ${view.targets[me] ?? 0} tricks this round`,
-          );
-    case "pull": {
-      if (!pull) return null;
-      const extra = pullsLeft(view, pull.taker);
-      if (pull.taker === me) {
-        return pull.stage === "take"
-          ? line(
-              `Take a card from ${nameOf(pull.victim)}`,
-              `You won extra tricks · ${extra} card${extra > 1 ? "s" : ""} to take`,
-            )
-          : line(`Give ${nameOf(pull.victim)} a card back`, `${tap} a glowing card`);
-      }
-      if (pull.victim === me) {
-        return line(`${nameOf(pull.taker)} is taking a card`, "You were short last round");
-      }
-      return line(`${nameOf(pull.taker)} takes from ${nameOf(pull.victim)}`, "Settling last round");
-    }
-    case "play": {
-      const { winner } = tableTrick(view);
-      const done = winner ? `${nameOf(winner)} won the last trick` : null;
-      if (!myTurn) {
-        return line(
-          <>
-            {nameOf(currentPlayer(view))}'s turn<span className="motion-safe:animate-pulse">…</span>
-          </>,
-          done ?? `You have won ${view.tricks[me] ?? 0} of ${view.targets[me] ?? 0}`,
-        );
-      }
-      const led = view.trick[0];
-      return line(
-        view.trick.length === 0 ? "Your lead" : "Your turn",
-        led ? `Follow ${SUIT_GLYPH[suitOf(led.card)]} if you can` : `${tap} any card to lead`,
-      );
-    }
-    case "roundOver": {
-      const end = view.me && <EndGame disabled={!canAct} onEnd={() => send({ type: "finish" })} />;
-      if (view.me && !view.ready.includes(me)) {
-        return (
-          <Box lit={yourMove} badge={yourMove}>
-            <Button className="w-full" disabled={!canAct} onClick={() => send({ type: "ready" })}>
-              Deal round {view.round + 1} ▶
-            </Button>
-            {end}
-          </Box>
-        );
-      }
-      const notReady = view.seats.filter((p) => !view.ready.includes(p));
-      return (
-        <Box lit={false} badge={false}>
-          <p className="text-ink/60">
-            Waiting for: <strong className="text-ink">{notReady.map(nameOf).join(", ")}</strong>
-          </p>
-          {end}
-        </Box>
-      );
-    }
-    case "over":
-      return (
-        <Box lit={false} badge={false}>
-          <p className="font-display text-2xl font-black">Game over</p>
-        </Box>
-      );
-  }
 }
 
 const CONFETTI = ["bg-q-red", "bg-sun", "bg-leaf", "bg-lake", "bg-paper"];

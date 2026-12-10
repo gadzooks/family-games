@@ -1,3 +1,4 @@
+import { BOT_LEVELS, type BotLevel } from "@fg/engine";
 import { z } from "zod";
 
 // ---------------------------------------------------------------------------
@@ -63,9 +64,9 @@ export const skipSchema = z.object({ type: z.literal("skip") });
 /** Spectator only, between games: take a seat for the next game. */
 export const sitSchema = z.object({ type: z.literal("sit") });
 
-/** How well computer players play (mirrors `BotLevel` in @fg/engine). */
-export const BOT_LEVELS = ["easy", "medium", "hard"] as const;
-export type BotLevelName = (typeof BOT_LEVELS)[number];
+/** How well computer players play: the engine's levels, re-exported for clients. */
+export { BOT_LEVELS };
+export type BotLevelName = BotLevel;
 
 /** Host only, between games: seat a computer player. */
 export const addBotSchema = z.object({ type: z.literal("addBot") });
@@ -210,6 +211,8 @@ export const ERROR_CODES = [
   "BAD_OPTIONS",
   "NOT_SOLO",
   "CANT_RESTART",
+  /** A game's own code failed. Nothing changed; the room carries on. */
+  "INTERNAL",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

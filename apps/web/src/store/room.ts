@@ -54,6 +54,18 @@ const MAX_CHAT = 100;
 /** Matches the float-up animation in index.css. */
 const REACTION_MS = 2500;
 let reactionId = 0;
+/** Timers that take each reaction off screen; cleared when we leave the room. */
+const reactionTimers = new Set<ReturnType<typeof setTimeout>>();
+function clearReactionTimers() {
+  for (const t of reactionTimers) clearTimeout(t);
+  reactionTimers.clear();
+}
+/**
+ * The newest snapshot's seq. The server's seq only goes up, so an older or repeated one
+ * (a late message from a socket being replaced) is dropped. Reset on every welcome: a
+ * room deleted while idle and created again starts back at 0.
+ */
+let lastSeq = -1;
 
 // The socket lives outside the store: it isn't render state, just a handle.
 let socket: ReconnectingSocket | null = null;
@@ -74,6 +86,8 @@ export const useRoom = create<RoomStore>((set, get) => ({
 
   connect(code, name, spectate = false) {
     socket?.close();
+    clearReactionTimers();
+    lastSeq = -1;
     set({
       code,
       me: null,
@@ -82,18 +96,23 @@ export const useRoom = create<RoomStore>((set, get) => ({
       joinError: null,
       perspective: null,
       reactions: [],
+      chat: [],
+      unread: 0,
     });
 
     const handle = (msg: ServerMessage) => {
       switch (msg.type) {
         case "welcome":
           saveToken(msg.roomCode, msg.token);
+          lastSeq = -1;
           // History follows every welcome, so start the log fresh.
           set({ me: msg.playerId, joinError: null, chat: [], unread: 0 });
           // Pace is a per-person preference the server doesn't keep across joins: resend it.
           if (fastComputers()) get().send({ type: "setPace", fast: true });
           break;
         case "state": {
+          if (msg.seq <= lastSeq) break;
+          lastSeq = msg.seq;
           // Drop a "view as" target who isn't in the current game (e.g. after a rematch).
           const { perspective } = get();
           const stale = perspective !== null && !(msg.gamePlayers ?? []).includes(perspective);
@@ -117,10 +136,11 @@ export const useRoom = create<RoomStore>((set, get) => ({
         case "reaction": {
           const id = ++reactionId;
           set({ reactions: [...get().reactions, { ...msg, id }].slice(-12) });
-          setTimeout(
-            () => set({ reactions: get().reactions.filter((r) => r.id !== id) }),
-            REACTION_MS,
-          );
+          const timer = setTimeout(() => {
+            reactionTimers.delete(timer);
+            set({ reactions: get().reactions.filter((r) => r.id !== id) });
+          }, REACTION_MS);
+          reactionTimers.add(timer);
           break;
         }
         case "chat": {
@@ -153,7 +173,17 @@ export const useRoom = create<RoomStore>((set, get) => ({
   disconnect() {
     socket?.close();
     socket = null;
-    set({ code: null, me: null, state: null, conn: "closed", perspective: null });
+    clearReactionTimers();
+    set({
+      code: null,
+      me: null,
+      state: null,
+      conn: "closed",
+      perspective: null,
+      reactions: [],
+      chat: [],
+      unread: 0,
+    });
   },
 
   send(msg) {

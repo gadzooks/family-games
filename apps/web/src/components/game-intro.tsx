@@ -1,6 +1,6 @@
 import type { RoomStatus } from "@fg/protocol";
 import { type ComponentType, useEffect, useRef, useState } from "react";
-import { gameIntros } from "../storage";
+import { gameIntros, introPreview } from "../storage";
 import { Fountain, House, Riffle, Shell, Spread, Tornado } from "./intros/card-intros";
 import { Countdown, Cup, Throw } from "./intros/dice-intros";
 import { Rocket, Slots, Spotlight } from "./intros/fun-intros";
@@ -50,7 +50,7 @@ export function GameIntro({
     if (!gameIntros() || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const picked = pickIntro(kind, seq);
     // Dev only: localStorage `fg:intro-preview` = a show's id plays that one every time.
-    const preview = import.meta.env.DEV ? localStorage.getItem("fg:intro-preview") : null;
+    const preview = import.meta.env.DEV ? introPreview() : null;
     const id = preview && preview in SHOWS ? (preview as IntroId) : picked.id;
     setShow({ ...picked, id, seq });
   }, [status, seq, kind]);

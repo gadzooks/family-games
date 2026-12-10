@@ -1,12 +1,10 @@
 // Card faces and names shared by the card games. Every game spells a card the same way —
 // suit letter then rank label ("S9", "H10", "DA") — so nothing here depends on a game's rules.
 
-export type Card = string;
-export const SUITS = ["S", "H", "D", "C"] as const;
-export type Suit = (typeof SUITS)[number];
-export const suitOf = (card: Card): Suit => card[0] as Suit;
-/** "A", "9", "10", "K". */
-export const rankLabel = (card: Card): string => card.slice(1);
+import { type Card, rankLabel, SUITS, type Suit, suitOf } from "@fg/cards";
+
+export type { Card, Suit };
+export { rankLabel, SUITS, suitOf };
 
 export const SUIT_NAMES: Record<Suit, string> = {
   S: "spades",
@@ -21,6 +19,8 @@ export const suitText = (suit: Suit) => (isRed(suit) ? "text-card-red" : "text-i
 
 /** "9♠", "10♥", "A♦". */
 export const cardLabel = (card: Card) => `${rankLabel(card)}${SUIT_GLYPH[suitOf(card)]}`;
+/** The card a move plays, as cardLabel shows it ("" when it has none). For the Undo bar. */
+export const cardOf = (move: { card?: string }) => (move.card ? cardLabel(move.card) : "");
 /** "9 of spades" for screen readers. */
 const RANK_NAMES: Record<string, string> = { A: "ace", K: "king", Q: "queen", J: "jack" };
 export const cardName = (card: Card) =>

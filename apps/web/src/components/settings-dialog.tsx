@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useModal } from "../hooks/use-modal";
 import { setQuickPlay, useQuickPlay } from "../hooks/use-quick-play";
 import {
   fastComputers,
@@ -23,16 +24,12 @@ export function SettingsDialog({
   onClose(): void;
   onShortcuts?: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useModal();
   const send = useRoom((s) => s.send);
   const [undo, setUndo] = useState(undoDelayMs);
   const [fast, setFast] = useState(fastComputers);
   const [intros, setIntros] = useState(gameIntros);
   const quick = useQuickPlay();
-
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
 
   const pickUndo = (ms: number) => {
     setUndo(ms);

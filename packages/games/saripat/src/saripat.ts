@@ -1,5 +1,5 @@
 import type { GameCtx, GameDefinition, PlayerId } from "@fg/engine";
-import { rollDie } from "@fg/engine";
+import { DICE_SETTLE_MS, freshRoll, rollDie } from "@fg/engine";
 import { z } from "zod";
 // Circular import (bot.ts uses helpers from here). Safe: sariBot is only called at play
 // time, long after both modules have finished loading.
@@ -291,6 +291,8 @@ export const saripat: GameDefinition<SariState, SariAction, SariView, SariOption
   optionsSchema: sariOptionsSchema,
   actionSchema: sariActionSchema,
   bot: sariBot,
+  // Computers wait for a fresh roll to land on screen before moving a token.
+  botPauseMs: (prev, next) => (freshRoll(prev.dice, next.dice) ? DICE_SETTLE_MS : 0),
 
   setup(players, _ctx, options = DEFAULT_OPTIONS) {
     const opts = { ...options, partners: options.partners && players.length === 4 };
