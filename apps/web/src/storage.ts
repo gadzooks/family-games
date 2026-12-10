@@ -21,6 +21,34 @@ function set(key: string, value: string): void {
 
 export const savedName = () => get(NAME_KEY) ?? "";
 export const saveName = (name: string) => set(NAME_KEY, name.trim());
+const SESSION_KEY = "fg:session";
+const ME_KEY = "fg:me";
+/** The signed-in family profile's session (sent with `hello` and as a Bearer token), or null. */
+export const savedSession = () => get(SESSION_KEY);
+/** Who's signed in on this device, as last seen (shown at once; /api/me refreshes it). */
+export function savedMe(): { id: string; name: string } | null {
+  try {
+    const raw = get(ME_KEY);
+    return raw ? (JSON.parse(raw) as { id: string; name: string }) : null;
+  } catch {
+    return null;
+  }
+}
+/** Sign this device in as a profile: rooms then seat you under the profile's name. */
+export function saveSignIn(session: string, me: { id: string; name: string }): void {
+  set(SESSION_KEY, session);
+  set(ME_KEY, JSON.stringify({ id: me.id, name: me.name }));
+  saveName(me.name);
+}
+export function forgetSignIn(): void {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(ME_KEY);
+  } catch {
+    // Nothing stored.
+  }
+}
+
 /** Seat token for a room: lets a refreshed tab reclaim the same seat. */
 export const savedToken = (code: string) => get(tokenKey(code)) ?? undefined;
 export const saveToken = (code: string, token: string) => set(tokenKey(code), token);
@@ -42,13 +70,15 @@ export function saveLastRoom(code: string, gameId?: string): void {
   set(LAST_ROOM_KEY, code);
 }
 
-/** "Reset" on the home page: forget the name, the last room and every room's seat token. */
+/** "Reset" on the home page: sign out, forget the name, the last room and every seat token. */
 export function forgetEverything(): void {
   try {
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
     for (const key of keys) {
       if (
         key === NAME_KEY ||
+        key === SESSION_KEY ||
+        key === ME_KEY ||
         key === LAST_ROOM_KEY ||
         key === LAST_GAME_KEY ||
         key?.startsWith("fg:token:")

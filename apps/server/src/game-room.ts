@@ -7,6 +7,7 @@ import {
   PONG,
   type ServerMessage,
 } from "@fg/protocol";
+import { profileForSession, recordGame } from "./accounts";
 import { newIdentity, serverCtx } from "./ids";
 import {
   act,
@@ -17,6 +18,7 @@ import {
   createRoom,
   dueBots,
   fastPace,
+  finishedGame,
   isError,
   join,
   type RoomState,
@@ -137,7 +139,19 @@ export class GameRoom extends DurableObject<RoomEnv> {
 
     if (msg.type === "hello") {
       if (playerId) return send(ws, error("ALREADY_JOINED", "Already joined"));
-      const out = join(room, msg.name, msg.token, newIdentity, msg.spectate);
+      const profile = msg.session ? await this.profileFor(msg.session) : null;
+      // A D1 query is outside I/O, which (unlike this object's own storage) doesn't hold
+      // back other events: another message may have changed the room meanwhile. Re-read it.
+      const current = this.room;
+      if (!current) return;
+      const out = join(
+        current,
+        profile?.name ?? msg.name,
+        msg.token,
+        newIdentity,
+        msg.spectate,
+        profile?.id,
+      );
       if (isError(out)) return send(ws, error(out.error, out.message));
       ws.serializeAttachment({ playerId: out.player.id } satisfies Attachment);
       send(ws, {
@@ -285,7 +299,10 @@ export class GameRoom extends DurableObject<RoomEnv> {
     this.room = null;
   }
 
-  /** Persist, send every joined socket its own view, then wake any bot that's up next. */
+  /**
+   * Persist, send every joined socket its own view, then wake any bot that's up next.
+   * A game that just ended is saved to the leaderboard last, so nobody waits on it.
+   */
   private async commit(room: RoomState): Promise<void> {
     const prev = this.room;
     await this.save(room);
@@ -294,6 +311,25 @@ export class GameRoom extends DurableObject<RoomEnv> {
       if (playerId) send(ws, stateFor(room, playerId));
     }
     await this.scheduleNext(room, prev);
+    const record = finishedGame(prev, room);
+    if (record) {
+      try {
+        await recordGame(this.env.DB, record, Date.now());
+      } catch (e) {
+        // The game itself is fine; only its leaderboard entry is lost.
+        console.error("Couldn't record a finished game", e);
+      }
+    }
+  }
+
+  /** The signed-in profile for a `hello` session, or null (unknown, or D1 unreachable). */
+  private async profileFor(session: string) {
+    try {
+      return await profileForSession(this.env.DB, session);
+    } catch (e) {
+      console.error("Couldn't look up a session; joining as a guest", e);
+      return null;
+    }
   }
 
   /**

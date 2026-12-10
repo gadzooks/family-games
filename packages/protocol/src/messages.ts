@@ -23,6 +23,12 @@ export const helloSchema = z.object({
   token: z.string().min(1).max(100).optional(),
   /** Join as a spectator even if a seat is free. (Mid-game joiners always spectate.) */
   spectate: z.boolean().optional(),
+  /**
+   * A signed-in family profile's session (see accounts.ts). The server looks it up, seats
+   * the player under the profile's name, and records the game for the leaderboard.
+   * Without it (or if it's unknown) the player joins as a guest.
+   */
+  session: z.string().min(1).max(100).optional(),
 });
 
 export const startSchema = z.object({

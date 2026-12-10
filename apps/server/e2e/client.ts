@@ -65,7 +65,7 @@ export class Client {
     base: URL,
     code: string,
     name: string,
-    extra: { token?: string; spectate?: boolean } = {},
+    extra: { token?: string; spectate?: boolean; session?: string } = {},
   ): Promise<{ client: Client; welcome: Welcome }> {
     const client = await Client.connect(base, code);
     client.send({ type: "hello", name, ...extra });

@@ -7,7 +7,8 @@ A one-page map. The full spec and milestones are in `PLAN.md`, and the reasons b
 ```
 packages/
   engine/        @fg/engine     GameDefinition interface, GameCtx, BotLevel, seeded RNG, dice helpers (+ shuffle, M9)
-  protocol/      @fg/protocol   client→server Zod schemas, server→client TS types, error codes, room codes
+  protocol/      @fg/protocol   client→server Zod schemas, server→client TS types, error codes, room codes,
+                                profile / leaderboard HTTP schemas (accounts.ts)
   games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat, fivethreetwo, mendicot, saripat, connectfive } keyed by gameId
     tictactoe/   @fg/game-tictactoe
     qwixx/       @fg/game-qwixx      rules + bot.ts
@@ -39,6 +40,8 @@ web ──► games/registry ──► games/* ──► engine
 ```
 Browser ──HTTP POST /api/rooms──────────► Worker (Hono, app.ts) ──claim()──► GameRoom DO
 Browser ──WS /api/rooms/:code/ws────────► Worker ──forward upgrade────────► GameRoom DO (one per room code)
+Browser ──HTTP /api/profiles, /api/me, /api/leaderboard──► Worker ──► D1 (accounts.ts)
+GameRoom DO ──hello{session}: who is this? / game over: save result──► D1
 
 client intent {type:"action", action}
    │ protocol Zod schema (clientMessageSchema)          ── reject → {type:"error"}
@@ -64,12 +67,14 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
   - **Bot pacing.** On top of the think delay, a game may ask bots to wait so people can see what just happened: `GameDefinition.botPauseMs(prev, next)` (5-3-2: 3.2 s after a trick is won). Qwixx's dice wait (`freshRoll`) predates the hook.
   - **Fast pace and hurry.** When every person seated has "fast computers" on (`setPace`, `fastPace`), the whole wait is scaled to a quarter. `hurry` (Space bar) re-sets the alarm to now, but only for someone alone with computers (`canHurry`), so nobody else at a table is rushed.
   - **Solo controls.** The same `canHurry` check lets someone alone with computers change `setBotLevel` mid-game and send `restartRound`. Games played in rounds (Badam Saat, 5-3-2, Mendicot) implement the optional `GameDefinition.restartRound(state, ctx)`: a fresh deal of the round in progress, same round and dealer, earlier scores kept, or null between rounds. Other games start over through `setup()` with the same seats and house rules. On the web this is the bottom-centre 🤖 button (`components/solo-menu.tsx`).
-- **`apps/server/src/app.ts`** holds the Hono routes: `/api/health`, `POST /api/rooms`, `GET /api/rooms/:code` (exists check), and `/api/rooms/:code/ws`.
+- **`apps/server/src/app.ts`** holds the Hono routes: `/api/health`, `POST /api/rooms`, `GET /api/rooms/:code` (exists check), and `/api/rooms/:code/ws`; and for profiles: `GET/POST /api/profiles`, `POST /api/profiles/:id/sign-in`, `POST /api/profiles/:id/reset-pin` (admin), `GET/PATCH /api/me`, `DELETE /api/me/session`, `GET /api/leaderboard`. A signed-in device sends `Authorization: Bearer <session>`.
+- **`apps/server/src/accounts.ts`** is all the D1 SQL: tables `profiles`, `sessions` and `results`, created on first use by `db()` (`CREATE … IF NOT EXISTS`) (no migrations step), PINs stored as SHA-256 hashes, and the leaderboard query (hidden profiles left out except for the viewer).
+- **Profiles in rooms.** On `hello` with a `session`, the DO looks up the profile in D1 and calls `join(…, profileId)`; the player is seated under the profile's name and `profileId` rides on the `Player` (never broadcast). After every commit, `finishedGame(prev, next)` (pure, in `room.ts`) returns a `GameRecord` only on `playing → over` with at least one signed-in human; the DO then saves it with `recordGame`, after the new state has gone out. D1 lives in one region, so these calls add a round trip for faraway players, but only when joining and after a game ends — never on a move.
 - Everything else is served from **static assets**, the built web app with SPA fallback. That makes it one deploy, with a same-origin WebSocket.
 
 ## Room concepts
 
-- **Players** in seat order. A player has a token stored in localStorage, used to reclaim the seat after a refresh.
+- **Players** in seat order. A player has a token stored in localStorage, used to reclaim the seat after a refresh. A signed-in profile (`profileId`) also reclaims its own seat, from any device.
 - **Host.** The effective host is the original host if online, otherwise the first online human.
 - **Spectators.** They watch without a seat, and can `sit` between games.
 - **Bots.** These are players with `bot: true`. `botStep` moves the bots that are in `activePlayers` through `GameDefinition.bot`, falling back to `skipAction`, and the move still goes through `act()`.
@@ -77,6 +82,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 
 ## Web app
 
+- **Profiles:** `components/who-is-playing.tsx` (pick your name + PIN, or add yourself), `net/accounts.ts` (fetch helpers, Bearer session), `storage.ts` (`fg:session`, `fg:me`; signing in also sets `fg:name`). `store/room.ts` adds the session to `hello`. `routes/scores.tsx` is the leaderboard, your privacy switch and sign-out, and the admin's PIN resets.
 - `routes/home.tsx` creates or joins a room, shows a collage of the games, and offers "Back to <game>" for the last room this device was in (`storage.ts`: `fg:last-room` and `fg:last-game`; Reset forgets name, last room and seat tokens). "Solo play" asks for a computer level and carries it to the room in the play intent (`play-intent.ts`), which sends `setBotLevel` before adding the computers. `routes/room.tsx` covers the lobby: game picker (picture panels from `games/art.tsx`), computers, start and rematch.
 - **Undo is a delay, not a rollback.** `UndoableGame` in `routes/room.tsx` holds an undoable move (`undoLabel` in `games/registry.ts`) on the phone for 3.5 s with `components/undo-bar.tsx`; Undo drops it, ✕ or the timer sends it. The server never sees an undone move. Automated browsers default the delay to 0 (`undoDelayMs`, override with `fg:undo-ms`, which ⚙ Settings writes). A move a game marks `forced` (the only card that could be played) skips the bar; so does a quick third tap after a double tap (its click is swallowed so it doesn't queue the move again), and the Space bar.
 - **Quick play is the client acting for you, never the server.** With the ⚙ Settings switch on (`hooks/use-quick-play.ts`, `fg:quick-play`), a game sends the moves its player would have to make anyway through `hooks/use-auto-action.ts`: rolling dice, passing when nothing fits, the only legal card or token move. Each game decides what qualifies in a pure helper (`qwixx/legal.ts` `quickMove`, `saripat/quick.ts`) and keys each decision on the view, so it is sent once. One tap also plays without the Confirm step. Read-only viewers never get it.

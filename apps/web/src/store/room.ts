@@ -7,7 +7,7 @@ import type {
 } from "@fg/protocol";
 import { create } from "zustand";
 import { type ConnStatus, ReconnectingSocket, roomSocketUrl } from "../net/socket";
-import { fastComputers, savedToken, saveToken } from "../storage";
+import { fastComputers, savedSession, savedToken, saveToken } from "../storage";
 
 export interface Toast {
   id: number;
@@ -133,8 +133,18 @@ export const useRoom = create<RoomStore>((set, get) => ({
     };
 
     socket = new ReconnectingSocket(roomSocketUrl(code), {
-      // Re-read the token each time: after the first welcome it's in storage.
-      greeting: () => ({ type: "hello", name, token: savedToken(code), spectate }),
+      // Re-read the token each time: after the first welcome it's in storage. A signed-in
+      // device also sends its session, so the game counts for the leaderboard.
+      greeting: () => {
+        const session = savedSession();
+        return {
+          type: "hello",
+          name,
+          token: savedToken(code),
+          spectate,
+          ...(session ? { session } : {}),
+        };
+      },
       onMessage: handle,
       onStatus: (conn) => set({ conn }),
     });

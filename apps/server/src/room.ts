@@ -23,6 +23,8 @@ export interface Player {
   bot?: true;
   /** This person asked for fast computer players (see `fastPace`). */
   fast?: true;
+  /** Signed-in family profile (see accounts.ts): their finished games are recorded. Never broadcast. */
+  profileId?: string;
 }
 
 export interface RoomState {
@@ -98,7 +100,8 @@ export function watchingBlocked(room: RoomState): boolean {
 }
 
 /**
- * Handle `hello`. A known token re-binds the existing seat or spectator entry (any time).
+ * Handle `hello`. A known token re-binds the existing seat or spectator entry (any time),
+ * and so does a signed-in profile that already has a seat (the same person on another phone).
  * Otherwise a new player is seated — unless they asked to watch, a game is in progress,
  * or every seat is taken, in which case they join as a spectator (or are refused, if the
  * game in progress can't be watched).
@@ -110,22 +113,25 @@ export function join(
   token: string | undefined,
   newIdentity: () => { id: PlayerId; token: string },
   wantSpectate = false,
+  profileId?: string,
 ): Outcome<{ player: Player; role: Role }> {
   const spectators = room.spectators ?? [];
-  const seated = token ? room.players.find((p) => p.token === token) : undefined;
+  const seated =
+    (token ? room.players.find((p) => p.token === token) : undefined) ??
+    (profileId ? room.players.find((p) => p.profileId === profileId) : undefined);
   if (seated) {
-    const player = { ...seated, name, connected: true };
+    const player = withProfile({ ...seated, name, connected: true }, profileId);
     const players = room.players.map((p) => (p.id === player.id ? player : p));
     return { room: bump(room, { players }), player, role: "player" };
   }
   const watching = token ? spectators.find((p) => p.token === token) : undefined;
   if (watching) {
-    const player = { ...watching, name, connected: true };
+    const player = withProfile({ ...watching, name, connected: true }, profileId);
     const next = spectators.map((p) => (p.id === player.id ? player : p));
     return { room: bump(room, { spectators: next }), player, role: "spectator" };
   }
 
-  const player: Player = { ...newIdentity(), name, connected: true };
+  const player = withProfile({ ...newIdentity(), name, connected: true }, profileId);
   if (wantSpectate || room.status === "playing" || room.players.length >= MAX_ROOM_PLAYERS) {
     if (watchingBlocked(room)) {
       return fail(
@@ -141,6 +147,12 @@ export function join(
     player,
     role: "player",
   };
+}
+
+/** Set (or, when signed out, clear) the profile a player plays as. */
+function withProfile(p: Player, profileId: string | undefined): Player {
+  const { profileId: _old, ...rest } = p;
+  return profileId ? { ...rest, profileId } : rest;
 }
 
 /**
@@ -445,6 +457,53 @@ export function act(room: RoomState, by: PlayerId, rawAction: unknown, ctx: Game
   const state = def.apply(game.state, parsed.data, by, ctx);
   const status = def.result(state).over ? "over" : "playing";
   return { room: bump(room, { status, game: { ...game, state } }) };
+}
+
+/** A finished game, as the leaderboard records it: one entry per signed-in person seated. */
+export interface GameRecord {
+  gameId: string;
+  roomCode: string;
+  /** Everyone seated, people and computers. */
+  seats: number;
+  bots: number;
+  /** The computers' difficulty, or null when there were none. */
+  botLevel: BotLevel | null;
+  players: { profileId: string; won: boolean; score: number | null }[];
+}
+
+/**
+ * The record to save when `prev → next` ends a game (playing → over), or null. Restarts,
+ * abandoned games and guests (no profile) leave no record; computers are counted, not recorded.
+ */
+export function finishedGame(prev: RoomState | null, next: RoomState): GameRecord | null {
+  const game = next.game;
+  const def = game && getGame(game.id);
+  if (prev?.status !== "playing" || next.status !== "over" || !game || !def) return null;
+  const seated = game.players
+    .map((id) => next.players.find((p) => p.id === id))
+    .filter((p): p is Player => p !== undefined);
+  const result = def.result(game.state);
+  const players = seated.flatMap((p) =>
+    p.profileId && !p.bot
+      ? [
+          {
+            profileId: p.profileId,
+            won: result.winners?.includes(p.id) ?? false,
+            score: result.scores?.[p.id] ?? null,
+          },
+        ]
+      : [],
+  );
+  if (players.length === 0) return null;
+  const bots = seated.filter((p) => p.bot).length;
+  return {
+    gameId: game.id,
+    roomCode: next.code,
+    seats: seated.length,
+    bots,
+    botLevel: bots > 0 ? botLevel(next) : null,
+    players,
+  };
 }
 
 export function publicRoom(room: RoomState): PublicRoom {
