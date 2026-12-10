@@ -1,6 +1,7 @@
 # Family Games
 
-Online multiplayer board games for family play: **Qwixx** (2–5 players) and tic-tac-toe.
+Online multiplayer board and card games for family play: Qwixx, Badam Saat, 5-3-2, Mendicot,
+Saripat, Connect 5 and tic-tac-toe, with computer players for when the family isn't around.
 Create a room, share the 4-letter code or link, and play in any phone or desktop browser —
 with chat, rematches, reconnect-on-refresh, and host controls to skip someone who dropped off. See `docs/PLAN.md` for the full plan
 and `docs/DECISIONS.md` for the decision log.

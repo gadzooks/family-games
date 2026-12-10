@@ -12,7 +12,7 @@ summarize and wait for review. This is that checklist.
    re-run rather than reporting a partial pass. If the change touched the app's wiring
    (`apps/web/src/net/`, `apps/web/src/store/`, routes), also run `pnpm test:browser`.
    If formatting fails, `pnpm format` fixes it.
-2. **Acceptance.** Re-read the milestone's *Accept:* line in `docs/PLAN.md` §9 and check
+2. **Acceptance.** Re-read the milestone's *Accept:* line in `docs/PLAN.md` §3 and check
    each part against what was built. Say plainly if anything is not met.
 3. **DECISIONS.md.** Add one row per real decision to the table at the end of
    `docs/DECISIONS.md`, in its format: `| YYYY-MM-DD | decision | why |` (today's date,
@@ -22,8 +22,9 @@ summarize and wait for review. This is that checklist.
    `docs/ARCHITECTURE.md` still describes the packages, data flow and cross-cutting
    mechanisms. Update it if a new package, hook, message type, storage key or mechanism
    appeared. Keep it a one-page map.
-5. **PLAN.md.** Mark the milestone *Done:* with a one-line note of anything that differs
-   from the plan.
+5. **PLAN.md.** Delete the milestone from `docs/PLAN.md` §3. Anything it changed in how the code
+   fits together must be in `ARCHITECTURE.md` (step 4) or `TESTING.md` first, and anything that
+   differs from the plan in the DECISIONS.md rows (step 3); the plan itself is in git history.
 6. **Simplify.** For a change that touches source code (not docs- or test-only), read the
    whole diff once more for needless code: duplicated checks, helpers used once, dead
    branches, comments that repeat the code. Fix what's worth it and re-run step 1. (The

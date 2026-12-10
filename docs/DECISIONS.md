@@ -1,120 +1,10 @@
 # Decisions
 
-| date | decision | why |
-|------|----------|-----|
-| 2026-11-27 | Workspace packages export `.ts` source directly; no per-package build. | Vite and Wrangler (esbuild) both bundle TS, and Expo/Metro can too. Avoids a watch/build step in dev. |
-| 2026-11-27 | `@fg/games` lives at `packages/games` (with `registry.ts`), and individual games are nested workspace packages under `packages/games/*`. | Matches the layout in PLAN.md. |
-| 2026-11-27 | `pnpm dev` = `turbo run dev` (persistent tasks in parallel) — no `concurrently`. | Turbo is already in the stack; no extra dependency. |
-| 2026-11-27 | Worker types come from `wrangler types` (`worker-configuration.d.ts`, committed) instead of `@cloudflare/workers-types`. | Current Cloudflare recommendation; types match the compat date and bindings. |
-| 2026-11-27 | `assets.run_worker_first: ["/api/*"]` in wrangler config. | With SPA fallback on, guarantees `/api/*` always reaches the Worker. |
-| 2026-11-27 | Server `dev` script does `mkdir -p ../web/dist` first. | Wrangler refuses to start if the assets directory doesn't exist (fresh clone, before any build). |
-| 2026-11-27 | Biome: 2-space indent, line width 100; ignores `*.md` and the generated `worker-configuration.d.ts`. | Biome's markdown formatter rewrote the hand-written docs; generated file shouldn't be linted. |
-| 2026-11-27 | Using latest majors: TypeScript 7, Vitest 5, Vite 8, Tailwind 4, React 19, pnpm 12. | Fresh project; no reason to start on older versions. Tailwind 4 uses the `@tailwindcss/vite` plugin (no config file). |
-| 2026-11-27 | pnpm `allowBuilds` approves only `esbuild` and `workerd` install scripts. | pnpm blocks dependency build scripts by default; these two need native binaries. |
-| 2026-11-27 | Deferred adding zod, zustand, react-router until the milestone that uses them. | Keep M0 minimal; they're all in the approved stack. |
-| 2026-11-27 | Tic-tac-toe: seat order decides who moves first (`players[0]` is X); no randomness. | Deterministic and simple; the room layer controls seat order (and can alternate it on rematch). |
-| 2026-11-27 | Tic-tac-toe draw → `result().winners = []`. | A draw isn't a shared win; Qwixx ties (equal top score) will still list every tied player. |
-| 2026-11-27 | `AnyGameDefinition = GameDefinition<any, any, any, any>` for the registry/room layer. | Lets the game-agnostic server hold any game; members use method syntax so concrete games are assignable. |
-| 2026-11-27 | Registry exposes `getGame(id)` / `isGameId(id)` using `Object.hasOwn`. | Ids come from untrusted client messages; `"toString" in games` would otherwise be true. |
-| 2026-11-27 | Engine adds `createTestCtx(seed, now)` alongside `createSeededRandom` / `rollDie`. | Every game test needs a ctx; one-liner instead of repeating it. |
-| 2026-11-27 | `@fg/games` has a `vitest.config.ts` limiting tests to `*.test.ts` at its root. | Nested game packages live under it and run their own tests; avoids running them twice. |
-| 2026-11-27 | Room codes: 4 letters from A–Z minus I/O (24⁴ ≈ 330k). `POST /api/rooms` claims a code via DO RPC (`claim()`), retrying on collision. | Short enough to read out over the phone; the claim step means a code is never silently shared by two rooms, and sockets to unclaimed codes get 404. |
-| 2026-11-27 | Room logic lives in `apps/server/src/room.ts` as pure functions (`join`, `start`, `act`, `setConnected`, `stateFor`); `game-room.ts` is thin DO glue. | Unit-testable in plain Node without the Workers runtime. |
-| 2026-11-27 | New players may only join in the lobby; a seat is reclaimed by token at any time. `start` seats only currently-connected players. | No spectators in MVP; a player who closed their tab in the lobby shouldn't block starting. |
-| 2026-11-27 | Host is fixed to the first joiner for now. | Simple. Open issue for M7: if the host leaves for good, nobody can start a game. |
-| 2026-11-27 | `start.options` is accepted by the schema but not passed to `setup()` yet. | Unvalidated client input shouldn't reach game code; revisit when a game needs options (add an `optionsSchema`). |
-| 2026-11-27 | `chat` / `rematch` are parsed but answered with `NOT_IMPLEMENTED`. After a game is over, the host can `start` again. | They belong to M7; `start` after `over` already gives a rematch path. |
-| 2026-11-27 | `webSocketClose` explicitly calls `ws.close()`. | With the Hibernation API the DO must answer the client's close frame; otherwise clients wait ~10s for the close handshake. |
-| 2026-11-27 | E2E test (`apps/server/e2e/`) boots the Worker with Wrangler's `unstable_startWorker` and plays tic-tac-toe with two WebSocket clients; it runs as part of `pnpm test` (~1s). | Same local runtime as `wrangler dev` with no extra dependency. Its own tsconfig because it runs in Node, not Workers. |
-| 2026-11-27 | Server message types are plain TS types (no Zod); only client→server messages have schemas. | The server is trusted; CLAUDE.md requires validating inbound messages. |
-| 2026-11-27 | Added `GET /api/rooms/:code` (DO RPC `exists()`). The Room screen checks it before opening a socket. | Browsers hide WebSocket HTTP status codes, so a 404 on upgrade is indistinguishable from a network error; this gives a clear "Room not found". |
-| 2026-11-27 | Keep-alive: client sends raw `"ping"` every 25s; the DO answers via `setWebSocketAutoResponse` (no wake-up). Client force-reconnects after 60s of silence. | Mobile networks and proxies drop idle sockets silently; auto-response keeps hibernation free. |
-| 2026-11-27 | Reconnect: exponential backoff (500ms → 30s cap) with equal jitter, plus immediate retry on `online` / tab becoming visible. | Phones suspend background tabs; returning to the tab should reconnect at once. |
-| 2026-11-27 | Seat token in `localStorage` keyed by room code (per PLAN). Two tabs in the same browser profile are the same player. | Survives refresh and closing the tab. Testing two players locally needs a second profile / incognito. |
-| 2026-11-27 | `GameProps` adds `gamePlayers`, `players` and `canAct` to the planned `{ view, me, activePlayers, sendAction }`. | Games need names for display, and must disable controls while disconnected (intents aren't queued). |
-| 2026-11-27 | Intents sent while disconnected are dropped, not queued. | The server state may have moved on; the fresh snapshot after reconnect is the truth. |
-| 2026-11-27 | Design tokens in Tailwind v4 `@theme` (paper/ink/sun/berry/lake/leaf; `ui-rounded` display font). No web fonts. | Warm, legible, fast on phones; SF Pro Rounded on iOS with system fallbacks elsewhere. |
-| 2026-11-27 | Biome `css.parser.tailwindDirectives: true`. | Needed for Tailwind v4's `@theme`. |
-| 2026-11-27 | Deploy script is `pnpm run deploy` (CLAUDE.md updated). | Bare `pnpm deploy` is a pnpm built-in ("deploy a workspace package") and never runs our script. |
-| 2026-11-27 | Added `pnpm preview`: production web build served by `wrangler dev` alone on :8787. | Exercises the exact prod routing (static assets + SPA fallback + `run_worker_first`) locally before deploying. |
-| 2026-11-27 | Workers Logs enabled (`observability.enabled`). No `locationHint` for rooms. | Free-tier logs help debug family sessions. Without a hint, a DO is placed near whoever creates the room — fine for both Pune and Seattle hosts. |
-| 2026-11-27 | Did not deploy with `wrangler deploy --temporary` (anonymous preview account). | The app should live in the owner's Cloudflare account; that needs an interactive `wrangler login`. |
-| 2026-11-27 | Qwixx: `dice` is `null` before the first roll (PLAN sketch had it always set). Seat order decides the first roller. | No fake dice values on screen before anyone rolls; no randomness in setup. |
-| 2026-11-27 | Qwixx: a color-phase mark ends the turn at once; color-phase locks apply immediately; white-phase locks are queued in `pendingLocks` and applied when the last player submits. | Matches PLAN §8.2; several players can lock the same row on one white roll. |
-| 2026-11-27 | Qwixx: the end-of-game check runs only after the color phase, even if two rows were locked in the white phase. | PLAN: "after the current roll is fully resolved". |
-| 2026-11-27 | Qwixx exports pure helpers (`markProblem`, `whiteSum`, `colorSum`, `scoreSheet`, `ROW_NUMBERS`…) alongside the definition. | The UI needs them for highlighting and live scores; still validation-only on the client. |
-| 2026-11-27 | Game packages get no DOM/Node lib types (so no `structuredClone` in their tests). | Keeps "game rules are pure" enforced by the compiler. |
-| 2026-11-27 | Qwixx UI: tapping a highlighted cell *is* the move; the client derives each cell's action from `validate()` (`legalCells`). In the color phase, if both white dice give the same number, white die 0 is used. | No separate "pick a die" step on a small phone screen. |
-| 2026-11-27 | Qwixx: other players' sheets are collapsible `<details>` with name + live score; own sheet is full-size with 12-column grid (11 numbers + lock). | PLAN §8.2 layout; fits a 390px-wide iPhone in portrait. |
-| 2026-11-27 | Color-phase pass button warns "Pass and take a penalty (−5)" when the active player hasn't marked this turn. | Makes the penalty rule visible at the moment it matters. |
-| 2026-11-27 | UI test hooks: `data-sheet`, `data-locked`, `data-penalty` on the Qwixx sheet. | Lets the browser acceptance test recompute scores from what is rendered. |
-| 2026-11-27 | Chat is stored in the room (last 50) but does not bump `seq`; it's broadcast as separate `chat` messages and resent to a player after every `welcome`. | Chat isn't game state; history lets refreshed or late players catch up. |
-| 2026-11-27 | `rematch` = same game, all online players, seat order rotated so the player after the previous first player starts. In the UI, "Play again" sends `rematch` when the same game is selected, otherwise `start`. | Fair first-turn rotation without a separate screen. |
-| 2026-11-27 | New players may join whenever no game is in progress (lobby **or** after a game). | Lets a late family member join for the rematch. |
-| 2026-11-27 | Host handover is computed, not stored: `effectiveHost` = original host if online, else the first online player. `PublicRoom.hostId` reports the effective host. | Resolves the M2 open issue; the original host regains control on return. |
-| 2026-11-27 | New client message `skip` (host only) + optional `GameDefinition.skipAction(state, player)`. Qwixx: roll for an absent active player, otherwise pass (a skipped color phase still incurs the normal penalty). Tic-tac-toe has none. | Resolves the M5 gap: an offline player no longer stalls the white phase. Rules stay in the game package; the room stays game-agnostic. |
-| 2026-11-27 | Idle cleanup: every save pushes a DO alarm 24h out; when it fires with nobody connected, the room's storage is deleted (code becomes reusable). | PLAN M7. Alarm logic isn't covered by automated tests (can't fast-forward DO time locally). |
-| 2026-11-27 | Your-turn cue: `navigator.vibrate` on the transition to my turn (Android only; iOS Safari has no vibration API) and a flashing tab title while the tab is hidden. | No permissions or sounds needed. Not covered by automated browser tests (headless tabs are never "hidden"). |
-| 2026-11-27 | Socket closes immediately on the browser `offline` event; a "Connection lost — reconnecting…" banner shows whenever the socket isn't open. | Found in testing: without it the drop was only noticed by the 60s silence timeout. |
-| 2026-11-27 | Error toast moved to the top of the screen. | The chat button now occupies the bottom-right corner. |
-| 2026-11-28 | CI/CD: one GitHub Actions workflow, `check` (lint, typecheck, test incl. e2e, build, `wrangler deploy --dry-run`) on every PR/push, then `deploy` on master pushes only. | Same commands as local, so CI can't drift from CLAUDE.md; deploy only ever ships commits that passed. |
-| 2026-11-28 | Auto-deploy on every green push to master; no staging. | Family project, low risk; Cloudflare preview URLs don't support Workers with Durable Objects, and the e2e suite runs the real Worker in CI. |
-| 2026-11-28 | Cloudflare token is a GitHub `production` environment secret (Workers-edit template, one account); actions pinned to commit SHAs; Dependabot weekly for npm + actions. | Secret only visible to the deploy job; pinned SHAs can't be swapped under us; Dependabot PRs go through the same checks. |
-| 2026-11-28 | Deploy tags the Cloudflare version with the commit SHA and smoke-tests `/api/health`; rollback stays manual (`wrangler rollback`). *(Superseded 2026-12-10: automatic rollback.)* | Makes the live commit visible and rollback targetable without automating a risky step. |
+The log is the table at the end: one row per decision (date, decision, why), newest last. Before it, longer notes for features whose choices didn't fit in a row.
 
-# Milestone summaries
+# Feature notes
 
-## M0 — Scaffold (`8f2c8c5`)
-- pnpm workspace + Turborepo, Biome, strict `tsconfig.base.json`; placeholder packages `@fg/engine`, `@fg/protocol`, `@fg/games`, `@fg/game-tictactoe`, `@fg/game-qwixx`.
-- `apps/server`: Hono Worker with `GET /api/health`; `wrangler.jsonc` serves `apps/web/dist` as static assets with SPA fallback.
-- `apps/web`: React 19 + Vite + Tailwind 4 hello page that calls `/api/health` through the Vite proxy.
-- `pnpm dev` runs wrangler dev (:8787) and Vite (:5173) together. README with setup steps.
-
-## M1 — Engine + tic-tac-toe rules (`b6c611a`)
-- `@fg/engine`: `GameDefinition` interface (PLAN §4), `AnyGameDefinition`, `createSeededRandom` (mulberry32), `createTestCtx`, `rollDie`.
-- `@fg/game-tictactoe`: pure rules + Zod action schema; 26 tests (legal/occupied/wrong turn/non-player/after game over, all 8 lines, last-cell win, draw, schema).
-- `@fg/games`: registry with `getGame` / `isGameId`.
-
-## M2 — Protocol + GameRoom DO (`e3d51ce`)
-- `@fg/protocol`: Zod schemas for all client messages, server message types, error codes, room-code helpers.
-- Server: room logic as pure functions (`room.ts`, 17 unit tests); `GameRoom` Durable Object (Hibernation API, socket attachments, persistence, per-player views, token reconnect); `POST /api/rooms` (claims a code via DO RPC), `GET /api/rooms/:code/ws`.
-- E2E test boots the Worker locally and plays a full game with two WebSocket clients, including a mid-game reconnect.
-- Fixed: clients waited 10s on close because the DO didn't answer the close frame.
-
-## M3 — Web client (`4e992b7`)
-- Reconnecting socket (backoff + jitter, reconnect on visibility/online, ping/pong keep-alive), Zustand room store, React Router routes Home and Room.
-- Room screen: shareable code, players with online dots and host crown, host game picker / Start / Play again, error toasts, name prompt, room-not-found and can't-join states.
-- Tic-tac-toe UI (legal cells via client-side `validate`, winning-line highlight). Basic PWA manifest.
-- Server: `GET /api/rooms/:code` existence check; runtime ping→pong auto-response.
-- Verified with two independent headless browsers: full game, mid-game refresh keeps the seat, Play again, phone-sized viewport.
-
-## M4 — Deploy (`edb60c8`; ready, needs one-time login)
-- `pnpm run deploy` builds the web app and runs `wrangler deploy`; one Worker serves static assets, `/api/*` and WebSockets. Workers Logs enabled.
-- `pnpm preview` serves the production build locally on :8787; verified static root, SPA deep links, API 404s, room create + WebSocket join. `wrangler deploy --dry-run` passes (≈140 KiB gzipped upload, `ROOM` DO binding, SQLite migration for the Free plan).
-- **Not done:** the real deploy and the laptop+phone acceptance check. Wrangler isn't logged in on this machine; run `pnpm --filter @fg/server exec wrangler login`, then `pnpm run deploy`.
-
-## M5 — Qwixx rules (`14f0095`)
-- `@fg/game-qwixx`: full rules as a pure `GameDefinition` (roll → simultaneous white phase → active player's color phase → penalty → locks/end check → next player), Zod action schema, scoring helpers. Registered in `@fg/games`.
-- 28 tests covering the whole required list: left-to-right and skipped numbers, descending green/blue, lock needs 5 prior marks and counts as an extra mark, two players locking the same row on one white roll, locked dice not rolled and locked rows unmarkable (including in that turn's color phase), penalty only for an active player who marked nothing, never for others, end on 4th penalty / second lock / two locks in one roll, triangle scoring with penalties and shared wins.
-- Known gap (for the room layer later): the white phase waits for every seated player, so a player who disconnects mid-roll stalls the game.
-
-## M6 — Qwixx UI (`70106fd`)
-- `apps/web/src/games/qwixx/`: dice with pips (locked dice greyed), phase action bar (Roll / white-sum prompt + Pass / colored-dice prompt + Pass with penalty warning / "Waiting for: …"), tappable own sheet with legal cells highlighted, skipped cells dimmed, lock column and penalty boxes, compact collapsible sheets for others with live scores, end-of-game score table with winners.
-- Acceptance: a scripted browser test runs three isolated browser contexts (separate storage, like three devices) at iPhone size, joins by link, and plays Qwixx to completion with simple bots (~20–30 rolls). For every player the score recomputed from their rendered sheet matches the final table, and all three see the same table. Ran twice: one game ended on a 4th penalty, one included a locked row.
-
-## M7 — Polish
-- **Chat**: floating chat button with unread badge and a bottom-sheet panel; server keeps the last 50 messages and replays them on (re)join.
-- **Rematch**: "Play again" restarts the same game with the next player going first; the host can also pick a different game. Late joiners can join between games.
-- **Your-turn cue**: vibration + flashing tab title while the tab is in the background.
-- **Connection**: top banner while reconnecting; immediate reconnect logic on `offline`/`online` and tab visibility.
-- **Room idle cleanup**: 24h Durable Object alarm deletes abandoned rooms.
-- **Also fixed the logged gaps**: host controls pass to the next online player while the host is away; the host can **Skip** offline players the game is waiting on (Qwixx).
-- Tests: room logic (host handover, rematch rotation, skip, chat history), e2e (live chat, chat history on reconnect, rematch over WebSockets), Qwixx `skipAction`, web `legalCells`. Browser check with three isolated contexts: chat + unread badge, offline notice visible to all with Skip only for the host, Skip advancing the phase, reconnect banner on network loss and recovery.
-- Not automatically verified: the 24h alarm and the background-tab title/vibration cue.
-
-## Status after M7
-- All milestones implemented except the **live deploy** (M4): run `pnpm --filter @fg/server exec wrangler login` once, then `pnpm run deploy`, and play laptop ↔ phone on the printed URL.
-- Ideas for later (not started): Expo iOS app reusing `packages/*`, Playwright multi-player e2e in CI, bundle-size trim (currently ~134 KB gzipped JS).
+The M0–M7 build summaries were dropped on 2026-12-10 (they listed what was built, which the commits `8f2c8c5`…`70106fd` and the code already show).
 
 ## CI/CD (2026-11-28)
 - `.github/workflows/ci.yml`: `check` job on every PR and push; `deploy` job (needs `check`) on pushes to master, using the `production` GitHub environment. Deploys queue rather than cancel; superseded check runs are cancelled.
@@ -223,7 +113,6 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **A bot's hold-back allowance counts every card a pass would record**, since one pass records all playable cards at once.
 - **"Add computer" checks whether the table is full against the game the computer would join**, not tic-tac-toe, which is selected by default and has only 2 seats.
 
-
 ## Badam Saat double-tap (M12, 2026-12-07)
 - **Double-tap plays straight away; a single tap still selects and confirms.** Older players asked for fewer steps, but a stray single tap shouldn't play a card they meant to hold back.
 - **Double-tap is detected by hand** (`useDoubleTap`: same card twice within 400 ms) rather than with `dblclick`, which iOS Safari doesn't reliably fire on buttons. Cards use `touch-action: manipulation` so the second tap doesn't zoom the page.
@@ -250,6 +139,70 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 - **Players and scores live in a fixed bottom dock.** It's padded so the floating reactions and chat buttons sit over its corners. The player the game is waiting on is lifted, tinted and ringed.
 - **The action bar is one fixed-height line during play** (`h-16`), so nothing moves between the two taps of a double tap. Between rounds it goes back to a roomier box.
 - **Browser tests tap a card's rank glyph**, which is what a finger can reach in the fan. The glyph's span hugs the text (`self-start`) so its centre really is on the visible corner.
+
+# Decision log
+
+| date | decision | why |
+|------|----------|-----|
+| 2026-11-27 | Workspace packages export `.ts` source directly; no per-package build. | Vite and Wrangler (esbuild) both bundle TS, and Expo/Metro can too. Avoids a watch/build step in dev. |
+| 2026-11-27 | `@fg/games` lives at `packages/games` (with `registry.ts`), and individual games are nested workspace packages under `packages/games/*`. | Matches the layout in PLAN.md. |
+| 2026-11-27 | `pnpm dev` = `turbo run dev` (persistent tasks in parallel) — no `concurrently`. | Turbo is already in the stack; no extra dependency. |
+| 2026-11-27 | Worker types come from `wrangler types` (`worker-configuration.d.ts`, committed) instead of `@cloudflare/workers-types`. | Current Cloudflare recommendation; types match the compat date and bindings. |
+| 2026-11-27 | `assets.run_worker_first: ["/api/*"]` in wrangler config. | With SPA fallback on, guarantees `/api/*` always reaches the Worker. |
+| 2026-11-27 | Server `dev` script does `mkdir -p ../web/dist` first. | Wrangler refuses to start if the assets directory doesn't exist (fresh clone, before any build). |
+| 2026-11-27 | Biome: 2-space indent, line width 100; ignores `*.md` and the generated `worker-configuration.d.ts`. | Biome's markdown formatter rewrote the hand-written docs; generated file shouldn't be linted. |
+| 2026-11-27 | Using latest majors: TypeScript 7, Vitest 5, Vite 8, Tailwind 4, React 19, pnpm 12. | Fresh project; no reason to start on older versions. Tailwind 4 uses the `@tailwindcss/vite` plugin (no config file). |
+| 2026-11-27 | pnpm `allowBuilds` approves only `esbuild` and `workerd` install scripts. | pnpm blocks dependency build scripts by default; these two need native binaries. |
+| 2026-11-27 | Deferred adding zod, zustand, react-router until the milestone that uses them. | Keep M0 minimal; they're all in the approved stack. |
+| 2026-11-27 | Tic-tac-toe: seat order decides who moves first (`players[0]` is X); no randomness. | Deterministic and simple; the room layer controls seat order (and can alternate it on rematch). |
+| 2026-11-27 | Tic-tac-toe draw → `result().winners = []`. | A draw isn't a shared win; Qwixx ties (equal top score) will still list every tied player. |
+| 2026-11-27 | `AnyGameDefinition = GameDefinition<any, any, any, any>` for the registry/room layer. | Lets the game-agnostic server hold any game; members use method syntax so concrete games are assignable. |
+| 2026-11-27 | Registry exposes `getGame(id)` / `isGameId(id)` using `Object.hasOwn`. | Ids come from untrusted client messages; `"toString" in games` would otherwise be true. |
+| 2026-11-27 | Engine adds `createTestCtx(seed, now)` alongside `createSeededRandom` / `rollDie`. | Every game test needs a ctx; one-liner instead of repeating it. |
+| 2026-11-27 | `@fg/games` has a `vitest.config.ts` limiting tests to `*.test.ts` at its root. | Nested game packages live under it and run their own tests; avoids running them twice. |
+| 2026-11-27 | Room codes: 4 letters from A–Z minus I/O (24⁴ ≈ 330k). `POST /api/rooms` claims a code via DO RPC (`claim()`), retrying on collision. | Short enough to read out over the phone; the claim step means a code is never silently shared by two rooms, and sockets to unclaimed codes get 404. |
+| 2026-11-27 | Room logic lives in `apps/server/src/room.ts` as pure functions (`join`, `start`, `act`, `setConnected`, `stateFor`); `game-room.ts` is thin DO glue. | Unit-testable in plain Node without the Workers runtime. |
+| 2026-11-27 | New players may only join in the lobby; a seat is reclaimed by token at any time. `start` seats only currently-connected players. | No spectators in MVP; a player who closed their tab in the lobby shouldn't block starting. |
+| 2026-11-27 | Host is fixed to the first joiner for now. | Simple. Open issue for M7: if the host leaves for good, nobody can start a game. |
+| 2026-11-27 | `start.options` is accepted by the schema but not passed to `setup()` yet. | Unvalidated client input shouldn't reach game code; revisit when a game needs options (add an `optionsSchema`). |
+| 2026-11-27 | `chat` / `rematch` are parsed but answered with `NOT_IMPLEMENTED`. After a game is over, the host can `start` again. | They belong to M7; `start` after `over` already gives a rematch path. |
+| 2026-11-27 | `webSocketClose` explicitly calls `ws.close()`. | With the Hibernation API the DO must answer the client's close frame; otherwise clients wait ~10s for the close handshake. |
+| 2026-11-27 | E2E test (`apps/server/e2e/`) boots the Worker with Wrangler's `unstable_startWorker` and plays tic-tac-toe with two WebSocket clients; it runs as part of `pnpm test` (~1s). | Same local runtime as `wrangler dev` with no extra dependency. Its own tsconfig because it runs in Node, not Workers. |
+| 2026-11-27 | Server message types are plain TS types (no Zod); only client→server messages have schemas. | The server is trusted; CLAUDE.md requires validating inbound messages. |
+| 2026-11-27 | Added `GET /api/rooms/:code` (DO RPC `exists()`). The Room screen checks it before opening a socket. | Browsers hide WebSocket HTTP status codes, so a 404 on upgrade is indistinguishable from a network error; this gives a clear "Room not found". |
+| 2026-11-27 | Keep-alive: client sends raw `"ping"` every 25s; the DO answers via `setWebSocketAutoResponse` (no wake-up). Client force-reconnects after 60s of silence. | Mobile networks and proxies drop idle sockets silently; auto-response keeps hibernation free. |
+| 2026-11-27 | Reconnect: exponential backoff (500ms → 30s cap) with equal jitter, plus immediate retry on `online` / tab becoming visible. | Phones suspend background tabs; returning to the tab should reconnect at once. |
+| 2026-11-27 | Seat token in `localStorage` keyed by room code (per PLAN). Two tabs in the same browser profile are the same player. | Survives refresh and closing the tab. Testing two players locally needs a second profile / incognito. |
+| 2026-11-27 | `GameProps` adds `gamePlayers`, `players` and `canAct` to the planned `{ view, me, activePlayers, sendAction }`. | Games need names for display, and must disable controls while disconnected (intents aren't queued). |
+| 2026-11-27 | Intents sent while disconnected are dropped, not queued. | The server state may have moved on; the fresh snapshot after reconnect is the truth. |
+| 2026-11-27 | Design tokens in Tailwind v4 `@theme` (paper/ink/sun/berry/lake/leaf; `ui-rounded` display font). No web fonts. | Warm, legible, fast on phones; SF Pro Rounded on iOS with system fallbacks elsewhere. |
+| 2026-11-27 | Biome `css.parser.tailwindDirectives: true`. | Needed for Tailwind v4's `@theme`. |
+| 2026-11-27 | Deploy script is `pnpm run deploy` (CLAUDE.md updated). | Bare `pnpm deploy` is a pnpm built-in ("deploy a workspace package") and never runs our script. |
+| 2026-11-27 | Added `pnpm preview`: production web build served by `wrangler dev` alone on :8787. | Exercises the exact prod routing (static assets + SPA fallback + `run_worker_first`) locally before deploying. |
+| 2026-11-27 | Workers Logs enabled (`observability.enabled`). No `locationHint` for rooms. | Free-tier logs help debug family sessions. Without a hint, a DO is placed near whoever creates the room — fine for both Pune and Seattle hosts. |
+| 2026-11-27 | Did not deploy with `wrangler deploy --temporary` (anonymous preview account). | The app should live in the owner's Cloudflare account; that needs an interactive `wrangler login`. |
+| 2026-11-27 | Qwixx: `dice` is `null` before the first roll (PLAN sketch had it always set). Seat order decides the first roller. | No fake dice values on screen before anyone rolls; no randomness in setup. |
+| 2026-11-27 | Qwixx: a color-phase mark ends the turn at once; color-phase locks apply immediately; white-phase locks are queued in `pendingLocks` and applied when the last player submits. | Matches PLAN §2.2; several players can lock the same row on one white roll. |
+| 2026-11-27 | Qwixx: the end-of-game check runs only after the color phase, even if two rows were locked in the white phase. | PLAN: "after the current roll is fully resolved". |
+| 2026-11-27 | Qwixx exports pure helpers (`markProblem`, `whiteSum`, `colorSum`, `scoreSheet`, `ROW_NUMBERS`…) alongside the definition. | The UI needs them for highlighting and live scores; still validation-only on the client. |
+| 2026-11-27 | Game packages get no DOM/Node lib types (so no `structuredClone` in their tests). | Keeps "game rules are pure" enforced by the compiler. |
+| 2026-11-27 | Qwixx UI: tapping a highlighted cell *is* the move; the client derives each cell's action from `validate()` (`legalCells`). In the color phase, if both white dice give the same number, white die 0 is used. | No separate "pick a die" step on a small phone screen. |
+| 2026-11-27 | Qwixx: other players' sheets are collapsible `<details>` with name + live score; own sheet is full-size with 12-column grid (11 numbers + lock). | PLAN §2.2 layout; fits a 390px-wide iPhone in portrait. |
+| 2026-11-27 | Color-phase pass button warns "Pass and take a penalty (−5)" when the active player hasn't marked this turn. | Makes the penalty rule visible at the moment it matters. |
+| 2026-11-27 | UI test hooks: `data-sheet`, `data-locked`, `data-penalty` on the Qwixx sheet. | Lets the browser acceptance test recompute scores from what is rendered. |
+| 2026-11-27 | Chat is stored in the room (last 50) but does not bump `seq`; it's broadcast as separate `chat` messages and resent to a player after every `welcome`. | Chat isn't game state; history lets refreshed or late players catch up. |
+| 2026-11-27 | `rematch` = same game, all online players, seat order rotated so the player after the previous first player starts. In the UI, "Play again" sends `rematch` when the same game is selected, otherwise `start`. | Fair first-turn rotation without a separate screen. |
+| 2026-11-27 | New players may join whenever no game is in progress (lobby **or** after a game). | Lets a late family member join for the rematch. |
+| 2026-11-27 | Host handover is computed, not stored: `effectiveHost` = original host if online, else the first online player. `PublicRoom.hostId` reports the effective host. | Resolves the M2 open issue; the original host regains control on return. |
+| 2026-11-27 | New client message `skip` (host only) + optional `GameDefinition.skipAction(state, player)`. Qwixx: roll for an absent active player, otherwise pass (a skipped color phase still incurs the normal penalty). Tic-tac-toe has none. | Resolves the M5 gap: an offline player no longer stalls the white phase. Rules stay in the game package; the room stays game-agnostic. |
+| 2026-11-27 | Idle cleanup: every save pushes a DO alarm 24h out; when it fires with nobody connected, the room's storage is deleted (code becomes reusable). | PLAN M7. Alarm logic isn't covered by automated tests (can't fast-forward DO time locally). |
+| 2026-11-27 | Your-turn cue: `navigator.vibrate` on the transition to my turn (Android only; iOS Safari has no vibration API) and a flashing tab title while the tab is hidden. | No permissions or sounds needed. Not covered by automated browser tests (headless tabs are never "hidden"). |
+| 2026-11-27 | Socket closes immediately on the browser `offline` event; a "Connection lost — reconnecting…" banner shows whenever the socket isn't open. | Found in testing: without it the drop was only noticed by the 60s silence timeout. |
+| 2026-11-27 | Error toast moved to the top of the screen. | The chat button now occupies the bottom-right corner. |
+| 2026-11-28 | CI/CD: one GitHub Actions workflow, `check` (lint, typecheck, test incl. e2e, build, `wrangler deploy --dry-run`) on every PR/push, then `deploy` on master pushes only. | Same commands as local, so CI can't drift from CLAUDE.md; deploy only ever ships commits that passed. |
+| 2026-11-28 | Auto-deploy on every green push to master; no staging. | Family project, low risk; Cloudflare preview URLs don't support Workers with Durable Objects, and the e2e suite runs the real Worker in CI. |
+| 2026-11-28 | Cloudflare token is a GitHub `production` environment secret (Workers-edit template, one account); actions pinned to commit SHAs; Dependabot weekly for npm + actions. | Secret only visible to the deploy job; pinned SHAs can't be swapped under us; Dependabot PRs go through the same checks. |
+| 2026-11-28 | Deploy tags the Cloudflare version with the commit SHA and smoke-tests `/api/health`; rollback stays manual (`wrangler rollback`). *(Superseded 2026-12-10: automatic rollback.)* | Makes the live commit visible and rollback targetable without automating a risky step. |
 | 2026-12-07 | 5-3-2 (M16): game id `fivethreetwo`, package `@fg/game-five-three-two`, exactly 3 players, own card helpers (Aces high, 30-card pack) rather than importing Badam Saat's. | Games stay independent; the card id format ("SA", "H10") is the same, so the web can reuse Badam Saat's card faces. |
 | 2026-12-07 | 5-3-2 scores tricks − target per round (0 for making it exactly), open-ended like Badam Saat, highest total wins. | Pagat only counts tricks, which rewards whoever drew the 5 role more often. Relative-to-target is fair and matches the pulling idea. |
 | 2026-12-07 | 5-3-2 pulls happen after trumps are named and the rest of the cards dealt. The victim's hand is shuffled into a secret `faceDown` order when each pull starts; the taker sends `take{index}`. | A real blind pick that's still deterministic inside `apply()`; nobody (not even the victim) learns the order. |
@@ -335,3 +288,4 @@ Prompted by a real game: a player couldn't cross off a number, and nobody could 
 | 2026-12-10 | **knip** (a root dev dependency) runs last in `pnpm lint`, with no config file: it fails on an unused export, file or dependency. Adding it removed `export` from 24 names (22 values, 2 types) that only their own file used; none was dead code. | Exports nobody imports make a file look like shared API when it isn't, and hide what's really used. With nothing flagged today, no baseline is needed. Zero config works because knip reads the pnpm workspaces and Vite, Vitest, Wrangler and Playwright entry points itself. |
 | 2026-12-10 | Production deploy rolls itself back: it records the live version first, and if the migrations or smoke test fail after `wrangler deploy`, runs `wrangler rollback <that version>`. The job still fails. | Staging's browser tests catch most problems, so a failure here is rare, but it shouldn't leave the family on a broken site until someone notices. Only code and assets go back, not D1 or Durable Object data, so saved-state changes must stay backward compatible (already required). |
 | 2026-12-10 | Every PR merges itself once `check` and the browser tests pass (`automerge` job, `--delete-branch`), then starts the staging → production run. Drafts wait, forks never merge, Dependabot keeps its own rules. Browser tests now run on every PR, not just Dependabot's. The repo's delete-branch-on-merge setting is on for hand merges. | Asked for: PRs are reviewed before they're opened, and waiting for a person to press Merge only delays the deploy. Built-in auto-merge needs GitHub Pro on a private repo. With no one looking at merge time, the browser tests move before the merge, as they already had for Dependabot; staging's run still guards production. |
+| 2026-12-10 | Docs pruned. PLAN.md keeps the goals, the game specs (renumbered §2, code comments updated) and only open milestones: a milestone is deleted once done (usually one or two PRs), with its design changes in ARCHITECTURE.md and its reasons here. The original design sections (layout, engine interface, protocol, server, web) are gone. DECISIONS.md drops the M0–M7 build summaries. LEARNING, TESTING and ARCHITECTURE stay. | CLAUDE.md has PLAN.md read before any work, and two-thirds of it was finished-milestone detail or design notes the code had moved past (wrong message list, `idFromName`, 4–5 letter codes). A plan is only useful until it's built; after that the code, ARCHITECTURE.md and this log are the reference, and git history keeps every word. |

@@ -14,7 +14,7 @@ import { z } from "zod";
 // time, long after both modules have finished loading.
 import { badamBot } from "./bot";
 
-// Badam Saat (Sevens) — rules in docs/PLAN.md §8.3. You must play if you can; you pass only
+// Badam Saat (Sevens) — rules in docs/PLAN.md §2.3. You must play if you can; you pass only
 // when nothing in your hand fits. Hidden information that viewFor() must never leak:
 // other players' hands and the removed card.
 

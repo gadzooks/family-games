@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Online multiplayer board games for family play (players in Pune, India and Seattle, USA).
-Games: **Qwixx**, **Badam Saat** (in progress), and **tic-tac-toe** (the warm-up that proved the architecture).
+Games: **Qwixx**, **Badam Saat**, **5-3-2**, **Mendicot**, **Saripat**, **Connect 5**, and **tic-tac-toe** (the warm-up that proved the architecture).
 
 Full spec and milestones: **`docs/PLAN.md`** — read it before starting any work.
 High-level architecture (packages, data flow, DO glue, adding a game): **`docs/ARCHITECTURE.md`**.
@@ -37,7 +37,7 @@ Test strategy (what each kind of test owns, browser-test rules): **`docs/TESTING
 4. **Full-state sync.** Server sends the full per-player view plus a monotonically increasing `seq` on every change. No diffs. The client keeps only snapshots newer than the one it holds.
 5. All inbound messages are parsed with the Zod schemas in `packages/protocol`. Reject anything that fails.
 
-## Design rules (from the M36–M41 architecture review)
+## Design rules (from the 2026-12-10 architecture review)
 
 These are the habits that let the code drift before. The ones marked (enforced) are checked by `apps/server/e2e/architecture.test.ts`, or by jscpd in `pnpm lint` for copies.
 

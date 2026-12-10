@@ -16,7 +16,7 @@ import { z } from "zod";
 // time, long after both modules have finished loading.
 import { mendiBot } from "./bot";
 
-// Mendicot / Dehla Pakad: 4 players in 2 teams, catch the tens — rules in docs/PLAN.md §8.5.
+// Mendicot / Dehla Pakad: 4 players in 2 teams, catch the tens — rules in docs/PLAN.md §2.5.
 // Hidden information viewFor() must never leak: other players' hands, and the last 8 cards
 // of each hand while trumps are chosen. Everything on the table (tricks, the centre pile)
 // was played face up, so it is public.

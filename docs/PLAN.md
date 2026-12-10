@@ -1,180 +1,25 @@
-# PLAN.md — Family Board Games (Qwixx, Badam Saat)
+# PLAN.md — Family Board Games
 
 ## 1. Goals
 
-- Play **Qwixx** online with family (2–5 players) across India and the US, in a phone or desktop browser.
+- Play board and card games online with family (Pune, India and Seattle, USA), in a phone or desktop browser: tic-tac-toe, Qwixx, Badam Saat, 5-3-2, Mendicot, Saripat and Connect 5.
 - Learn: WebSockets, Cloudflare Workers + Durable Objects, and later iOS via Expo.
 - Stay on free tiers (Cloudflare Workers Free plan).
-- Design a small, reusable **game framework** so new games are just a rules module + a UI component.
+- A small, reusable **game framework**, so a new game is a rules package + a UI folder.
 
-Non-goals for MVP: accounts/login, matchmaking, persistence of finished games. (Computer players came later: M8; family profiles and a leaderboard: M35.)
+How the code fits together is in [`ARCHITECTURE.md`](ARCHITECTURE.md), the reasons behind each choice in [`DECISIONS.md`](DECISIONS.md), and the test strategy in [`TESTING.md`](TESTING.md). The original design notes (wire protocol, engine interface, repo layout) were dropped from this file on 2026-12-10, since the code and ARCHITECTURE.md are now the reference; they're in git history.
 
-## 2. Architecture overview
+## 2. Games
 
-```
- Browser (React)  ──WebSocket──►  Worker (Hono router)
-                                      │  /api/rooms        (POST: create room)
-                                      │  /api/rooms/:code/ws  (upgrade → forward to DO)
-                                      ▼
-                              GameRoom Durable Object  (one per room code)
-                                - holds RoomState (seats, game state, seq, chat)
-                                - accepts WebSockets via Hibernation API
-                                - validates + applies actions via GameDefinition
-                                - persists RoomState to DO storage after each change
-                                - broadcasts per-player views
-```
+The rules each game package implements, with its required tests. Code comments point here (`PLAN.md §2.x`).
 
-- Room code: 4–5 uppercase letters, no ambiguous characters (no I, O, 0, 1). The DO id is `env.ROOM.idFromName(code)`.
-- Latency: Seattle↔Pune RTT is ~200–300 ms no matter what; fine for turn-based play. Optionally pass `locationHint: "apac"` when getting the DO stub so the room lives near the majority of players.
-- The web app is built by Vite and served as **static assets by the same Worker** (`assets` in `wrangler.jsonc`), so it's one deploy and the WebSocket is same-origin.
-
-## 3. Repo layout
-
-```
-.
-├─ apps/
-│  ├─ server/                 # Cloudflare Worker + GameRoom Durable Object
-│  │  ├─ src/index.ts         # Hono app, routes, DO export
-│  │  ├─ src/game-room.ts     # Durable Object class
-│  │  └─ wrangler.jsonc
-│  └─ web/                    # React + Vite
-│     ├─ src/net/socket.ts    # reconnecting WS client
-│     ├─ src/store/room.ts    # Zustand store
-│     ├─ src/routes/          # Home (create/join), Room
-│     └─ src/games/           # per-game React components (tictactoe, qwixx)
-├─ packages/
-│  ├─ engine/                 # GameDefinition, ctx, helpers (pure TS)
-│  ├─ protocol/               # message types + Zod schemas
-│  └─ games/
-│     ├─ tictactoe/
-│     ├─ qwixx/
-│     ├─ badam-saat/
-│     └─ registry.ts          # { tictactoe, qwixx, badamSaat } keyed by gameId
-├─ docs/ (PLAN.md, ARCHITECTURE.md, DECISIONS.md)
-├─ CLAUDE.md
-├─ biome.json
-├─ pnpm-workspace.yaml
-├─ turbo.json
-└─ tsconfig.base.json
-```
-
-Package names: `@fg/engine`, `@fg/protocol`, `@fg/game-tictactoe`, `@fg/game-qwixx`, `@fg/games` (registry), `@fg/server`, `@fg/web`.
-
-## 4. Engine interface (`packages/engine`)
-
-Designed around Qwixx: **several players may act at once**, games have **phases**, and some need **randomness**.
-
-```ts
-export type PlayerId = string;
-
-export interface GameCtx {
-  /** Uniform float in [0, 1). Server supplies crypto-backed RNG; tests supply a seeded one. */
-  random(): number;
-  /** Epoch ms. */
-  now: number;
-}
-
-export interface GameResult {
-  over: boolean;
-  /** Final ranking or winners, present when over. */
-  winners?: PlayerId[];
-  scores?: Record<PlayerId, number>;
-}
-
-export interface GameDefinition<State, Action, View = State, Options = unknown> {
-  id: string;                     // "tictactoe" | "qwixx"
-  name: string;
-  minPlayers: number;
-  maxPlayers: number;
-
-  setup(players: PlayerId[], ctx: GameCtx, options?: Options): State;
-
-  /** Players allowed to act right now (may be several — Qwixx white-sum phase). */
-  activePlayers(state: State): PlayerId[];
-
-  /** null if legal, otherwise a human-readable reason. Must be pure. */
-  validate(state: State, action: Action, by: PlayerId): string | null;
-
-  /** Pure reducer. Only called after validate() returned null. */
-  apply(state: State, action: Action, by: PlayerId, ctx: GameCtx): State;
-
-  /** What a given player is allowed to see (hide secret info here). */
-  viewFor(state: State, player: PlayerId): View;
-
-  result(state: State): GameResult;
-
-  /** Zod schema for this game's actions — server validates the shape before calling validate(). */
-  actionSchema: import("zod").ZodType<Action>;
-}
-```
-
-Helpers to include: `createSeededRandom(seed)` for tests, `rollDie(ctx, sides = 6)`, `shuffle(items, random)` (M9).
-
-Optional hooks added later: `skipAction` (M7), `bot` (M8), `openInformation`, and `allowSpectators?: boolean` (M9, default true). When `allowSpectators` is false, nobody may join or watch while that game is in progress.
-
-## 5. Wire protocol (`packages/protocol`)
-
-All messages are JSON with a `type` field. Every inbound message is Zod-validated.
-
-Client → server:
-
-| type     | payload                                  | notes |
-|----------|------------------------------------------|-------|
-| `hello`  | `{ name: string, token?: string }`       | first message after connect; `token` reclaims a seat |
-| `start`  | `{ gameId: string, options?: unknown }`  | host only, in lobby |
-| `action` | `{ action: unknown }`                    | validated with the game's `actionSchema` |
-| `chat`   | `{ text: string }`                       | max 300 chars (milestone 7) |
-| `rematch`| `{}`                                     | host only, after game over |
-| `addBot` | `{}`                                     | host only, between games (M8) |
-| `removeBot` | `{ playerId }`                        | host only, between games (M8) |
-| `setBotLevel` | `{ level: "easy" \| "medium" \| "hard" }` | host only, between games; one level for every bot in the room (M8) |
-| `setPace` | `{ fast: boolean }` | a seated person's own "fast computers" preference; bots hurry only when every person seated has it on |
-| `hurry` | `{}` | Space bar: the bot that's thinking moves now. Ignored unless the sender is the only person seated |
-
-Server → client:
-
-| type       | payload | notes |
-|------------|---------|-------|
-| `welcome`  | `{ playerId, token, roomCode }` | client stores `token` in localStorage keyed by room code |
-| `state`    | `{ seq, room: { code, hostId, players: [{id,name,connected}] , status: "lobby" \| "playing" \| "over" }, gameId?, view?, activePlayers?, result? }` | full snapshot every time |
-| `error`    | `{ code, message }` | e.g. `ILLEGAL_ACTION`, `NOT_HOST`, `ROOM_FULL` |
-| `chat`     | `{ from, text, at }` | |
-
-Reconnect rule: on reconnect the client sends `hello` with its token; server re-binds the seat and sends a fresh `state`. Because every `state` is a full snapshot, no replay is needed.
-
-## 6. Server (`apps/server`)
-
-- **Hono routes**
-  - `POST /api/rooms` → generate code, return `{ code }`.
-  - `GET /api/rooms/:code/ws` → require `Upgrade: websocket`, forward the request to the DO stub.
-  - Everything else → static assets (the built web app), with SPA fallback to `index.html`.
-- **GameRoom Durable Object**
-  - Use `this.ctx.acceptWebSocket(ws)` (Hibernation API), handle `webSocketMessage`, `webSocketClose`, `webSocketError`.
-  - Store `{ playerId }` per socket with `ws.serializeAttachment()` so it survives hibernation.
-  - Persist `RoomState` with `this.ctx.storage.put("room", state)` after every change; load in the constructor via `this.ctx.blockConcurrencyWhile`.
-  - On `action`: parse with protocol schema → parse `action` with game's `actionSchema` → `validate` → `apply` (with crypto-backed `ctx.random`) → `seq++` → persist → broadcast `viewFor` to each socket.
-  - Mark players `connected: false` on close; keep their seat.
-  - Optional: a DO alarm deletes room storage after 24h idle.
-- `wrangler.jsonc` needs: the DO binding (`ROOM` → `GameRoom`), a migration with `new_sqlite_classes: ["GameRoom"]` (required for Free plan), and `assets: { directory: "../web/dist", not_found_handling: "single-page-application" }`.
-
-## 7. Web (`apps/web`)
-
-- Routes: `/` (enter name, Create room / Join with code), `/room/:code`.
-- `socket.ts`: connect to `/api/rooms/:code/ws` (same origin; in dev, Vite proxies `/api` to wrangler dev on 8787 with `ws: true`), auto-reconnect with exponential backoff + jitter, send `hello` with stored token on every (re)connect.
-- Zustand store holds last `state` message, connection status, chat log, last error.
-- Room screen: player list with connected dots, host-only "Start game" (choose game), the game component, error toast, (later) chat panel.
-- Game components get `{ view, me, activePlayers, sendAction }` props — they never touch the socket directly.
-- Mobile-first layout; must be usable on an iPhone in portrait. Add a basic PWA manifest.
-
-## 8. Games
-
-### 8.1 Tic-tac-toe (architecture smoke test)
+### 2.1 Tic-tac-toe (architecture smoke test)
 
 - 2 players. State: `board: (PlayerId | null)[9]`, `turn: PlayerId`, `winner`, `draw`.
 - Action: `{ type: "place", cell: 0..8 }`.
 - Tests: legal move, occupied cell, wrong turn, win rows/cols/diagonals, draw.
 
-### 8.2 Qwixx (2–5 players)
+### 2.2 Qwixx (2–5 players)
 
 **Components**
 - Dice: 2 white (W1, W2), red, yellow, green, blue.
@@ -239,7 +84,7 @@ interface QwixxState {
 - Clear "Waiting for: Asha, Ravi…" indicator during the white phase.
 - Pass button for each phase; end-of-game score table.
 
-### 8.3 Badam Saat (3–4 players)
+### 2.3 Badam Saat (3–4 players)
 
 Sevens with house rules. The game has hidden hands and **no spectators**, and allows 1–3 computer players.
 
@@ -305,7 +150,7 @@ interface BadamState {
 - Pass shows only when nothing in your hand fits.
 - A round summary shows the revealed hands and running totals.
 
-### 8.4 5-3-2 (exactly 3 players, trick-taking with targets)
+### 2.4 5-3-2 (exactly 3 players, trick-taking with targets)
 
 Also called Teen-Do-Paanch. Rules from pagat.com ("3-2-5"), with family choices noted. Hidden hands, so **no spectators**; 1–2 computer players allowed.
 
@@ -350,7 +195,7 @@ interface FiveState {
 - Pulling: a full-width panel that says in plain words what's happening ("You won 2 extra — pick 2 cards from Ravi"), face-down cards to tap, then "Give one back" with only the allowed cards lit.
 - Same patterns as Badam Saat: fanned hand with legal cards lifted, double-tap to play, one-line action bar, bottom dock, score card pop-up.
 
-### 8.5 Mendicot / Dehla Pakad (4 players in 2 teams)
+### 2.5 Mendicot / Dehla Pakad (4 players in 2 teams)
 
 Rules from pagat.com ("Dehla Pakad"), with family choices noted. Hidden hands, so **no spectators**; 1–3 computer players allowed.
 
@@ -386,7 +231,7 @@ interface MendiState {
 
 **UI** (phones, older players) — your partner across the felt, opponents left and right; the trick in the middle and the centre pile in the corner showing how many tricks and **which tens** are in it, with a 🔥 on whoever won the last trick ("takes the pile if they win again" in the action bar). The dock has one panel per team: its players, tens caught this hand out of the tens it needs ("1/3 tens"), and Kots. It leaves room at the sides for the room's reactions and chat buttons, so 📋 Scores sits on the felt header. Same patterns as 5-3-2: trump badge, trump picker on the felt, fanned hand with legal cards lifted, double-tap, one-line action bar, hand summary in place of the felt, score card. Banners only for a pile taken with tens in it, a Kot, and the winner.
 
-### 8.6 Saripat / Chausar (2–4 players, race game on a cross-shaped board)
+### 2.6 Saripat / Chausar (2–4 players, race game on a cross-shaped board)
 
 Rules from the Kokankanya Saripat set (kokankanya.com/product/saripat), which describes it as "similar to modern day ludo, with some changes in the rules". Where the page is silent we follow Ludo; family choices are noted. Nothing is hidden, so spectators are welcome and "view as" works.
 
@@ -423,7 +268,7 @@ interface SariState {
 
 **Required unit tests** — board geometry (68-square loop, 12 safe squares, each arm's path ends in the centre, entry squares); entering on a double six only (and on any 6 with Quick start); moving by each die, either order, same token twice; exact count to home; captures send tokens back, never on safe squares or home columns, own tokens stack; a lost die and an automatic pass; Must capture sends an uncaptured token round again; partners don't capture each other, a finished player moves their partner's tokens, the team wins together; options rejected when invalid; views are the same for everyone; no mutation.
 
-### 8.7 Connect 5 (2, 3, 4 or 6 players; teams when 4 or 6)
+### 2.7 Connect 5 (2, 3, 4 or 6 players; teams when 4 or 6)
 
 A card-driven board game: play a card, cover one of its two spaces on the board, race to make lines of five. Rules from the family's description; the board layout is our own. Hidden hands, so **no spectators**.
 
@@ -463,135 +308,16 @@ interface C5State {
 
 **UI** (phones, older players) — the 10×10 board looks like the printed sheet (white paper, black grid lines, rank top-left and suit bottom-right, poker-chip corners, "One-eyed Jacks remove" / "Two-eyed Jacks are wild" printed above and below); chips are poker chips chips in team colours, finished lines outlined. The fanned hand below: tap a card to light its spaces (both twins, any open space for a wild Jack, removable chips for a one-eyed Jack), then tap a lit space, or double-tap. A dead card shows a "Swap" tag. The dock shows each team with its lines out of the target and whose turn it is.
 
-## 9. Milestones
+## 3. Milestones
 
-Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and a short summary. Stop after each one for review.
+Work one milestone at a time. Each ends with `pnpm lint && pnpm typecheck && pnpm test` passing and a short summary; stop after each one for review (the `finish-milestone` skill).
 
-- **M0 — Scaffold.** pnpm workspace, Turborepo, Biome, base tsconfig, empty packages/apps wired together, `pnpm dev` runs wrangler dev + Vite. README with setup steps.
-  *Accept:* `pnpm dev` serves a "hello" page that calls a `/api/health` route.
-- **M1 — Engine + tic-tac-toe rules.** `@fg/engine` interface + helpers, `@fg/game-tictactoe` with tests, registry.
-  *Accept:* tests green.
-- **M2 — Protocol + GameRoom DO.** Zod schemas, room create route, WebSocket upgrade, hello/welcome, lobby, start, action, broadcast, persistence, reconnect via token.
-  *Accept:* a Vitest (or script) using two WebSocket clients against `wrangler dev` plays a full tic-tac-toe game.
-- **M3 — Web client.** Home + Room screens, reconnecting socket, Zustand store, tic-tac-toe UI.
-  *Accept:* two browser tabs (one incognito) play tic-tac-toe; refreshing a tab rejoins the same seat.
-- **M4 — Deploy.** `pnpm deploy` to Cloudflare (Workers Free plan), web served as static assets.
-  *Accept:* play tic-tac-toe between a laptop and a phone on the public URL.
-- **M5 — Qwixx rules.** `@fg/game-qwixx` with the full test list above.
-  *Accept:* tests green; no UI yet.
-- **M6 — Qwixx UI.** As described in 8.2.
-  *Accept:* a 3-tab local game plays to completion with correct scores.
-- **M7 — Polish.** Chat, rematch, "your turn" cue (title flash/vibration), connection indicator, room idle cleanup alarm.
-- **M8 — Computer players.** Host adds 1–4 bots in the lobby (any mix with humans), one difficulty per room (Easy / Medium / Hard). Qwixx only, through the optional `GameDefinition.bot` hook; the server moves bots from the Durable Object alarm, with a short "thinking" pause plus time for the dice animation.
-  *Accept:* solo vs 4 Hard bots plays to the end; bots-only simulations of every level always move legally; Hard outscores Medium outscores Easy on average.
-- **M9 — Badam Saat rules.**
-  - `@fg/engine` gets `shuffle` and `allowSpectators`.
-  - `@fg/game-badam-saat` with the 8.3 test list, registered in the registry.
-  - The room refuses mid-game joiners and spectators (`NO_SPECTATORS`) for games with `allowSpectators: false`.
-  *Accept:* tests green; no UI yet.
-- **M10 — Badam Saat UI.** As described in 8.3, with "How to play" cards and a Playwright test (3 phones).
-  *Accept:* a 3-player local game plays a full round. Calls, gifts and the round summary work, and a 4th joiner mid-game is refused.
-- **M11 — Badam Saat computer players.** Easy, Medium and Hard bots that use only public information plus their own hand. The lobby keeps 3–4 seats (1–3 bots).
-  *Accept:* bots-only simulations always move legally and finish 7 rounds. Hard beats Medium beats Easy on average, and a Hard bot catches a deliberate hold-back.
-- **M12 — Badam Saat double-tap.** Double-tap a glowing card in your hand to play it at once, skipping the confirm bar (and double-tap to give a card when you owe one). Double-tap a glowing slot on the table to play the card that fits there, if you hold it. A single tap still selects and confirms as before. Double-tap is detected in code (two taps on the same card within ~400 ms), since iOS doesn't reliably fire `dblclick`, and the cards use `touch-action: manipulation` so the second tap doesn't zoom.
-  *Accept:* unit tests for the double-tap helper; Playwright opens the round by double-tapping 7♥.
-- **M13 — Badam Saat big-card table.** For older players: bigger cards, less text.
-  - Each suit lane shows the 7 on its own in the middle, with 6, 5, 4… stacked on its left and 8, 9, 10… stacked on its right. Only the end card of each stack shows in full (with the edges of the cards beneath and its player dot), so the cards can be much bigger. A glowing slot marks the next card on each side.
-  - Tapping a stack opens it to show every card in it, so buried cards can still be called.
-  - The seat cards with names go. Opponents show as small coloured discs with a card count and a ring on whoever is on turn. The recent-moves list shrinks to one line.
-  *Accept:* a 3-phone Playwright game opens a lane, sees the stacks, and calls a card from an opened stack.
-- **M14 — Badam Saat open-ended scoring and score card.**
-  - The first player to empty their hand wins the round and scores 0. Everyone else scores, for each card left, how far it is from 7 (7 = 0, 6/8 = 1 … A/K = 6).
-  - There's no fixed number of rounds. After each round, players deal the next one or anyone taps **End game**. Lowest total wins; ties share the win.
-  - A **Scores** button on the table opens a score card pop-up (round by round, with totals) at any time. It opens by itself at the end of each round.
-  *Accept:* unit tests for the new points, open-ended rounds and `finish`; bots-only simulations still move legally.
-- **M15 — Badam Saat one-screen phone layout.** On a phone the table, the action bar and your hand all fit on one screen during play.
-  - The players and the Scores button move to a dock along the bottom, between the reactions and chat buttons. It shows each player's colour disc and cards left, and the player the game is waiting on is lifted and ringed.
-  - Your hand is one fan, as you'd hold it, with suits ordered ♠ ♥ ♣ ♦ so black and red alternate. On your turn playable cards lift out of the fan and glow, and the rest dim slightly. Otherwise the whole hand rests greyed out.
-  - The action bar is one fixed-height line during play. Table cards size themselves from the screen height.
-  *Accept:* on an iPhone 13 screen (390×664) table, action bar and hand are all visible without scrolling; browser tests double-tap cards in the fan.
-- **M16 — 5-3-2 rules.** `@fg/game-five-three-two` with the 8.4 test list, registered as `fivethreetwo`, `allowSpectators: false`.
-  *Accept:* tests green; no UI yet.
-- **M17 — 5-3-2 computer players.** Easy, Medium and Hard bots (trump choice, pulls, give-backs, card play) using only their own view; the lobby seats 1–2 bots with 3 players.
-  *Accept:* bots-only simulations always move legally through pulls and many rounds; Hard beats Medium beats Easy on average.
-- **M18 — 5-3-2 table UI.** As in 8.4: one phone screen during play (table, action bar, hand, dock), trump picker, trick area, pulling panel, round summary and score card.
-  *Accept:* a game against 2 bots plays several rounds with pulls in a phone-sized browser.
-- **M19 — 5-3-2 how to play + browser test.** A short illustrated "How to play" walkthrough and a Playwright test with 3 phones (trump choice, a played trick, spectators refused).
-  *Accept:* `pnpm test:browser` passes.
-- **M20 — Mendicot rules.** `@fg/game-mendicot` with the 8.5 test list, registered as `mendicot`, `allowSpectators: false`.
-  *Accept:* tests green; no UI yet.
-- **M21 — Mendicot computer players.** Easy, Medium and Hard bots that play with their partner (don't overtake a winning partner, feed tens to a partner who's winning, fight for a pile full of tens).
-  *Accept:* bots-only simulations always move legally; Hard teams beat Medium teams beat Easy teams on average.
-- **M22 — Mendicot table UI.** As in 8.5, on one phone screen during play.
-  *Accept:* a game with 3 bots plays several hands in a phone-sized browser.
-- **M23 — Mendicot how to play + browser test.** Walkthrough cards and a Playwright test with 4 phones (trumps, a trick, spectators refused) plus a vs-bots run.
-  *Accept:* `pnpm test:browser` passes.
-- **M24 — Game options + Saripat rules.**
-  - `GameDefinition.optionsSchema` (optional Zod schema): the room parses the `start` message's `options` with it (`BAD_OPTIONS` when they don't fit), passes them to `setup()` and keeps them for rematches. Games without a schema still ignore options.
-  - `@fg/game-saripat` with the 8.6 test list, registered as `saripat`.
-  *Accept:* tests green; no UI yet.
-- **M25 — Saripat computer players.** Easy (random legal move), Medium (capture > enter > reach safety or home > advance the token furthest back), Hard (scores each move by progress, captures, and the danger of ending within reach of an opponent).
-  *Accept:* bots-only simulations always move legally and finish, with and without each option; Hard beats Medium beats Easy on average.
-- **M26 — Saripat board UI.** The cross board drawn from the rules' geometry (turned so your arm is at the bottom), ✕ safe squares, tokens with stacking counts, two dice with the roll animation, legal moves lit: tap a token, then a die (or tap a lit square). Lobby option toggles (Quick start, Must capture, Partners) for games with options.
-  *Accept:* a game against 3 bots plays to the end in a phone-sized browser.
-- **M27 — Saripat how to play + browser test.** Walkthrough cards and a Playwright test (enter, capture, home).
-  *Accept:* `pnpm test:browser` passes.
-- **M28 — 5-3-2 Hard looks ahead.** Hard guesses the hidden cards many times (consistent with what's been seen, including suits someone has shown they're out of), plays each candidate card out to the end of the hand with Medium's rules, and picks the best on average, counting tricks against each player's target.
-  *Accept:* Hard clearly beats two Mediums over many simulated matches (it only just does today: +0.8 against −0.4 a match).
-- **M29 — Quicker play for players who know the games.**
-  - **Quick play** (Settings): one tap plays (no Confirm), dice roll themselves, and when there's only one thing you can do (pass when nothing fits, the only card or move) it's done for you. The Undo bar still follows Undo time.
-  - **Keyboard shortcuts**: ← → pick, Enter play, R roll, P pass, 1/2 die, U undo, Space send now; H shows them.
-  - **Home**: game tiles come alive on hover (cards shuffle, dice roll, tokens hop); "Back to Qwixx" instead of "Back to room KQRT"; "Play now" asks Easy / Medium / Hard first.
-  - **5-3-2**: the round's last trick stays 4.5 s with each player's result over the felt and "Deal round N" already in the action bar; the score card no longer pops up after each round. The hand is always ♠ ♥ ♣ ♦ with trumps marked (blue border, ★). Each trick card sits toward the player who played it, overlapping in playing order, the first marked "Led"; a cut (trump on another suit) flashes gold. Picking trumps asks "Make ♥ trumps?" first. **Rule:** a trump may only be led by the player who chose trumps, once someone has cut, or by a player with nothing but trumps. (Later: also by anyone once the player who chose trumps has played a trump.)
-  - **Qwixx**: every player's score (yours first) in one Scores list under your sheet, for easy comparison.
-  *Accept:* lint, typecheck, unit tests and `pnpm test:browser` pass (new `quick-play.browser.ts`).
-- **M30 — Connect 5 rules.** `GameDefinition.playerCounts` (the room refuses other table sizes with `WRONG_PLAYER_COUNT`); `@fg/game-connect-five` with the 8.7 test list, registered as `connectfive`, `allowSpectators: false`.
-  *Accept:* tests green; no UI yet.
-- **M31 — Connect 5 computer players.** Easy: a random legal move. Medium: scores each space by the 5-windows through it, its own (to build) and every opponent's (to block); swaps a dead card first, keeps two-eyed Jacks for making or stopping a line, uses a one-eyed Jack only on a chip in an opponent's four. Hard: Medium's board sense plus its hand (windows whose empty spaces it holds cards for are worth more; a four it can finish next turn, more so two) and card counting from the face-up discards (how likely an opponent can cover a space or lift a chip, so a four they can't finish is less urgent to block). The view gains `discard` (every card played since the last reshuffle; all were seen face up).
-  *Accept:* bots-only simulations always move legally and finish for 2/3/4/6 players; Hard beats Medium beats Easy on average.
-- **M32 — Connect 5 board UI.** As in 8.7, on one phone screen; the lobby respects `playerCounts`; a picture panel in `games/art.tsx`.
-  *Accept:* a game against 3 bots plays to the end in a phone-sized browser.
-- **M33 — Connect 5 how to play + browser test.** Walkthrough cards, keyboard shortcuts, a Playwright test with 2 phones (a play, a wild Jack, a removal, spectators refused). *Done:* four rule cards (cards to chips, five in a row, the Jacks, teams and dead cards) with looping demos. The browser tests cover 2 phones taking turns with spectators refused, 5 players not being able to start, a team game against 3 computers played to a win on a phone screen with no scrolling (it uses a wild or one-eyed Jack whenever one is dealt), and the first-time rules dialog.
-  *Accept:* `pnpm test:browser` passes.
-- **M34 — Game-start shows + score pop-up after every round.**
-  - Every multi-round game (Badam Saat, 5-3-2, Mendicot) pops the score card up at the end of each round or hand; 5-3-2 waits for the last trick to finish showing (or a tap). Reloads don't re-pop it.
-  - A new game (from the lobby, Play again, or another game after one ends) opens with a ~3 s show over the screen, picked at random for the kind of game: card games get a riffle, a fan that flips face up, a shell game, a fountain, a card tornado or a collapsing house of cards; dice games a dice throw, a rattled cup or a 3-2-1 die countdown; every game can also get a rocket countdown, a slot machine or a spotlight drumroll. It ends with the game's name and a family tagline. Never on a new round, a reload or a late join. Everyone at the table sees the same show. It never blocks a tap. ⚙ Settings → Game intros turns it off; reduced motion skips it.
-  *Accept:* unit tests for when a show plays and which; browser tests see the same show on two phones and none after a reload, and the score card pops up after a 5-3-2 round and a Mendicot hand.
-- **M35 — Family profiles and scores.**
-  - **Who's playing?** on the home page: tap your name and type your 4-digit PIN, or add yourself (your name, then a new PIN typed twice). The device stays signed in (`fg:session`). Just typing a name still plays as a guest, as before.
-  - The first profile ever made is the **admin**: on the Scores page they can reset anyone's forgotten PIN (that person's devices are signed out and their next sign-in sets a new PIN).
-  - `hello` carries the session; the room seats you under your profile's name, and the same profile on another phone takes back its own seat.
-  - When a game ends (`playing → over`), each signed-in person seated gets a result row (won, score, table size, computers and their level) in **Cloudflare D1**. Guests, computers, restarts and abandoned games aren't recorded.
-  - **Scores** page (`/scores`): wins, games played and win % per person, for each game or all games, "With family" and "Vs computers" kept apart. **Keep my scores private** leaves you off everyone else's board; you still see your own row.
-  *Accept:* room tests for profile seats and game records; protocol e2e for profiles, PINs, admin reset, privacy and a real game reaching the board; component tests for the picker, home and scores page.
-- **Architecture review (2026-12-10).** Guardrails landed first: `apps/server/e2e/architecture.test.ts` checks CLAUDE.md's rules from the source (pure packages, registry-only game imports, registry ↔ packages), and project skills live in `.claude/skills/` (`add-game`, `finish-milestone`, `persisted-state-change`). M36–M41 are the refactor backlog from that review, one at a time like any milestone. None changes what the family sees, except the fixes called out.
-- **M36 — Room robustness.**
-  - A game that throws can't brick a room: `commit()` builds every socket's `stateFor` *before* saving, and the room catches exceptions from game hooks in `act`/`botStep`/`skip`, answering with an `INTERNAL` error.
-  - Dispatch moves into a pure `handle(room, by, msg, deps)` in `room.ts`. The DO's nine identical `isError ? send : commit` arms become one; `hurry`, `react` and `chat` stay in the DO.
-  - Qwixx's dice wait moves into `qwixx.botPauseMs`; `freshRoll`/`AFTER_ROLL_MS` leave `game-room.ts`, so the server no longer looks at any game's state shape.
-  - `skip()` reuses `act`'s validate/apply path; `@fg/protocol` takes `BOT_LEVELS` from `@fg/engine` instead of mirroring it.
-  *Accept:* room tests for a throwing `apply`/`viewFor` (room unchanged, error returned) and for `handle` per message type; Qwixx bot pacing unchanged in the protocol e2e.
-  *Done:* as planned. Saripat also kept `dice` at the top of its state, so the old server-side sniff paced it too; it gets the same `botPauseMs` so nothing changes for players. A throwing `viewFor` is caught by the DO (snapshots built before saving) rather than in `room.ts`.
-- **M37 — Saved-state versioning.** `RoomState.v` and a `loadRoom()` that upgrades older saves on load, so `spectators`, `chat` and `botLevel` become required and the `?? []` defaults go. Optional `GameDefinition.stateVersion`: a saved game with another version goes back to the lobby (with a message) instead of meeting rules it doesn't fit.
-  *Accept:* room tests load a v0 room and a game saved under an older `stateVersion`.
-  *Done:* as planned. No message is shown when a game is sent back to the lobby (the room simply is in the lobby when people reconnect after the deploy); a game that no longer exists is treated the same way.
-- **M38 — `@fg/cards`.** One pure package for `Suit`, `Card`, `suitOf`, `rankOf` (rank order as a parameter), deck building, `cardSchema` and hand sorting, used by Badam Saat, 5-3-2, Mendicot, Connect 5 and `apps/web/src/games/shared/cards.tsx`.
-  *Accept:* no game package defines its own `suitOf` or copies card plumbing (suit list, deck building, card regex, sort); a game's `rankOf` is one line naming its rank order, and a game keeps its own `SUITS` only where its deck order depends on it; every game's tests unchanged and green.
-  *Done:* each game now only names its own choices in one line each: `rankOf = rankValue(RANKS, 7)` and the like. Connect 5 keeps its own `SUITS` order (S, H, C, D), because that order decides its deck and so every seeded deal. Games re-export `Card`, `Suit`, `SUITS` and `suitOf`, so the web's imports didn't change. Before and after, every game's deck, sort, ranks and card schema were compared and found identical.
-- **M39 — Web sync hygiene.**
-  - The store drops a snapshot whose `seq` isn't newer than the one it holds (reset on `welcome`).
-  - `net/socket.ts` ignores messages from a socket it has replaced, and no longer reports a store exception as "not JSON".
-  - Reaction timers and chat are cleared on `disconnect`.
-  - `storage.ts` becomes one typed table of `fg:*` keys with a codec per value (including `fg:intro-preview`), and old `fg:token:*` entries are pruned.
-  *Accept:* unit tests for stale and replayed snapshots, a replaced socket, and storage round-trips and pruning.
-  *Done:* `lastSeq` in the store (reset on connect and welcome); socket.ts checks `this.ws !== ws` and calls the handler outside the JSON try. Seat tokens are saved as `{token, at}`. A plain-text token from an older build still reads, and is dated on the next save instead of dropped. New tests: `net/socket.test.ts`, `store/room.test.ts` and `storage.test.ts`, using `net/fake-web-socket.ts`.
-- **M40 — One UI descriptor per game.** Each game folder exports a `GameUi` (board, rules, shortcuts, options, own seats, intro kind, undo label, blurb). `apps/web/src/games/registry.ts` becomes a `Record<GameId, GameUi>`, replacing seven maps keyed by `string` and `GAME_BLURB`. Each board's keys and the shortcuts dialog come from one list.
-  *Accept:* a misspelled or missing game id fails `pnpm typecheck`; component tests unchanged.
-  *Done:* `games/<game>/ui.ts` per game (tic-tac-toe moved into `games/tictactoe/`); `gameUis: Record<GameId, GameUi | null>` read through `gameUi(id)`. Keys: `useGameKeys(list, handlers, enabled)` with a typed handler per entry, and `moveCursor` replacing `cursorKeys`. The room's Space/U/Esc are `UNDO_KEYS`, shared with the dialog. Some shortcut lines now list Enter on its own line. Checked both ways: removing or misspelling an entry fails typecheck.
-- **M41 — Split the room screen; shared board hooks.**
-  - `routes/room.tsx` (~1,200 lines) splits into `routes/room/` (`undoable-game`, `game-picker`, `players`, `header`, `game-area`).
-  - New shared pieces in `games/shared/`: `usePickToPlay` (select → confirm → double-tap, 4 copies), `useTransient` (events kept on screen, 5 copies), `useScoreCard` (3 copies), `<Modal>` (9 copies), `nameOf`.
-  - Fix: boards use the `quickPlay` prop rather than `useQuickPlay()`, so read-only viewers get the right hint.
-  *Accept:* component and smoke tests unchanged and green; no file in `apps/web/src` over ~500 lines.
-  *Done:* `routes/room/` holds seven files (the largest is 388 lines), split by a script along the old top-level declarations, so the code itself is unchanged. Shared: `namesFor`, `useTransient` (also behind Qwixx's `useCelebration`), `useScoreCard`, `useModal` and `useTapToPlay`. `useModal` is a hook rather than a `<Modal>` component, because the nine dialogs differ in everything but the open-on-mount effect. `useTapToPlay` shares only the tap decision, because each game's hints differ. Connect 5's board grid moved to `connect-five/board.tsx` and 5-3-2's action bar to `five-three-two/action-bar.tsx`. Largest file is now 480 lines (Saripat). One behaviour change: like the other games, Badam Saat no longer reopens the score card when a finished game is reloaded.
-- **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.
+A milestone is a short description and an *Accept:* line, and usually takes one or two PRs. **Once it's done, delete it from this file.** Design changes it made belong in `ARCHITECTURE.md` (or `TESTING.md`), the reasons in `DECISIONS.md`, and the rest is in git history (M0–M41 were deleted on 2026-12-10). Numbers keep counting: the next one is M42.
+
+### Open
+
+None.
+
+### Later
+
+- Expo iOS app reusing `packages/*`.
