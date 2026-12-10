@@ -47,7 +47,7 @@ export interface RuleStep {
 }
 
 /** A house rule the host can switch on or off in the lobby (see GameDefinition.optionsSchema). */
-export interface GameOption {
+interface GameOption {
   key: string;
   label: string;
   note: string;

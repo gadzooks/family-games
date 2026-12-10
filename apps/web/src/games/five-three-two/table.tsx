@@ -87,7 +87,7 @@ const SPOTS: Record<"left" | "right" | "bottom", Spot> = {
 };
 
 /** How long a won trick stays on the felt before it's swept away for the next lead. */
-export const TRICK_SHOW_MS = 4500;
+const TRICK_SHOW_MS = 4500;
 
 /**
  * True once the trick just won (identified by the log length) has been on show for

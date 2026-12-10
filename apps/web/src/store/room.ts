@@ -9,7 +9,7 @@ import { create } from "zustand";
 import { type ConnStatus, ReconnectingSocket, roomSocketUrl } from "../net/socket";
 import { fastComputers, savedSession, savedToken, saveToken } from "../storage";
 
-export interface Toast {
+interface Toast {
   id: number;
   message: string;
   /** "error" (from the server) or a friendly "hint" (e.g. why a tap did nothing). */

@@ -127,7 +127,7 @@ export class Client {
  * the server's validate() decides, as it does for a phone. Covers every game except
  * Connect 5 (whose moves need a board space), which plays in full in room.test.ts.
  */
-export function candidateMoves(view: unknown, me: string): unknown[] {
+function candidateMoves(view: unknown, me: string): unknown[] {
   const v = view as { hand?: unknown; cards?: unknown; cardsDown?: number };
   const hand = [v.hand, v.cards].find(Array.isArray) as string[] | undefined;
   return [

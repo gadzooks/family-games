@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export const prefersReducedMotion = () =>
+const prefersReducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**

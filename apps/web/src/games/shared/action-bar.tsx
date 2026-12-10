@@ -89,7 +89,7 @@ export function Box({
   );
 }
 
-export function YourMove() {
+function YourMove() {
   return (
     <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-sun px-3 py-0.5 font-display text-[11px] font-black tracking-wide uppercase">
       Your move

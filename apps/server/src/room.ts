@@ -154,7 +154,7 @@ export function effectiveHost(room: RoomState): PlayerId | null {
 }
 
 /** Is any human (seated or watching) online? Bots only play while someone is. */
-export const humansOnline = (room: RoomState): boolean =>
+const humansOnline = (room: RoomState): boolean =>
   room.players.some((p) => p.connected && !p.bot) || room.spectators.some((p) => p.connected);
 
 /** Spectator cap, separate from seats. */
@@ -164,7 +164,7 @@ export const MAX_SPECTATORS = 8;
  * True while a game that can't be watched (hidden hands — see GameDefinition.allowSpectators)
  * is in progress. Newcomers are turned away and unseated viewers get no game view.
  */
-export function watchingBlocked(room: RoomState): boolean {
+function watchingBlocked(room: RoomState): boolean {
   const def = room.game && getGame(room.game.id);
   return room.status === "playing" && def?.allowSpectators === false;
 }
@@ -285,16 +285,7 @@ export function rematch(room: RoomState, by: PlayerId, ctx: GameCtx): Outcome {
 }
 
 /** Names for computer players, used in order, skipping any already taken. */
-export const BOT_NAMES = [
-  "Robo Raju",
-  "Chip",
-  "Bolt",
-  "Pixel",
-  "Gizmo",
-  "Sprocket",
-  "Widget",
-  "Byte",
-];
+const BOT_NAMES = ["Robo Raju", "Chip", "Bolt", "Pixel", "Gizmo", "Sprocket", "Widget", "Byte"];
 
 /** Handle `addBot` (host only, between games): seat a computer player at the end. */
 export function addBot(
@@ -649,7 +640,7 @@ export function finishedGame(prev: RoomState | null, next: RoomState): GameRecor
   };
 }
 
-export function publicRoom(room: RoomState): PublicRoom {
+function publicRoom(room: RoomState): PublicRoom {
   return {
     code: room.code,
     hostId: effectiveHost(room),

@@ -6,10 +6,10 @@ import type { RoomStatus } from "@fg/protocol";
 /** What a game is played with, so a card game gets card tricks and a dice game dice. */
 export type IntroKind = "cards" | "dice" | "board";
 
-export const CARD_INTROS = ["riffle", "spread", "shell", "fountain", "tornado", "house"] as const;
+const CARD_INTROS = ["riffle", "spread", "shell", "fountain", "tornado", "house"] as const;
 export const DICE_INTROS = ["throw", "cup", "countdown"] as const;
 /** Shows that suit any game; mixed into every pool. */
-export const ANY_INTROS = ["rocket", "slots", "spotlight"] as const;
+const ANY_INTROS = ["rocket", "slots", "spotlight"] as const;
 export type IntroId =
   | (typeof CARD_INTROS)[number]
   | (typeof DICE_INTROS)[number]
@@ -21,7 +21,7 @@ export const INTRO_POOLS: Record<IntroKind, readonly IntroId[]> = {
   board: [...ANY_INTROS],
 };
 
-export const TAGLINES = [
+const TAGLINES = [
   "Pune vs Seattle — let's go!",
   "No peeking!",
   "May the best cousin win",

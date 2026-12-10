@@ -21,13 +21,13 @@ import {
 // play out to the end of the hand in each guess, and keeps the card that does best on average.
 
 /** How many guesses at the hidden hands per decision, at most. */
-export const SAMPLES = 80;
+const SAMPLES = 80;
 /**
  * Cap on hands played out per decision (guesses × candidate cards). Keeps the worst case,
  * an opening lead with 10 cards to choose from, to a few milliseconds of CPU: a Worker on
  * the free plan gets 10 ms per request, and a bot move runs inside one alarm.
  */
-export const PLAYOUTS = 300;
+const PLAYOUTS = 300;
 
 /** Suits each player has shown they're out of (they didn't follow when it was led). */
 export function voids(view: FiveView): Record<PlayerId, Set<Suit>> {

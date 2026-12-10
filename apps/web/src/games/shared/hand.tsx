@@ -21,7 +21,7 @@ const ACE_HIGH = [...ACE_LOW.slice(1), "A"];
  * Cards in fan order: suit by suit (♠ ♥ ♣ ♦ unless `suits` says otherwise), low to high.
  * A trick-taking game passes its trumps first so they sit together at the left.
  */
-export const fanOrder = (
+const fanOrder = (
   cards: readonly Card[],
   { aceHigh = false, suits = FAN_ORDER }: { aceHigh?: boolean; suits?: readonly Suit[] } = {},
 ): Card[] => {

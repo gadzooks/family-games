@@ -30,7 +30,7 @@ export const cardName = (card: Card) =>
  * Seat colours (by seat index) — the dot on every card someone played, and their avatar,
  * so you can tell who put what down (that's what calls are based on).
  */
-export const SEAT_COLORS = ["bg-lake", "bg-berry", "bg-leaf", "bg-sun"] as const;
+const SEAT_COLORS = ["bg-lake", "bg-berry", "bg-leaf", "bg-sun"] as const;
 export const seatColor = (seats: readonly string[], id: string) =>
   SEAT_COLORS[Math.max(0, seats.indexOf(id)) % SEAT_COLORS.length] as string;
 
