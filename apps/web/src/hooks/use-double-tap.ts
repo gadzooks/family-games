@@ -21,7 +21,7 @@ export const doubleTapOf = (last: Tap | null, now: number, windowMs = DOUBLE_TAP
  * Each tap returns the key of the first tap if it completes a double tap, else null.
  * A double tap resets, so a third quick tap starts over rather than counting twice.
  */
-export function useDoubleTap(): (key: string) => string | null {
+function useDoubleTap(): (key: string) => string | null {
   const last = useRef<Tap | null>(null);
   return (key) => {
     const now = performance.now();

@@ -204,7 +204,7 @@ export const introPreview = () => KEYS.introPreview.get();
 // Settings
 // ---------------------------------------------------------------------------
 
-export const UNDO_MS = 3500;
+const UNDO_MS = 3500;
 /** Undo time choices for Settings. */
 export const UNDO_CHOICES = [
   { ms: 0, label: "Off" },

@@ -22,7 +22,7 @@ Test strategy (what each kind of test owns, browser-test rules): **`docs/TESTING
 
 - TypeScript (strict) everywhere, ESM only
 - pnpm workspaces + Turborepo
-- Biome (lint + format), jscpd (copy detection, run by `pnpm lint`)
+- Biome (lint + format), jscpd (copy detection) and knip (unused exports, files and dependencies), both run by `pnpm lint`
 - Vitest (unit tests)
 - Zod (runtime validation of every inbound WebSocket message)
 - Server: Cloudflare Workers + Durable Objects (SQLite-backed, WebSocket Hibernation API), Wrangler, Hono for HTTP routes
@@ -58,7 +58,7 @@ pnpm install          # install everything
 pnpm dev              # run server (wrangler dev) + web (vite) together
 pnpm test             # vitest across all packages
 pnpm test:browser     # Playwright smoke test, one real move per game (starts/reuses dev servers; BASE_URL=… to target a deploy)
-pnpm lint             # biome check, then jscpd (fails on a new copied block)
+pnpm lint             # biome check, then jscpd (fails on a new copied block), then knip (fails on an unused export, file or dependency)
 pnpm dupes:baseline   # rewrite .jscpd-baseline.json — only after removing copies, never to let a new one in
 pnpm typecheck        # tsc --noEmit across all packages
 pnpm build            # build all

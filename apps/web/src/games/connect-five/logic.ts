@@ -30,7 +30,7 @@ export function myPlays(view: C5View): Play[] {
 }
 
 /** Your cards whose spaces are both taken. */
-export const deadCards = (view: C5View): Card[] => [
+const deadCards = (view: C5View): Card[] => [
   ...new Set(view.cards.filter((c) => isDead(view.chips, c))),
 ];
 

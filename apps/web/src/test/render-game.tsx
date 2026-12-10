@@ -9,7 +9,7 @@ import type { AnyGameComponent } from "../games/types";
 
 afterEach(cleanup);
 
-export const NAMES = ["Asha", "Ravi", "Kiran", "Dev", "Esha", "Farah"];
+const NAMES = ["Asha", "Ravi", "Kiran", "Dev", "Esha", "Farah"];
 /** Seat ids p1, p2, … (Asha is p1). */
 export const seats = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
 

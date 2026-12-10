@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 /** How long Quick play waits before acting for you, so you can see it's your turn. */
-export const AUTO_MS = 700;
+const AUTO_MS = 700;
 
 /**
  * Quick play: when `action` isn't null, send it after a short pause, once per `key`. The

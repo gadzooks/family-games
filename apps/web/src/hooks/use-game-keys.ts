@@ -14,7 +14,7 @@ export function ignoreKey(e: KeyboardEvent): boolean {
 }
 
 /** The name a key is looked up by, all lower case: "arrowleft", "enter", "escape", "r", " ". */
-export const keyName = (e: KeyboardEvent) => e.key.toLowerCase();
+const keyName = (e: KeyboardEvent) => e.key.toLowerCase();
 
 /**
  * The next item after (dir 1) or before (dir −1) `current`, wrapping round. With nothing

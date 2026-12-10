@@ -10,7 +10,7 @@ export interface PhoneOptions {
 }
 
 /** A separate browser context per player: its own localStorage, like a separate phone. */
-export async function phone(browser: Browser, { seen = [], fast = false }: PhoneOptions = {}) {
+async function phone(browser: Browser, { seen = [], fast = false }: PhoneOptions = {}) {
   const ctx = await browser.newContext(test.info().project.use);
   await ctx.addInitScript(
     ({ seen, fast }) => {
