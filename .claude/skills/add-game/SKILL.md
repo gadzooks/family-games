@@ -28,7 +28,8 @@ Copy structure from the closest existing game, not from scratch:
 | Cards + board, teams, only some table sizes (`playerCounts`) | `connect-five` |
 | House rules (`optionsSchema`) | `saripat` |
 
-Card games: build on `@fg/cards` (`packages/cards`) for suits, card ids, decks, card
+**Reuse, don't copy.** If a step would copy more than a few lines from another game,
+extract them first (CLAUDE.md, "Design rules"), in its own commit. Card games: build on `@fg/cards` (`packages/cards`) for suits, card ids, decks, card
 schemas and sorting, passing your own ranks and orders, and reuse the shared web pieces in
 `apps/web/src/games/shared/`.
 

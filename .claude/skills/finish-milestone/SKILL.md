@@ -29,6 +29,10 @@ summarize and wait for review. This is that checklist.
    branches, comments that repeat the code. Fix what's worth it and re-run step 1. (The
    installed `simplify` skill is a *UI design* pass: also run it when the milestone
    changed what a screen looks like, never for server or package code.)
+   Check the diff against CLAUDE.md's "Design rules" too: is there a second copy of
+   something (extract it), a new map keyed by game id (move it to the `GameDefinition` or
+   `GameUi`), server code reading a game's state, or a game call outside `guarded()`?
+   Did a comment's file path move?
 7. **Code review.** Run the `/code-review` skill on the branch (default level; never `max`
    or `ultra` unless the user asks). Fix real findings, re-run step 1, and say which
    findings you skipped and why.

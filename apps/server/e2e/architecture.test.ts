@@ -6,6 +6,8 @@
 //    randomness or time (they come in through `ctx`).
 // 2. The room layer reaches games only through the registry (@fg/games).
 // 3. The registry, @fg/games' dependencies and the folders under packages/games agree.
+// 4. Habits from the M36–M41 review: no source file grows past a size limit, only
+//    storage.ts touches localStorage, and boards get quick play from their props.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -21,7 +23,7 @@ function sourceFiles(dir: string): string[] {
     const path = join(dir, name);
     if (name === "node_modules") return [];
     if (statSync(path).isDirectory()) return sourceFiles(path);
-    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+    return /\.tsx?$/.test(name) && !/\.(test|d)\.tsx?$/.test(name) ? [path] : [];
   });
 }
 
@@ -107,5 +109,33 @@ describe("the game registry matches the game packages", () => {
 
   it("@fg/games depends on every game package it registers", () => {
     expect(deps).toEqual(packages);
+  });
+});
+
+describe("habits from the architecture review (CLAUDE.md, Design rules)", () => {
+  const web = sourceFiles(join(ROOT, "apps/web/src"));
+  const rest = [
+    ...sourceFiles(join(ROOT, "apps/server/src")),
+    ...sourceFiles(join(ROOT, "packages")),
+  ];
+  const longerThan = (files: string[], max: number) =>
+    files
+      .map((f) => ({ f, n: readFileSync(f, "utf8").split("\n").length }))
+      .filter(({ n }) => n > max)
+      .map(({ f, n }) => `${relative(ROOT, f)}: ${n} lines`);
+
+  it("keeps files small enough to read: web ≤ 500 lines, the rest ≤ 700 (split, don't grow)", () => {
+    expect(web.length).toBeGreaterThan(0);
+    expect([...longerThan(web, 500), ...longerThan(rest, 700)]).toEqual([]);
+  });
+
+  it("touches localStorage only in apps/web/src/storage.ts (one typed KEYS table)", () => {
+    const others = web.filter((f) => !f.endsWith("/storage.ts"));
+    expect(violations(others, /\blocalStorage\b/)).toEqual([]);
+  });
+
+  it("gives boards quick play through their props, not the global switch", () => {
+    const boards = sourceFiles(join(ROOT, "apps/web/src/games"));
+    expect(violations(boards, /hooks\/use-quick-play/)).toEqual([]);
   });
 });
