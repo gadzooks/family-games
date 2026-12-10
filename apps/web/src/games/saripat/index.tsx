@@ -21,6 +21,7 @@ import { useAutoAction } from "../../hooks/use-auto-action";
 import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { Die } from "../qwixx/dice";
 import type { DieTiming } from "../qwixx/roll";
+import { namesFor } from "../shared/names";
 import type { GameProps } from "../types";
 import { quickMove } from "./quick";
 
@@ -116,8 +117,7 @@ export function SariBoard({
   sendAction,
   quickPlay,
 }: GameProps<SariView, SariAction>) {
-  const nameOf = (id: string) =>
-    id === me && !readOnly ? "You" : (players.find((p) => p.id === id)?.name ?? "?");
+  const { nameOf } = namesFor(players, me, readOnly);
   const seatIndex = (id: string) => Math.max(0, view.seats.indexOf(id));
   const hue = (id: string) => SEAT_HUES[seatIndex(id) % 4] as string;
   const armSeat = (arm: number) => view.arms.indexOf(arm);

@@ -3,9 +3,10 @@
 // below it the ways to sit down. Pages fill the body with `Choice`s and the `LevelPicker`.
 import { getGame } from "@fg/games";
 import type { BotLevelName } from "@fg/protocol";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect } from "react";
 import { GAME_BG, GameArt, useLivelyArt } from "../games/art";
 import { gameUi } from "../games/registry";
+import { useModal } from "../hooks/use-modal";
 
 /** Games drawn on a light background need dark text on the sheet's coloured header. */
 const LIGHT_ART = new Set(["qwixx", "tictactoe"]);
@@ -22,11 +23,8 @@ export function PlaySheet({
   onClose(): void;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useModal();
   const art = useLivelyArt();
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
   // Once the photo lands, its cards shuffle (dice roll…), as a tile does under a mouse.
   const { bump } = art;
   useEffect(() => {

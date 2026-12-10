@@ -273,6 +273,9 @@ export class GameRoom extends DurableObject<RoomEnv> {
         const out = botStep(this.room, serverCtx());
         if (out && !isError(out)) await this.commit(out.room);
         else await this.scheduleBots(this.botWaitMs(this.room));
+        // No computer is due after all (e.g. the room was sent back to the lobby on load):
+        // the alarm that just fired was the only one, so set the idle cleanup again.
+        if (this.botDueAt === null) await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS);
       } catch (e) {
         // Don't rethrow: the runtime would retry the alarm and hit the same bug again.
         // The game waits until someone acts (or restarts it); the idle cleanup still runs.

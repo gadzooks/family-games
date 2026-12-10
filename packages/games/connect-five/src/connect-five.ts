@@ -269,10 +269,10 @@ export function findNewLines(
       c += dc;
     }
     for (let start = 0; start + 5 <= run.length; start++) {
-      const window = run.slice(start, start + 5);
-      if (!window.includes(cell)) continue;
-      const shared = (l: number[]) => l.filter((x) => window.includes(x)).length;
-      if ([...ours, ...found].every((l) => shared(l) <= 1)) found.push(window);
+      const span = run.slice(start, start + 5);
+      if (!span.includes(cell)) continue;
+      const shared = (l: number[]) => l.filter((x) => span.includes(x)).length;
+      if ([...ours, ...found].every((l) => shared(l) <= 1)) found.push(span);
     }
   }
   return found;

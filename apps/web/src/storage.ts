@@ -14,7 +14,7 @@ interface Codec<T> {
 const text: Codec<string> = { read: (s) => s, write: (s) => s };
 const flag: Codec<boolean> = { read: (s) => s === "1", write: (on) => (on ? "1" : "0") };
 const num: Codec<number> = {
-  read: (s) => (Number.isFinite(Number(s)) ? Number(s) : null),
+  read: (s) => (s.trim() !== "" && Number.isFinite(Number(s)) ? Number(s) : null),
   write: String,
 };
 function json<T>(): Codec<T> {

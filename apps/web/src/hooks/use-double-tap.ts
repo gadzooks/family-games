@@ -30,3 +30,17 @@ export function useDoubleTap(): (key: string) => string | null {
     return first;
   };
 }
+
+/**
+ * The pick-to-play rule the card boards share: a tap selects a card and the action bar
+ * confirms it, but a double tap (or, with quick play, any tap) plays it at once. Returns,
+ * for each tap, the card to play right now (the first tap's card, if `playable`), or null
+ * when the tap should just select.
+ */
+export function useTapToPlay(quickPlay: boolean) {
+  const doubleTap = useDoubleTap();
+  return (card: string, playable: readonly string[]): string | null => {
+    const first = quickPlay ? card : doubleTap(card);
+    return first !== null && playable.includes(first) ? first : null;
+  };
+}

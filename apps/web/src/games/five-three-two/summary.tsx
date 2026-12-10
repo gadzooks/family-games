@@ -1,6 +1,6 @@
 import { type FiveView, leaders } from "@fg/game-five-three-two";
-import { useEffect, useRef } from "react";
 import { Button } from "../../components/ui";
+import { useModal } from "../../hooks/use-modal";
 import { seatColor } from "../shared/cards";
 import { signed, tableTrick } from "./logic";
 
@@ -133,10 +133,7 @@ export function ScoreCard({
   nameOf(id: string): string;
   onClose(): void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
+  const ref = useModal();
   const best = view.roundScores.length ? leaders(view.totals) : [];
   const order = [...view.seats].sort((a, b) => (view.totals[b] ?? 0) - (view.totals[a] ?? 0));
   // Newest round first, so the latest scores sit right next to the total.

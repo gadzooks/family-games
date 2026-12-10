@@ -12,6 +12,7 @@ import { Button } from "../../components/ui";
 import { useAutoAction } from "../../hooks/use-auto-action";
 import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { useRoom } from "../../store/room";
+import { namesFor } from "../shared/names";
 import type { GameProps } from "../types";
 import { CelebrationOverlay, useCelebration } from "./celebrate";
 import { DiceRow, useRollAnimation } from "./dice";
@@ -40,9 +41,7 @@ export function QwixxBoard({
   quickPlay,
 }: GameProps<QwixxState, QwixxAction>) {
   const showToast = useRoom((s) => s.showToast);
-  const realName = (id: string) => players.find((p) => p.id === id)?.name ?? "?";
-  // When viewing someone else's screen, "You" would be confusing: use real names.
-  const nameOf = (id: string) => (id === me && !readOnly ? "You" : realName(id));
+  const { nameOf, realName } = namesFor(players, me, readOnly);
   const mySheet = state.sheets[me];
   const roll = useRollAnimation(state.phase, state.dice);
   const { rolling } = roll;

@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
 import type { GameKeys, Shortcut } from "../hooks/use-game-keys";
+import { useModal } from "../hooks/use-modal";
 
-/** The room's keys for a move waiting with an Undo bar (routes/room.tsx binds them). */
+/** The room's keys for a move waiting with an Undo bar (routes/room/undoable-game.tsx binds them). */
 export const UNDO_KEYS = {
   undo: { keys: ["U", "Esc"], does: "Undo a move that's waiting" },
   now: { keys: ["Space"], does: "Send a waiting move now; playing alone, hurry the computers" },
@@ -28,10 +28,7 @@ export function ShortcutsDialog({
   extra?: readonly Shortcut[];
   onClose(): void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
+  const ref = useModal();
 
   return (
     <dialog

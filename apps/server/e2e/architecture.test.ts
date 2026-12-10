@@ -72,6 +72,11 @@ describe("packages/* stay pure (CLAUDE.md rule 1)", () => {
       /(from\s+|import\s*\(\s*|import\s+)["'](cloudflare:|react(-dom)?(\/|["'])|node:|hono(\/|["'])|zustand(\/|["']))/;
     expect(violations(pureFiles, banned)).toEqual([]);
   });
+
+  it("never touches browser globals (window, document, localStorage…)", () => {
+    const dom = /\b(window|document|localStorage|sessionStorage|navigator)\.\w/;
+    expect(violations(pureFiles, dom)).toEqual([]);
+  });
 });
 
 describe("the room layer is game-agnostic (CLAUDE.md rule 3)", () => {

@@ -1,5 +1,6 @@
 import type { Me, ProfileSummary } from "@fg/protocol";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+import { useModal } from "../hooks/use-modal";
 import { ApiError, createProfile, listProfiles, signIn } from "../net/accounts";
 import { Button, inputClass } from "./ui";
 
@@ -25,17 +26,13 @@ const PIN = /^\d{4}$/;
  * is remembered on this device, so it's asked once per phone, not once per game.
  */
 export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClose(): void }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useModal();
   const [profiles, setProfiles] = useState<ProfileSummary[] | null>(null);
   const [step, setStep] = useState<Step>({ kind: "list" });
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
 
   useEffect(() => {
     listProfiles()

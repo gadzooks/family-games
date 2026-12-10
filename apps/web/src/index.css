@@ -387,7 +387,7 @@ body {
 }
 
 @theme {
-  /* End of a game: the winners' chips jump for joy and glow gold (routes/room.tsx)… */
+  /* End of a game: the winners' chips jump for joy and glow gold (routes/room/players.tsx)… */
   --animate-winner-hop: winner-hop 700ms cubic-bezier(0.3, 1.4, 0.5, 1) 2 both;
   @keyframes winner-hop {
     0%,
