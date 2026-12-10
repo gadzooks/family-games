@@ -574,6 +574,7 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   *Done:* as planned. Saripat also kept `dice` at the top of its state, so the old server-side sniff paced it too; it gets the same `botPauseMs` so nothing changes for players. A throwing `viewFor` is caught by the DO (snapshots built before saving) rather than in `room.ts`.
 - **M37 — Saved-state versioning.** `RoomState.v` and a `loadRoom()` that upgrades older saves on load, so `spectators`, `chat` and `botLevel` become required and the `?? []` defaults go. Optional `GameDefinition.stateVersion`: a saved game with another version goes back to the lobby (with a message) instead of meeting rules it doesn't fit.
   *Accept:* room tests load a v0 room and a game saved under an older `stateVersion`.
+  *Done:* as planned. No message is shown when a game is sent back to the lobby (the room simply is in the lobby when people reconnect after the deploy); a game that no longer exists is treated the same way.
 - **M38 — `@fg/cards`.** One pure package for `Suit`, `Card`, `suitOf`, `rankOf` (rank order as a parameter), deck building, `cardSchema` and hand sorting, used by Badam Saat, 5-3-2, Mendicot, Connect 5 and `apps/web/src/games/shared/cards.tsx`.
   *Accept:* no game package defines its own `SUITS`/`suitOf`/`rankOf`; every game's tests unchanged and green.
 - **M39 — Web sync hygiene.**

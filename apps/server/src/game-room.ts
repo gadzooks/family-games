@@ -20,8 +20,10 @@ import {
   handle,
   isError,
   join,
+  loadRoom,
   type RoomDeps,
   type RoomState,
+  type SavedRoom,
   setConnected,
   stateFor,
 } from "./room";
@@ -73,7 +75,8 @@ export class GameRoom extends DurableObject<RoomEnv> {
     super(ctx, env);
     // Holds back all events until the room is loaded (also after waking from hibernation).
     ctx.blockConcurrencyWhile(async () => {
-      this.room = (await ctx.storage.get<RoomState>("room")) ?? null;
+      // Rooms saved by an earlier deploy are upgraded here (see loadRoom).
+      this.room = loadRoom(await ctx.storage.get<SavedRoom>("room"));
       this.botDueAt = (await ctx.storage.get<number>("botDueAt")) ?? null;
     });
     // Keep-alive: the runtime answers the literal text "ping" with "pong" itself,
@@ -168,7 +171,7 @@ export class GameRoom extends DurableObject<RoomEnv> {
         throw e;
       }
       // Catch the (re)joining player up on recent chat.
-      for (const entry of out.room.chat ?? []) send(ws, entry);
+      for (const entry of out.room.chat) send(ws, entry);
       return;
     }
 

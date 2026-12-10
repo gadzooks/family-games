@@ -63,7 +63,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 - **`apps/server/src/game-room.ts`** is the Durable Object, a thin wrapper:
   - **WebSocket Hibernation API.** It accepts sockets with `ctx.acceptWebSocket`. The player id rides in the socket attachment, so the DO can be evicted between messages without dropping connections.
   - **Keep-alive.** Raw `"ping"` gets `"pong"` via `setWebSocketAutoResponse`, without waking the DO.
-  - **Persistence.** The whole `RoomState` is `storage.put` after every change and loaded in `blockConcurrencyWhile`.
+  - **Persistence.** The whole `RoomState` is `storage.put` after every change and loaded in `blockConcurrencyWhile` through `loadRoom()`, which upgrades a room saved by an earlier deploy: `RoomState.v` (`ROOM_VERSION`) for the room's own shape, and `GameDefinition.stateVersion` for a game's state — a saved game under another version goes back to the lobby rather than meeting rules it doesn't fit.
   - **One alarm, two jobs.** It is either a pending **bot move** (`botDueAt`, after a 0.9–1.8 s "think" delay) or the **24 h idle cleanup** that deletes the room.
   - **Bot pacing.** On top of the think delay, a game may ask bots to wait so people can see what just happened: `GameDefinition.botPauseMs(prev, next)` (5-3-2: 3.2 s after a trick is won; Qwixx and Saripat: `DICE_SETTLE_MS` after a fresh roll, via `freshRoll` from `@fg/engine`). The server never looks inside a game's state for this.
   - **Fast pace and hurry.** When every person seated has "fast computers" on (`setPace`, `fastPace`), the whole wait is scaled to a quarter. `hurry` (Space bar) re-sets the alarm to now, but only for someone alone with computers (`canHurry`), so nobody else at a table is rushed.
@@ -109,7 +109,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 ## Adding a game (checklist)
 
 1. **Rules package.** Create `packages/games/<id>/` (`@fg/game-<id>`) exporting one named `GameDefinition` with `setup`, `activePlayers`, `validate`, `apply`, `viewFor`, `result` and `actionSchema`.
-   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators` (M9), `optionsSchema` (M24: house rules; the room parses `start.options` with it, refuses misfits with `BAD_OPTIONS`, passes the result to `setup()` and keeps it in `room.game.options` for rematches), `playerCounts` (M30: when only some sizes between min and max work; the room refuses the rest with `WRONG_PLAYER_COUNT`).
+   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators` (M9), `optionsSchema` (M24: house rules; the room parses `start.options` with it, refuses misfits with `BAD_OPTIONS`, passes the result to `setup()` and keeps it in `room.game.options` for rematches), `playerCounts` (M30: when only some sizes between min and max work; the room refuses the rest with `WRONG_PLAYER_COUNT`), `stateVersion` (M37: bump when the saved State changes shape incompatibly), `botPauseMs`, `restartRound`.
    - Tests go next to the source.
 2. **Server side.** Register it in `packages/games/registry.ts`, add it to `packages/games/package.json`, and update `registry.test.ts`.
 3. **Web side.**

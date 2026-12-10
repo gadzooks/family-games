@@ -16,9 +16,11 @@ import {
   handle,
   isError,
   join,
+  loadRoom,
   MAX_ROOM_PLAYERS,
   MAX_SPECTATORS,
   type Outcome,
+  ROOM_VERSION,
   type RoomState,
   rematch,
   removeBot,
@@ -935,5 +937,52 @@ describe("handle (the DO's dispatch)", () => {
     expect(isError(out) && out.error).toBe("NOT_HOST");
     const skipped = handle(room, ids[0] as string, { type: "skip" }, deps);
     expect(isError(skipped) && skipped.error).toBe("NOT_PLAYING");
+  });
+});
+
+describe("loadRoom (rooms saved by an earlier deploy)", () => {
+  it("returns null when nothing was saved", () => {
+    expect(loadRoom(undefined)).toBeNull();
+  });
+
+  it("fills in what a version-0 room didn't have", () => {
+    const { room } = roomWith(["Asha"]);
+    const { v: _v, spectators: _s, chat: _c, botLevel: _b, ...old } = room;
+    const loaded = loadRoom(old);
+    expect(loaded).toEqual({
+      ...room,
+      v: ROOM_VERSION,
+      spectators: [],
+      chat: [],
+      botLevel: "medium",
+    });
+  });
+
+  it("keeps a game whose rules haven't changed", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    expect(loadRoom(structuredClone(r))).toEqual(r);
+  });
+
+  it("sends the room back to the lobby when the game's state version moved on", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    const saved = {
+      ...r,
+      game: { ...(r.game as NonNullable<RoomState["game"]>), stateVersion: 7 },
+    };
+    const loaded = loadRoom(saved) as RoomState;
+    expect(loaded.status).toBe("lobby");
+    expect(loaded.game).toBeUndefined();
+    expect(loaded.players).toEqual(r.players);
+    expect(loaded.seq).toBeGreaterThan(r.seq);
+    expect(isError(start(loaded, ids[0] as string, "tictactoe", ctx))).toBe(false);
+  });
+
+  it("sends the room back to the lobby when its game no longer exists", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    const saved = { ...r, game: { ...(r.game as NonNullable<RoomState["game"]>), id: "chess" } };
+    expect(loadRoom(saved)?.status).toBe("lobby");
   });
 });

@@ -34,7 +34,15 @@ export interface Player {
   profileId?: string;
 }
 
+/**
+ * Shape version of a saved RoomState. Bump it when the shape changes, and teach
+ * `loadRoom()` to upgrade the older one: rooms saved by the previous deploy are loaded by
+ * the new code.
+ */
+export const ROOM_VERSION = 1;
+
 export interface RoomState {
+  v: number;
   code: string;
   createdAt: number;
   hostId: PlayerId | null;
@@ -49,14 +57,20 @@ export interface RoomState {
     state: unknown;
     /** House rules it was started with (games with an optionsSchema), kept for rematches. */
     options?: unknown;
+    /** The game's `stateVersion` when it started (absent = 0). See `loadRoom()`. */
+    stateVersion?: number;
   };
-  /** Watching, not seated (mid-game joiners, or by choice). Optional for older saved rooms. */
-  spectators?: Player[];
-  /** Recent chat, oldest first. Optional so rooms saved before chat existed still load. */
-  chat?: ChatBroadcast[];
-  /** Difficulty for every bot in the room. Optional for older saved rooms (→ medium). */
-  botLevel?: BotLevel;
+  /** Watching, not seated (mid-game joiners, or by choice). */
+  spectators: Player[];
+  /** Recent chat, oldest first. */
+  chat: ChatBroadcast[];
+  /** Difficulty for every bot in the room. */
+  botLevel: BotLevel;
 }
+
+/** A room as some earlier deploy may have saved it: version 0 had no `v` and fewer fields. */
+export type SavedRoom = Omit<RoomState, "v" | "spectators" | "chat" | "botLevel"> &
+  Partial<Pick<RoomState, "v" | "spectators" | "chat" | "botLevel">>;
 
 export type Role = "player" | "spectator";
 
@@ -87,7 +101,42 @@ const bump = (room: RoomState, changes: Partial<RoomState>): RoomState => ({
 });
 
 export function createRoom(code: string, now: number): RoomState {
-  return { code, createdAt: now, hostId: null, players: [], status: "lobby", seq: 0 };
+  return {
+    v: ROOM_VERSION,
+    code,
+    createdAt: now,
+    hostId: null,
+    players: [],
+    status: "lobby",
+    seq: 0,
+    spectators: [],
+    chat: [],
+    botLevel: "medium",
+  };
+}
+
+/**
+ * Bring a room saved by any earlier deploy up to date, or null if there is none.
+ * - Version 0 (no `v`): spectators, chat and botLevel could be missing.
+ * - A game whose rules have moved on (its `stateVersion` changed, or the game is gone)
+ *   can't be played on with the new code: the room goes back to the lobby, everyone keeps
+ *   their seat, and the host can start again.
+ */
+export function loadRoom(saved: SavedRoom | null | undefined): RoomState | null {
+  if (!saved) return null;
+  const room: RoomState = {
+    ...saved,
+    v: ROOM_VERSION,
+    spectators: saved.spectators ?? [],
+    chat: saved.chat ?? [],
+    botLevel: saved.botLevel ?? "medium",
+  };
+  const game = room.game;
+  if (!game) return room;
+  const def = getGame(game.id);
+  if (def && (game.stateVersion ?? 0) === (def.stateVersion ?? 0)) return room;
+  const { game: _stale, ...rest } = room;
+  return bump(rest, { status: "lobby" });
 }
 
 /**
@@ -103,10 +152,7 @@ export function effectiveHost(room: RoomState): PlayerId | null {
 
 /** Is any human (seated or watching) online? Bots only play while someone is. */
 export const humansOnline = (room: RoomState): boolean =>
-  room.players.some((p) => p.connected && !p.bot) ||
-  (room.spectators ?? []).some((p) => p.connected);
-
-export const botLevel = (room: RoomState): BotLevel => room.botLevel ?? "medium";
+  room.players.some((p) => p.connected && !p.bot) || room.spectators.some((p) => p.connected);
 
 /** Spectator cap, separate from seats. */
 export const MAX_SPECTATORS = 8;
@@ -136,7 +182,7 @@ export function join(
   wantSpectate = false,
   profileId?: string,
 ): Outcome<{ player: Player; role: Role }> {
-  const spectators = room.spectators ?? [];
+  const spectators = room.spectators;
   const seated =
     (token ? room.players.find((p) => p.token === token) : undefined) ??
     (profileId ? room.players.find((p) => p.profileId === profileId) : undefined);
@@ -181,7 +227,7 @@ function withProfile(p: Player, profileId: string | undefined): Player {
  * next start/rematch includes them.
  */
 export function sit(room: RoomState, by: PlayerId): Outcome {
-  const spectators = room.spectators ?? [];
+  const spectators = room.spectators;
   const me = spectators.find((p) => p.id === by);
   if (!me) return fail("BAD_MESSAGE", "You already have a seat");
   if (room.status === "playing") return fail("GAME_IN_PROGRESS", "Wait for this game to finish");
@@ -200,7 +246,7 @@ export function setConnected(room: RoomState, playerId: PlayerId, connected: boo
   const flip = (list: Player[]) => list.map((x) => (x.id === playerId ? { ...x, connected } : x));
   const p = room.players.find((x) => x.id === playerId);
   if (p) return p.connected === connected ? room : bump(room, { players: flip(room.players) });
-  const spectators = room.spectators ?? [];
+  const spectators = room.spectators;
   const s = spectators.find((x) => x.id === playerId);
   if (s && s.connected !== connected) return bump(room, { spectators: flip(spectators) });
   return room;
@@ -362,7 +408,7 @@ export function botStep(room: RoomState, ctx: GameCtx): Outcome | null {
     // The bot's move goes through the same checks as a human's. If it somehow picks
     // something illegal, fall back to the game's skip action so the game can't stall.
     const state = game.state;
-    const level = botLevel(r);
+    const level = r.botLevel;
     const choices = [
       () => def.bot?.(state, id, level, ctx) ?? null,
       () => def.skipAction?.(state, id) ?? null,
@@ -428,7 +474,13 @@ function startWith(
   return guarded(() => {
     const state = def.setup(players, ctx, options);
     const status = def.result(state).over ? "over" : "playing";
-    const game = { id: def.id, players, state, ...(options === undefined ? {} : { options }) };
+    const game = {
+      id: def.id,
+      players,
+      state,
+      ...(options === undefined ? {} : { options }),
+      ...(def.stateVersion === undefined ? {} : { stateVersion: def.stateVersion }),
+    };
     return { room: bump(room, { status, game }) };
   });
 }
@@ -481,7 +533,7 @@ export function chat(
   now: number,
 ): Outcome<{ entry: ChatBroadcast }> {
   const entry: ChatBroadcast = { type: "chat", from: by, text, at: now };
-  const history = [...(room.chat ?? []), entry].slice(-CHAT_HISTORY);
+  const history = [...room.chat, entry].slice(-CHAT_HISTORY);
   return { room: { ...room, chat: history }, entry };
 }
 
@@ -589,7 +641,7 @@ export function finishedGame(prev: RoomState | null, next: RoomState): GameRecor
     roomCode: next.code,
     seats: seated.length,
     bots,
-    botLevel: bots > 0 ? botLevel(next) : null,
+    botLevel: bots > 0 ? next.botLevel : null,
     players,
   };
 }
@@ -601,9 +653,9 @@ export function publicRoom(room: RoomState): PublicRoom {
     players: room.players.map(({ id, name, connected, bot }) =>
       bot ? { id, name, connected, bot } : { id, name, connected },
     ),
-    spectators: (room.spectators ?? []).map(({ id, name, connected }) => ({ id, name, connected })),
+    spectators: room.spectators.map(({ id, name, connected }) => ({ id, name, connected })),
     status: room.status,
-    botLevel: botLevel(room),
+    botLevel: room.botLevel,
   };
 }
 

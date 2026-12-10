@@ -99,6 +99,13 @@ export interface GameDefinition<State, Action, View = State, Options = unknown> 
    */
   restartRound?(state: State, ctx: GameCtx): State | null;
 
+  /**
+   * Optional. Bump it when this game's saved State changes shape in a way the new rules
+   * can't read. A game saved under another version (absent = 0) isn't played on after a
+   * deploy: its room goes back to the lobby instead.
+   */
+  stateVersion?: number;
+
   /** Zod schema for this game's actions — server validates the shape before calling validate(). */
   actionSchema: ZodType<Action>;
 }

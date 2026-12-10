@@ -10,24 +10,26 @@ Three things are stored and survive a deploy. New code must cope with what old c
 ## 1. `RoomState` (Durable Object storage)
 
 `apps/server/src/game-room.ts` saves the whole `RoomState` (`apps/server/src/room.ts`)
-under the key `"room"` and loads it on wake-up. A room created before your deploy is
-loaded by your new code.
+under the key `"room"` and loads it through `loadRoom()`. A room created before your
+deploy is loaded by your new code.
 
-- Add new fields as **optional**, with a default where it's read (existing examples:
-  `spectators?`, `chat?`, `botLevel?` and their `?? []` / `?? "medium"`).
-- Never rename or change the meaning of a field in place: add a new one and read both.
+- A new field: make it required in `RoomState`, set it in `createRoom()`, bump
+  `ROOM_VERSION`, add it to `SavedRoom`'s optional fields, and fill it in inside
+  `loadRoom()`. Never sprinkle `?? default` through the room code instead.
+- Never rename or change the meaning of a field in place: add a new one and convert the
+  old one in `loadRoom()`.
 - Anything secret (`token`, `profileId`) must stay out of `publicRoom()` / `stateFor()`.
-- Test the old shape: a `room.test.ts` case that loads a room without the field.
+- Add a case to the `loadRoom` tests in `room.test.ts` that loads the old shape.
 
 ## 2. A game's `State` (inside `RoomState.game.state`)
 
 A game in progress during a deploy keeps its saved state, and the new `apply`, `viewFor`
 and `activePlayers` get called on it.
 
-- Prefer optional fields with defaults read in the rules.
-- If the shape must change incompatibly, say so to the user before shipping: an
-  in-progress game of that type may break until it is restarted. (Backlog: a
-  `stateVersion` that sends mismatched games back to the lobby, M37 in `docs/PLAN.md`.)
+- Prefer optional fields with defaults read in the rules: then nothing else is needed.
+- If the shape must change in a way the new rules can't read, bump the game's
+  `stateVersion` (absent = 0). `loadRoom()` sends rooms with an older saved game back to
+  the lobby (everyone keeps their seat). Tell the user that games in progress will end.
 - Client views (`viewFor` output) change with the web app at the same deploy, but an open
   tab runs old JS until reloaded: keep new view fields optional for the web code too.
 
