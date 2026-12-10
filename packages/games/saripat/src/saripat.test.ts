@@ -1,4 +1,4 @@
-import { createTestCtx, type GameCtx } from "@fg/engine";
+import { createTestCtx, DICE_SETTLE_MS, type GameCtx } from "@fg/engine";
 import { describe, expect, it } from "vitest";
 import {
   ARM_LEN,
@@ -360,5 +360,22 @@ describe("turns, options and views", () => {
       }
       expect(s.winners).toHaveLength(1);
     }
+  });
+});
+
+describe("bot pacing", () => {
+  it("computers wait for a fresh roll to land, and only then", () => {
+    // Quick start: a 6 enters, so most first rolls have a move.
+    const s = game.setup(["a", "b"], ctx, game.optionsSchema?.parse({ quickStart: true }));
+    const who = game.activePlayers(s)[0] as string;
+    expect(game.validate(s, { type: "roll" }, who)).toBeNull();
+    // A roll with no legal move is lost at once (dice back to null): nothing to wait for.
+    const kept = Array.from({ length: 30 }, (_, seed) =>
+      game.apply(s, { type: "roll" }, who, createTestCtx(seed)),
+    ).find((r) => r.dice !== null);
+    if (!kept) throw new Error("expected a roll with a legal move in 30 seeds");
+    expect(game.botPauseMs?.(s, kept)).toBe(DICE_SETTLE_MS);
+    expect(game.botPauseMs?.(s, { ...kept, dice: null })).toBe(0);
+    expect(game.botPauseMs?.(kept, kept)).toBe(0);
   });
 });

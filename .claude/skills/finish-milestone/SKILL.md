@@ -24,8 +24,11 @@ summarize and wait for review. This is that checklist.
    appeared. Keep it a one-page map.
 5. **PLAN.md.** Mark the milestone *Done:* with a one-line note of anything that differs
    from the plan.
-6. **Simplify.** For a change that touches source code (not docs- or test-only), run the
-   `/simplify` skill on the diff, apply what it finds worth fixing, and re-run step 1.
+6. **Simplify.** For a change that touches source code (not docs- or test-only), read the
+   whole diff once more for needless code: duplicated checks, helpers used once, dead
+   branches, comments that repeat the code. Fix what's worth it and re-run step 1. (The
+   installed `simplify` skill is a *UI design* pass: also run it when the milestone
+   changed what a screen looks like, never for server or package code.)
 7. **Code review.** Run the `/code-review` skill on the branch (default level; never `max`
    or `ultra` unless the user asks). Fix real findings, re-run step 1, and say which
    findings you skipped and why.

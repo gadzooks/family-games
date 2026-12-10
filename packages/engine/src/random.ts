@@ -26,6 +26,18 @@ export function rollDie(ctx: GameCtx, sides = 6): number {
 }
 
 /**
+ * How long a fresh roll takes to land on screen (the web app's roll animation runs up to
+ * ~4 s). Dice games return it from `botPauseMs`, so a computer doesn't move on a roll
+ * nobody has seen yet.
+ */
+export const DICE_SETTLE_MS = 4000;
+
+/** True when `next` holds dice that differ from `prev`'s: a fresh roll. Compares values. */
+export function freshRoll(prev: unknown, next: unknown): boolean {
+  return next != null && JSON.stringify(prev ?? null) !== JSON.stringify(next);
+}
+
+/**
  * Fisher–Yates shuffle into a new array (the input is untouched). Every order is equally
  * likely as long as `random` is uniform. Pass `ctx.random` from game code.
  */

@@ -1,4 +1,4 @@
-import { createTestCtx, type PlayerId } from "@fg/engine";
+import { createTestCtx, DICE_SETTLE_MS, type PlayerId } from "@fg/engine";
 import { describe, expect, it } from "vitest";
 import {
   type Color,
@@ -364,5 +364,15 @@ describe("actionSchema", () => {
     expect(ok({ type: "markColor", color: "red", white: 2 })).toBe(false);
     expect(ok({ type: "markWhite", color: "purple" })).toBe(false);
     expect(ok({ type: "dance" })).toBe(false);
+  });
+});
+
+describe("bot pacing", () => {
+  it("computers wait for a fresh roll to land, and only then", () => {
+    const s = newGame();
+    const r = act(s, A, { type: "roll" });
+    expect(qwixx.botPauseMs?.(s, r)).toBe(DICE_SETTLE_MS);
+    const passed = act(r, B, { type: "passWhite" });
+    expect(qwixx.botPauseMs?.(r, passed)).toBe(0);
   });
 });

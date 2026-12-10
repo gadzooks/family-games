@@ -14,7 +14,7 @@ Test strategy (what each kind of test owns, browser-test rules): **`docs/TESTING
 - Keep `docs/ARCHITECTURE.md` current when packages, data flow or cross-cutting mechanisms change.
 - Prefer small, readable code over clever abstractions. This is also a learning project — add brief comments where a Cloudflare / Durable Object / WebSocket concept is non-obvious.
 - Do not add dependencies beyond the stack below without asking.
-- Project skills in `.claude/skills/`: `add-game` (new game, milestone by milestone), `finish-milestone` (checks, docs, `/simplify`, `/code-review`, one commit, then stop for review), `persisted-state-change` (RoomState, a game's State, or D1 schema).
+- Project skills in `.claude/skills/`: `add-game` (new game, milestone by milestone), `finish-milestone` (checks, docs, a simplification pass, `/code-review`, one commit, then stop for review), `persisted-state-change` (RoomState, a game's State, or D1 schema).
 - The architecture rules below are enforced by `apps/server/e2e/architecture.test.ts` (part of `pnpm test`).
 - Tests follow `docs/TESTING.md`. Play games by calling code, never through a browser. Rules and bots go in the game package, whole games through the room in `room.test.ts`, sync, secrets and reconnects in the WebSocket e2e tests (`apps/server/e2e`), and what a screen shows and sends in component tests (`*.test.tsx`). The browser suite is one functional smoke test per game (start, one real move). Don't add browser tests beyond that.
 

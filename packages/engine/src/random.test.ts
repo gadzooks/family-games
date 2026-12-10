@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSeededRandom, createTestCtx, rollDie, shuffle } from "./random";
+import { createSeededRandom, createTestCtx, freshRoll, rollDie, shuffle } from "./random";
 
 describe("createSeededRandom", () => {
   it("is deterministic for a given seed", () => {
@@ -66,5 +66,15 @@ describe("shuffle", () => {
     const firsts = new Set<number>();
     for (let i = 0; i < 200; i++) firsts.add(shuffle([1, 2, 3, 4], r)[0] as number);
     expect(firsts).toEqual(new Set([1, 2, 3, 4]));
+  });
+});
+
+describe("freshRoll", () => {
+  it("is true only when new dice differ from the old ones", () => {
+    expect(freshRoll(null, [3, 4])).toBe(true);
+    expect(freshRoll([3, 4], [5, 6])).toBe(true);
+    expect(freshRoll({ w1: 1, w2: 2 }, { w1: 1, w2: 2 })).toBe(false); // same values
+    expect(freshRoll([3, 4], null)).toBe(false); // dice cleared
+    expect(freshRoll(undefined, undefined)).toBe(false);
   });
 });

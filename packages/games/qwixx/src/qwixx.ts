@@ -1,4 +1,11 @@
-import { type GameCtx, type GameDefinition, type PlayerId, rollDie } from "@fg/engine";
+import {
+  DICE_SETTLE_MS,
+  freshRoll,
+  type GameCtx,
+  type GameDefinition,
+  type PlayerId,
+  rollDie,
+} from "@fg/engine";
 import { z } from "zod";
 // Circular import (bot.ts uses helpers from here). Safe: qwixxBot is only called
 // at play time, long after both modules have finished loading.
@@ -329,6 +336,11 @@ export const qwixx: GameDefinition<QwixxState, QwixxAction> = {
   // Computer players (see bot.ts).
   bot(state, player, level, ctx) {
     return qwixxBot(state, player, level, ctx);
+  },
+
+  // Computers wait for a fresh roll to land on screen before crossing anything off.
+  botPauseMs(prev, next) {
+    return freshRoll(prev.dice, next.dice) ? DICE_SETTLE_MS : 0;
   },
 
   // Qwixx has no hidden information; every sheet is public.
