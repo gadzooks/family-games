@@ -65,7 +65,7 @@ default worker count and 2 retries, because staging is a real network.
 | After touching the app's wiring (socket, store, routes) | `pnpm test:browser` |
 | CI on every push and PR | lint, typecheck, `pnpm test`, build |
 | CI on `master` | deploy to staging, run `pnpm test:browser` against it, then deploy to production |
-| Dependabot PRs | `pnpm test:browser` against local dev servers |
+| CI on PRs | also `pnpm test:browser` against local dev servers, then the PR merges itself (unless it's a draft) |
 
 ## Adding a game: test checklist
 
