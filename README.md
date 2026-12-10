@@ -82,7 +82,8 @@ gh variable set STAGING_URL --env staging --body https://family-games-staging.<s
 deployment: `BASE_URL=https://family-games-staging.<subdomain>.workers.dev pnpm test:browser`.
 Manual staging deploy: `pnpm deploy:staging`.
 
-**Rollback:** each deploy is labelled with its commit SHA.
+**Rollback:** CI rolls production back by itself if the migrations or smoke test fail after a deploy.
+To roll back by hand, each deploy is labelled with its commit SHA.
 ```bash
 pnpm --filter @fg/server exec wrangler deployments list   # find a good version
 pnpm --filter @fg/server exec wrangler rollback <version-id>

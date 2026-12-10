@@ -109,7 +109,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 - **Copy detection:** `pnpm lint` runs jscpd (`.jscpd.json`) over the non-test TypeScript in `apps/` and `packages/`. The clones that existed when it was added are listed in `.jscpd-baseline.json`; any other copy of 50+ tokens fails lint, and so CI. Removing a listed copy and running `pnpm dupes:baseline` shrinks the list.
 - **Unused code:** `pnpm lint` then runs knip with no config (it reads the pnpm workspaces and each package's entry points). It fails on an export no other file imports, a file nothing imports, or a dependency nothing uses. Tests count as users, so an export kept only for a test is fine.
 - **Browser tests:** `pnpm test:browser` runs `apps/web/e2e/smoke.browser.ts`: one functional Playwright test per game (start, one real move, it comes back). See [`TESTING.md`](TESTING.md) for what each layer owns.
-- **CI:** GitHub Actions runs lint, typecheck, test and build, then on `master` deploys to staging, runs the browser tests against staging, and deploys to production.
+- **CI:** GitHub Actions runs lint, typecheck, test and build, then on `master` deploys to staging, runs the browser tests against staging, and deploys to production. If production's migrations or smoke test fail, the job rolls the Worker back to the version that was live before (code and assets only, not data).
 
 ## Adding a game (checklist)
 

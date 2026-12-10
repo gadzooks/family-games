@@ -412,11 +412,12 @@ Split by what changes together:
 
 ```
 PR      → lint, typecheck, test, build, wrangler deploy --dry-run
-master  → the same → deploy staging → smoke test + Playwright → deploy production → smoke test
+master  → the same → deploy staging → smoke test + Playwright → deploy production → smoke test (fail → wrangler rollback)
 ```
 
 Each deploy is tagged with the commit SHA (`--message "$GITHUB_SHA"`), so `wrangler rollback` has a
-known target. Possible additions: a manual approval on the `production` environment, and gradual
+known target. The production job also records the live version before it deploys, and rolls back
+to it if the migrations or smoke test fail. Possible additions: a manual approval on the `production` environment, and gradual
 deployments (percentage rollout) once there is real traffic.
 
 **Deploy cautions with stateful objects**
