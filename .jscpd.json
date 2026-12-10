@@ -1,0 +1,10 @@
+{
+  "path": ["apps", "packages"],
+  "format": ["typescript", "tsx"],
+  "ignore": ["**/node_modules/**", "**/dist/**", "**/*.d.ts", "**/*.test.ts", "**/*.test.tsx"],
+  "minTokens": 50,
+  "reporters": ["console"],
+  "baseline": ".jscpd-baseline.json",
+  "failOnNewClones": 0,
+  "noTips": true
+}

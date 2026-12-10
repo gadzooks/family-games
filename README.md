@@ -26,7 +26,7 @@ running under `wrangler dev` on http://localhost:8787. "Server: ok" means everyt
 |------------------|-----------------------------------------------------------|
 | `pnpm dev`       | wrangler dev (:8787) + Vite (:5173) together, via Turborepo |
 | `pnpm test`      | Vitest in every package                                   |
-| `pnpm lint`      | Biome check (`pnpm format` to auto-fix)                   |
+| `pnpm lint`      | Biome check (`pnpm format` to auto-fix), then jscpd for copied code |
 | `pnpm typecheck` | `tsc --noEmit` in every package                           |
 | `pnpm build`     | build the web app to `apps/web/dist`                      |
 | `pnpm preview`   | production build served by `wrangler dev` alone on :8787 (no Vite) |
