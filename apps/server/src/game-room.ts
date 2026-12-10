@@ -309,9 +309,16 @@ export class GameRoom extends DurableObject<RoomEnv> {
     const record = finishedGame(prev, room);
 
     await this.save(room);
+    // From here on the room is saved, so nothing below may throw: callers treat a throw
+    // as "nothing changed" (the hello path unbinds the socket, the alarm path falls back
+    // to the idle alarm).
     if (first) send(first.ws, first.msg);
     for (const { ws, msg } of outgoing) send(ws, msg);
-    await this.scheduleBots(botWait);
+    try {
+      await this.scheduleBots(botWait);
+    } catch (e) {
+      console.error("Couldn't schedule the computer players", e);
+    }
     if (record) {
       try {
         await recordGame(this.env.DB, record, Date.now());

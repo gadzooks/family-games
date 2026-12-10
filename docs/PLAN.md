@@ -576,7 +576,8 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   *Accept:* room tests load a v0 room and a game saved under an older `stateVersion`.
   *Done:* as planned. No message is shown when a game is sent back to the lobby (the room simply is in the lobby when people reconnect after the deploy); a game that no longer exists is treated the same way.
 - **M38 — `@fg/cards`.** One pure package for `Suit`, `Card`, `suitOf`, `rankOf` (rank order as a parameter), deck building, `cardSchema` and hand sorting, used by Badam Saat, 5-3-2, Mendicot, Connect 5 and `apps/web/src/games/shared/cards.tsx`.
-  *Accept:* no game package defines its own `SUITS`/`suitOf`/`rankOf`; every game's tests unchanged and green.
+  *Accept:* no game package defines its own `suitOf` or copies card plumbing (suit list, deck building, card regex, sort); a game's `rankOf` is one line naming its rank order, and a game keeps its own `SUITS` only where its deck order depends on it; every game's tests unchanged and green.
+  *Done:* each game now only names its own choices in one line each: `rankOf = rankValue(RANKS, 7)` and the like. Connect 5 keeps its own `SUITS` order (S, H, C, D), because that order decides its deck and so every seeded deal. Games re-export `Card`, `Suit`, `SUITS` and `suitOf`, so the web's imports didn't change. Before and after, every game's deck, sort, ranks and card schema were compared and found identical.
 - **M39 — Web sync hygiene.**
   - The store drops a snapshot whose `seq` isn't newer than the one it holds (reset on `welcome`).
   - `net/socket.ts` ignores messages from a socket it has replaced, and no longer reports a store exception as "not JSON".

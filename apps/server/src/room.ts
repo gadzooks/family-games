@@ -134,7 +134,10 @@ export function loadRoom(saved: SavedRoom | null | undefined): RoomState | null 
   const game = room.game;
   if (!game) return room;
   const def = getGame(game.id);
-  if (def && (game.stateVersion ?? 0) === (def.stateVersion ?? 0)) return room;
+  // A room saved by a newer deploy (seen after a rollback) may hold a game this code
+  // doesn't understand: start that over too.
+  const newer = (saved.v ?? 0) > ROOM_VERSION;
+  if (def && !newer && (game.stateVersion ?? 0) === (def.stateVersion ?? 0)) return room;
   const { game: _stale, ...rest } = room;
   return bump(rest, { status: "lobby" });
 }

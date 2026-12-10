@@ -985,4 +985,12 @@ describe("loadRoom (rooms saved by an earlier deploy)", () => {
     const saved = { ...r, game: { ...(r.game as NonNullable<RoomState["game"]>), id: "chess" } };
     expect(loadRoom(saved)?.status).toBe("lobby");
   });
+
+  it("sends the game back to the lobby when a newer deploy saved the room", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    const loaded = loadRoom({ ...r, v: ROOM_VERSION + 1 }) as RoomState;
+    expect(loaded.status).toBe("lobby");
+    expect(loaded.v).toBe(ROOM_VERSION);
+  });
 });

@@ -49,6 +49,7 @@ const gameDirs = readdirSync(GAMES_DIR).filter(
 
 const pureFiles = [
   ...sourceFiles(join(ROOT, "packages/engine/src")),
+  ...sourceFiles(join(ROOT, "packages/cards/src")),
   ...sourceFiles(join(ROOT, "packages/protocol/src")),
   join(GAMES_DIR, "registry.ts"),
   ...gameDirs.flatMap((dir) => sourceFiles(join(GAMES_DIR, dir, "src"))),

@@ -28,8 +28,9 @@ Copy structure from the closest existing game, not from scratch:
 | Cards + board, teams, only some table sizes (`playerCounts`) | `connect-five` |
 | House rules (`optionsSchema`) | `saripat` |
 
-Card games: reuse the shared web pieces in `apps/web/src/games/shared/` and the existing
-card id format ("SA", "H10").
+Card games: build on `@fg/cards` (`packages/cards`) for suits, card ids, decks, card
+schemas and sorting, passing your own ranks and orders, and reuse the shared web pieces in
+`apps/web/src/games/shared/`.
 
 ## Milestones (stop after each one)
 
