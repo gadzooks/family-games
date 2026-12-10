@@ -3,7 +3,20 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, createProfile, listProfiles, signIn } from "../net/accounts";
 import { Button, inputClass } from "./ui";
 
-type Step = { kind: "list" } | { kind: "pin"; profile: ProfileSummary } | { kind: "add" };
+/**
+ * Where the sheet is. Choosing a PIN (a new person, or after an admin reset) is its own step and
+ * is typed twice: a forgotten PIN needs the admin, so a typo is caught before it's saved.
+ */
+type Step =
+  | { kind: "list" }
+  /** Sign in with the PIN you already have. */
+  | { kind: "pin"; profile: ProfileSummary }
+  /** A new person types their name. */
+  | { kind: "add" }
+  /** Choose a PIN: `profile` is set after an admin reset, unset for a new person. */
+  | { kind: "new-pin"; profile?: ProfileSummary }
+  /** Type the chosen PIN again. */
+  | { kind: "confirm"; profile?: ProfileSummary; first: string };
 
 const PIN = /^\d{4}$/;
 
@@ -40,17 +53,31 @@ export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClos
     setError(null);
   };
 
+  /** One step back: confirm → choose → name (or the list). */
+  function back() {
+    if (step.kind === "confirm") go({ kind: "new-pin", profile: step.profile });
+    else if (step.kind === "new-pin" && !step.profile) go({ kind: "add" });
+    else go({ kind: "list" });
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (step.kind === "add") {
+      if (!name.trim()) return setError("Type your name");
+      return go({ kind: "new-pin" });
+    }
     if (!PIN.test(pin)) return setError("A PIN is 4 digits");
-    if (step.kind === "add" && !name.trim()) return setError("Type your name");
+    if (step.kind === "new-pin") return go({ kind: "confirm", profile: step.profile, first: pin });
+    if (step.kind === "confirm" && pin !== step.first) {
+      go({ kind: "new-pin", profile: step.profile });
+      return setError("Those PINs don't match. Choose one again.");
+    }
     setBusy(true);
     setError(null);
     try {
-      const me =
-        step.kind === "pin"
-          ? await signIn(step.profile.id, pin)
-          : await createProfile(name.trim(), pin);
+      // After an admin reset, signing in with the new PIN is what sets it on the server.
+      const who = step.kind === "pin" ? step.profile : step.kind === "confirm" && step.profile;
+      const me = who ? await signIn(who.id, pin) : await createProfile(name.trim(), pin);
       onDone(me);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't reach the server. Try again.");
@@ -68,15 +95,7 @@ export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClos
       className="mx-auto mt-auto mb-0 w-full max-w-sm bg-transparent p-0 text-ink backdrop:bg-ink/45 motion-safe:animate-sheet-up"
     >
       <div className="flex flex-col gap-4 rounded-t-[2rem] bg-paper p-6 shadow-2xl">
-        <h2 className="font-display text-2xl font-black">
-          {step.kind === "pin"
-            ? step.profile.needsPin
-              ? `Hi ${step.profile.name}! Pick a new PIN`
-              : `Hi ${step.profile.name}!`
-            : step.kind === "add"
-              ? "Add me to the family"
-              : "Who's playing?"}
-        </h2>
+        <h2 className="font-display text-2xl font-black">{heading(step)}</h2>
 
         {step.kind === "list" && (
           <div className="flex flex-wrap gap-2">
@@ -86,7 +105,9 @@ export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClos
                 key={p.id}
                 type="button"
                 data-profile={p.id}
-                onClick={() => go({ kind: "pin", profile: p })}
+                onClick={() =>
+                  go(p.needsPin ? { kind: "new-pin", profile: p } : { kind: "pin", profile: p })
+                }
                 className="rounded-2xl bg-white px-4 py-3 font-display text-lg font-bold shadow ring-1 ring-ink/10 transition active:scale-95"
               >
                 {p.name}
@@ -115,29 +136,48 @@ export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClos
                 autoComplete="nickname"
                 placeholder="Your name"
                 aria-label="Your name"
+                autoFocus
               />
             )}
-            <input
-              className={`${inputClass} text-center font-mono tracking-[0.6em]`}
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={4}
-              placeholder="••••"
-              aria-label={
-                step.kind === "pin" && !step.profile.needsPin ? "Your PIN" : "New 4-digit PIN"
-              }
-              autoFocus={step.kind === "pin"}
-            />
+            {step.kind === "new-pin" && (
+              <p className="text-sm text-ink/60">
+                You'll type this to sign in on another phone. Only the family admin can reset it.
+              </p>
+            )}
+            {step.kind !== "add" && (
+              <input
+                key={step.kind}
+                className={`${inputClass} text-center font-mono tracking-[0.6em]`}
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={4}
+                placeholder="••••"
+                aria-label={
+                  step.kind === "pin"
+                    ? "Your PIN"
+                    : step.kind === "confirm"
+                      ? "Type your PIN again"
+                      : "New 4-digit PIN"
+                }
+                autoFocus
+              />
+            )}
             <Button type="submit" disabled={busy}>
-              {busy ? "…" : step.kind === "add" ? "Add me" : "Let's play"}
+              {busy
+                ? "…"
+                : step.kind === "add" || step.kind === "new-pin"
+                  ? "Next"
+                  : step.kind === "confirm" && !step.profile
+                    ? "Add me"
+                    : "Let's play"}
             </Button>
-            {profiles && profiles.length > 0 && (
+            {(step.kind !== "add" || (profiles && profiles.length > 0)) && (
               <button
                 type="button"
-                onClick={() => go({ kind: "list" })}
+                onClick={back}
                 className="self-center text-sm font-semibold text-ink/50 underline underline-offset-4"
               >
                 Back
@@ -157,4 +197,19 @@ export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClos
       </div>
     </dialog>
   );
+}
+
+function heading(step: Step): string {
+  switch (step.kind) {
+    case "list":
+      return "Who's playing?";
+    case "pin":
+      return `Hi ${step.profile.name}!`;
+    case "add":
+      return "Add me to the family";
+    case "new-pin":
+      return step.profile ? `Hi ${step.profile.name}! Choose a new PIN` : "Choose a 4-digit PIN";
+    case "confirm":
+      return "Type it again";
+  }
 }

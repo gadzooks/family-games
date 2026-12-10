@@ -353,7 +353,10 @@ export class GameRoom extends DurableObject<RoomEnv> {
     const pause = (freshRoll(prev, room) ? AFTER_ROLL_MS : 0) + gamePause(prev, room);
     // Everyone at the table asked for fast computers: a fraction of the usual wait.
     const scale = fastPace(room) ? fastScale(this.env) : 1;
-    const due = Math.round(Date.now() + (think + pause) * scale);
+    // At least 1 ms ahead. Inside alarm() the Workers clock still reads the time the alarm
+    // fired, so with no wait (BOT_PACE=0) `due` would equal that time, and the runtime
+    // clears an alarm left at the time that just fired: the next bot would never move.
+    const due = Math.max(Math.round(Date.now() + (think + pause) * scale), Date.now() + 1);
     await this.setBotDue(due);
     await this.ctx.storage.setAlarm(due);
   }
