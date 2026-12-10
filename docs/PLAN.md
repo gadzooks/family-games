@@ -564,4 +564,28 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   - When a game ends (`playing → over`), each signed-in person seated gets a result row (won, score, table size, computers and their level) in **Cloudflare D1**. Guests, computers, restarts and abandoned games aren't recorded.
   - **Scores** page (`/scores`): wins, games played and win % per person, for each game or all games, "With family" and "Vs computers" kept apart. **Keep my scores private** leaves you off everyone else's board; you still see your own row.
   *Accept:* room tests for profile seats and game records; protocol e2e for profiles, PINs, admin reset, privacy and a real game reaching the board; component tests for the picker, home and scores page.
+- **Architecture review (2026-12-10).** Guardrails landed first: `apps/server/e2e/architecture.test.ts` checks CLAUDE.md's rules from the source (pure packages, registry-only game imports, registry ↔ packages), and project skills live in `.claude/skills/` (`add-game`, `finish-milestone`, `persisted-state-change`). M36–M41 are the refactor backlog from that review, one at a time like any milestone. None changes what the family sees, except the fixes called out.
+- **M36 — Room robustness.**
+  - A game that throws can't brick a room: `commit()` builds every socket's `stateFor` *before* saving, and the room catches exceptions from game hooks in `act`/`botStep`/`skip`, answering with an `INTERNAL` error.
+  - Dispatch moves into a pure `handle(room, by, msg, deps)` in `room.ts`. The DO's nine identical `isError ? send : commit` arms become one; `hurry`, `react` and `chat` stay in the DO.
+  - Qwixx's dice wait moves into `qwixx.botPauseMs`; `freshRoll`/`AFTER_ROLL_MS` leave `game-room.ts`, so the server no longer looks at any game's state shape.
+  - `skip()` reuses `act`'s validate/apply path; `@fg/protocol` takes `BOT_LEVELS` from `@fg/engine` instead of mirroring it.
+  *Accept:* room tests for a throwing `apply`/`viewFor` (room unchanged, error returned) and for `handle` per message type; Qwixx bot pacing unchanged in the protocol e2e.
+- **M37 — Saved-state versioning.** `RoomState.v` and a `loadRoom()` that upgrades older saves on load, so `spectators`, `chat` and `botLevel` become required and the `?? []` defaults go. Optional `GameDefinition.stateVersion`: a saved game with another version goes back to the lobby (with a message) instead of meeting rules it doesn't fit.
+  *Accept:* room tests load a v0 room and a game saved under an older `stateVersion`.
+- **M38 — `@fg/cards`.** One pure package for `Suit`, `Card`, `suitOf`, `rankOf` (rank order as a parameter), deck building, `cardSchema` and hand sorting, used by Badam Saat, 5-3-2, Mendicot, Connect 5 and `apps/web/src/games/shared/cards.tsx`.
+  *Accept:* no game package defines its own `SUITS`/`suitOf`/`rankOf`; every game's tests unchanged and green.
+- **M39 — Web sync hygiene.**
+  - The store drops a snapshot whose `seq` isn't newer than the one it holds (reset on `welcome`).
+  - `net/socket.ts` ignores messages from a socket it has replaced, and no longer reports a store exception as "not JSON".
+  - Reaction timers and chat are cleared on `disconnect`.
+  - `storage.ts` becomes one typed table of `fg:*` keys with a codec per value (including `fg:intro-preview`), and old `fg:token:*` entries are pruned.
+  *Accept:* unit tests for stale and replayed snapshots, a replaced socket, and storage round-trips and pruning.
+- **M40 — One UI descriptor per game.** Each game folder exports a `GameUi` (board, rules, shortcuts, options, own seats, intro kind, undo label, blurb). `apps/web/src/games/registry.ts` becomes a `Record<GameId, GameUi>`, replacing seven maps keyed by `string` and `GAME_BLURB`. Each board's keys and the shortcuts dialog come from one list.
+  *Accept:* a misspelled or missing game id fails `pnpm typecheck`; component tests unchanged.
+- **M41 — Split the room screen; shared board hooks.**
+  - `routes/room.tsx` (~1,200 lines) splits into `routes/room/` (`undoable-game`, `game-picker`, `players`, `header`, `game-area`).
+  - New shared pieces in `games/shared/`: `usePickToPlay` (select → confirm → double-tap, 4 copies), `useTransient` (events kept on screen, 5 copies), `useScoreCard` (3 copies), `<Modal>` (9 copies), `nameOf`.
+  - Fix: boards use the `quickPlay` prop rather than `useQuickPlay()`, so read-only viewers get the right hint.
+  *Accept:* component and smoke tests unchanged and green; no file in `apps/web/src` over ~500 lines.
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.

@@ -1,0 +1,36 @@
+---
+name: finish-milestone
+description: Wrap up a milestone from docs/PLAN.md — run the required checks, update DECISIONS.md, ARCHITECTURE.md and PLAN.md, simplify, code review, commit, summarize and stop for review. Use when a milestone's work looks done, or the user says "milestone done", "wrap up M<n>" or similar.
+---
+
+# Finishing a milestone
+
+CLAUDE.md says: work one milestone at a time; when its acceptance criteria pass, stop,
+summarize and wait for review. This is that checklist.
+
+1. **Checks.** Run `pnpm lint && pnpm typecheck && pnpm test`. All must pass; fix and
+   re-run rather than reporting a partial pass. If the change touched the app's wiring
+   (`apps/web/src/net/`, `apps/web/src/store/`, routes), also run `pnpm test:browser`.
+   If formatting fails, `pnpm format` fixes it.
+2. **Acceptance.** Re-read the milestone's *Accept:* line in `docs/PLAN.md` §9 and check
+   each part against what was built. Say plainly if anything is not met.
+3. **DECISIONS.md.** Add one row per real decision to the table at the end of
+   `docs/DECISIONS.md`, in its format: `| YYYY-MM-DD | decision | why |` (today's date,
+   absolute). A decision is a choice someone could reasonably have made differently —
+   not a list of what was done.
+4. **ARCHITECTURE.md.** Diff the branch (`git diff master...`) and check
+   `docs/ARCHITECTURE.md` still describes the packages, data flow and cross-cutting
+   mechanisms. Update it if a new package, hook, message type, storage key or mechanism
+   appeared. Keep it a one-page map.
+5. **PLAN.md.** Mark the milestone *Done:* with a one-line note of anything that differs
+   from the plan.
+6. **Simplify.** For a change that touches source code (not docs- or test-only), run the
+   `/simplify` skill on the diff, apply what it finds worth fixing, and re-run step 1.
+7. **Code review.** Run the `/code-review` skill on the branch (default level; never `max`
+   or `ultra` unless the user asks). Fix real findings, re-run step 1, and say which
+   findings you skipped and why.
+8. **Commit.** One conventional commit per milestone (`feat:`, `fix:`, `refactor:`,
+   `chore:`, `test:`, `docs:`), so a broken milestone is easy to find and revert. Commit
+   and push only when the user asked for it in this session.
+9. **Stop.** Summarize what changed (files, behaviour, tests added) and wait for review.
+   Don't start the next milestone unless the user asked to go through several in a row.

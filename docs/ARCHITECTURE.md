@@ -101,6 +101,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 - **Unit tests:** `pnpm test` runs Vitest. Rules use a seeded `createTestCtx`, bots run seeded simulations and tournaments, and the room functions are covered too.
 - **Server e2e:** `apps/server/e2e/` boots the real Worker on local workerd.
 - **Games are tested without a browser.** `room.test.ts` plays every registered game to the end through the room's pure functions. `apps/server/e2e/games.e2e.test.ts` boots the real Worker with wrangler's `createTestHarness` (in-memory storage, D1 migrations applied, `BOT_PACE=0`) and drives each game over WebSockets with a shared `Client` (`e2e/client.ts`). Game and room screens have component tests (Vitest + happy-dom + Testing Library), rendered from real `viewFor()` states via `apps/web/src/test/render-game.tsx`.
+- **Architecture guardrails:** `apps/server/e2e/architecture.test.ts` reads the source and fails on ambient randomness or time, or Cloudflare/React/Node imports, in `packages/*`; on a `@fg/game-*` import in `apps/server`; or when the registry and the game packages disagree.
 - **Browser tests:** `pnpm test:browser` runs `apps/web/e2e/smoke.browser.ts`: one functional Playwright test per game (start, one real move, it comes back). See [`TESTING.md`](TESTING.md) for what each layer owns.
 - **CI:** GitHub Actions runs lint, typecheck, test and build, then on `master` deploys to staging, runs the browser tests against staging, and deploys to production.
 
