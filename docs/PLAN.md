@@ -7,7 +7,7 @@
 - Stay on free tiers (Cloudflare Workers Free plan).
 - Design a small, reusable **game framework** so new games are just a rules module + a UI component.
 
-Non-goals for MVP: accounts/login, matchmaking, persistence of finished games. (Computer players came later: M8.)
+Non-goals for MVP: accounts/login, matchmaking, persistence of finished games. (Computer players came later: M8; family profiles and a leaderboard: M35.)
 
 ## 2. Architecture overview
 
@@ -557,4 +557,11 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   - Every multi-round game (Badam Saat, 5-3-2, Mendicot) pops the score card up at the end of each round or hand; 5-3-2 waits for the last trick to finish showing (or a tap). Reloads don't re-pop it.
   - A new game (from the lobby, Play again, or another game after one ends) opens with a ~3 s show over the screen, picked at random for the kind of game: card games get a riffle, a fan that flips face up, a shell game, a fountain, a card tornado or a collapsing house of cards; dice games a dice throw, a rattled cup or a 3-2-1 die countdown; every game can also get a rocket countdown, a slot machine or a spotlight drumroll. It ends with the game's name and a family tagline. Never on a new round, a reload or a late join. Everyone at the table sees the same show. It never blocks a tap. ⚙ Settings → Game intros turns it off; reduced motion skips it.
   *Accept:* unit tests for when a show plays and which; browser tests see the same show on two phones and none after a reload, and the score card pops up after a 5-3-2 round and a Mendicot hand.
+- **M35 — Family profiles and scores.**
+  - **Who's playing?** on the home page: tap your name and type your 4-digit PIN, or add yourself (name + PIN). The device stays signed in (`fg:session`). Just typing a name still plays as a guest, as before.
+  - The first profile ever made is the **admin**: on the Scores page they can reset anyone's forgotten PIN (that person's devices are signed out and their next sign-in sets a new PIN).
+  - `hello` carries the session; the room seats you under your profile's name, and the same profile on another phone takes back its own seat.
+  - When a game ends (`playing → over`), each signed-in person seated gets a result row (won, score, table size, computers and their level) in **Cloudflare D1**. Guests, computers, restarts and abandoned games aren't recorded.
+  - **Scores** page (`/scores`): wins, games played and win % per person, for each game or all games, "With family" and "Vs computers" kept apart. **Keep my scores private** leaves you off everyone else's board; you still see your own row.
+  *Accept:* room tests for profile seats and game records; protocol e2e for profiles, PINs, admin reset, privacy and a real game reaching the board; component tests for the picker, home and scores page.
 - **Later.** Expo iOS app reusing `packages/*`; Playwright multi-player e2e; GitHub Actions CI + deploy.

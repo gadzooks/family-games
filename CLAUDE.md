@@ -46,6 +46,8 @@ pnpm lint             # biome check
 pnpm typecheck        # tsc --noEmit across all packages
 pnpm build            # build all
 pnpm run deploy       # build web, then wrangler deploy (serves web as static assets). NB: bare `pnpm deploy` is a pnpm built-in
+pnpm --filter @fg/server db:new <name>     # new D1 migration file in apps/server/migrations/ (never edit applied ones)
+pnpm --filter @fg/server db:migrate:local  # apply D1 migrations to the local dev database (pnpm dev does this)
 ```
 
 Before declaring any milestone done: `pnpm lint && pnpm typecheck && pnpm test` must pass.

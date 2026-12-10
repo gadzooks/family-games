@@ -21,6 +21,15 @@
   // Durable Object classes are declared via migrations. `new_sqlite_classes`
   // (SQLite-backed storage) is the only kind available on the Workers Free plan.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  // D1: one shared SQLite database for family profiles and finished-game results (the
+  // leaderboard). Rooms stay in their Durable Objects; D1 is only touched on sign-in, at
+  // the end of a game, and by the scores page. No database_id: `wrangler deploy` creates
+  // the database the first time and remembers it. `wrangler dev` and tests use a local copy.
+  // Tables come from migrations/*.sql (wrangler's built-in D1 migrations): `pnpm dev`
+  // applies them locally, CI applies them to Cloudflare right after each deploy.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "family-games", "migrations_dir": "migrations" }
+  ],
   // `wrangler deploy --env staging` → a separate Worker ("family-games-staging") with its
   // own Durable Objects, so staging rooms never touch real games. Bindings and migrations
   // aren't inherited by environments, so they're repeated here.
@@ -30,7 +39,10 @@
       "durable_objects": {
         "bindings": [{ "name": "ROOM", "class_name": "GameRoom" }]
       },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }]
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "family-games-staging", "migrations_dir": "migrations" }
+      ]
     }
   }
 }

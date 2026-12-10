@@ -1,0 +1,142 @@
+// End-to-end: family profiles, PINs and the leaderboard, against the real Worker with a
+// local (in-memory) D1 database. A tic-tac-toe game played over WebSockets by a signed-in
+// player shows up on the leaderboard; guests and hidden profiles behave as promised.
+import type { LeaderboardResponse, Me, ProfileSummary, SignInResponse } from "@fg/protocol";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Client, createRoom, startWorker, type TestWorker } from "./client";
+
+let worker: TestWorker;
+let base: URL;
+
+beforeAll(async () => {
+  worker = await startWorker();
+  base = worker.base;
+}, 60_000);
+
+afterAll(async () => {
+  await worker?.dispose();
+});
+
+async function api(path: string, init: RequestInit & { session?: string } = {}) {
+  const { session, ...rest } = init;
+  const headers = new Headers(rest.headers);
+  if (session) headers.set("Authorization", `Bearer ${session}`);
+  if (rest.body) headers.set("Content-Type", "application/json");
+  return fetch(new URL(path, base), { ...rest, headers });
+}
+const post = (path: string, body: unknown, session?: string) =>
+  api(path, { method: "POST", body: JSON.stringify(body), ...(session ? { session } : {}) });
+
+async function addProfile(name: string, pin: string): Promise<SignInResponse> {
+  const res = await post("/api/profiles", { name, pin });
+  expect(res.status).toBe(201);
+  return (await res.json()) as SignInResponse;
+}
+
+async function board(session?: string, query = "?game=tictactoe"): Promise<LeaderboardResponse> {
+  const res = await api(`/api/leaderboard${query}`, session ? { session } : {});
+  expect(res.status).toBe(200);
+  return (await res.json()) as LeaderboardResponse;
+}
+
+/** Results are saved just after the final state goes out, so give them a moment. */
+async function boardUntil(pred: (b: LeaderboardResponse) => boolean, session?: string) {
+  for (let i = 0; i < 50; i++) {
+    const b = await board(session);
+    if (pred(b)) return b;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error("The leaderboard never caught up");
+}
+
+describe("family profiles", () => {
+  let admin: SignInResponse;
+  let ravi: SignInResponse;
+
+  it("the first profile is the admin; names are unique (any case)", async () => {
+    admin = await addProfile("Amma", "1234");
+    ravi = await addProfile("Ravi", "4321");
+    expect(admin.me.isAdmin).toBe(true);
+    expect(ravi.me.isAdmin).toBe(false);
+    expect((await post("/api/profiles", { name: "ravi", pin: "0000" })).status).toBe(409);
+    expect((await post("/api/profiles", { name: "Kid", pin: "12" })).status).toBe(400);
+    const list = (await (await api("/api/profiles")).json()) as ProfileSummary[];
+    expect(list.map((p) => p.name)).toEqual(["Amma", "Ravi"]);
+    expect(JSON.stringify(list)).not.toContain("pin_hash");
+  });
+
+  it("signs in with the right PIN only, and knows who a session is", async () => {
+    expect((await post(`/api/profiles/${ravi.me.id}/sign-in`, { pin: "0000" })).status).toBe(401);
+    const res = await post(`/api/profiles/${ravi.me.id}/sign-in`, { pin: "4321" });
+    expect(res.status).toBe(200);
+    const { session } = (await res.json()) as SignInResponse;
+    const me = (await (await api("/api/me", { session })).json()) as Me;
+    expect(me.name).toBe("Ravi");
+    expect((await api("/api/me")).status).toBe(401);
+  });
+
+  it("only the admin resets a PIN; the next sign-in sets the new one", async () => {
+    const path = `/api/profiles/${ravi.me.id}/reset-pin`;
+    expect((await post(path, {}, ravi.session)).status).toBe(403);
+    expect((await post(path, {}, admin.session)).status).toBe(204);
+    // Ravi's devices are signed out, and the picker shows the PIN needs setting.
+    expect((await api("/api/me", { session: ravi.session })).status).toBe(401);
+    const list = (await (await api("/api/profiles")).json()) as ProfileSummary[];
+    expect(list.find((p) => p.id === ravi.me.id)?.needsPin).toBe(true);
+    const res = await post(`/api/profiles/${ravi.me.id}/sign-in`, { pin: "9999" });
+    ravi = (await res.json()) as SignInResponse;
+    expect((await post(`/api/profiles/${ravi.me.id}/sign-in`, { pin: "4321" })).status).toBe(401);
+  });
+
+  it("a signed-in player's finished game reaches the leaderboard; a guest's doesn't", async () => {
+    const code = await createRoom(base);
+    // Ravi signs in under a different typed name: the profile's name wins.
+    const x = await Client.join(base, code, "whoever", { session: ravi.session });
+    const o = await Client.join(base, code, "Guest");
+    await x.client.state((s) => s.room.players.length === 2);
+    expect(x.client.latest()?.room.players.map((p) => p.name)).toEqual(["Ravi", "Guest"]);
+    x.client.send({ type: "start", gameId: "tictactoe" });
+    const X = x.welcome.playerId;
+    const O = o.welcome.playerId;
+    for (const [c, cell] of [
+      [x, 0],
+      [o, 3],
+      [x, 1],
+      [o, 4],
+      [x, 2],
+    ] as const) {
+      const me = c === x ? X : O;
+      await c.client.state((s) => s.activePlayers?.includes(me) ?? false);
+      c.client.send({ type: "action", action: { type: "place", cell } });
+    }
+    await x.client.state((s) => s.result?.over === true);
+    const b = await boardUntil((b) => b.rows.length > 0);
+    expect(b.rows).toEqual([{ profileId: ravi.me.id, name: "Ravi", played: 1, wins: 1 }]);
+    // Not a game against computers, and the all-games board counts it too.
+    expect((await board(undefined, "?vs=computers")).rows).toEqual([]);
+    expect((await board(undefined, "")).rows).toHaveLength(1);
+    await x.client.close();
+    await o.client.close();
+  });
+
+  it("hidden scores leave everyone else's leaderboard but not your own", async () => {
+    const res = await api("/api/me", {
+      method: "PATCH",
+      body: JSON.stringify({ hidden: true }),
+      session: ravi.session,
+    });
+    expect(((await res.json()) as Me).hidden).toBe(true);
+    expect((await board()).rows).toEqual([]);
+    expect((await board(admin.session)).rows).toEqual([]);
+    expect((await board(ravi.session)).rows).toEqual([
+      { profileId: ravi.me.id, name: "Ravi", played: 1, wins: 1, hidden: true },
+    ]);
+  });
+
+  it("signing out ends the session", async () => {
+    expect(
+      (await api("/api/me/session", { method: "DELETE", session: admin.session })).status,
+    ).toBe(204);
+    expect((await api("/api/me", { session: admin.session })).status).toBe(401);
+  });
+});

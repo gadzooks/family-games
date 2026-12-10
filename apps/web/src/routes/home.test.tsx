@@ -8,6 +8,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SHEET_PLAY_MS } from "../components/play-sheet";
 import { shownGames } from "../games/registry";
+import { savedSession, saveSignIn } from "../storage";
 import Home from "./home";
 
 afterEach(() => {
@@ -82,5 +83,28 @@ describe("home collage", () => {
     expect(within(sheet).getByText("How good should the computers be?")).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "← Back" }));
     expect(within(sheet).getByRole("button", { name: /^Wait for family/ })).toBeTruthy();
+  });
+});
+
+describe("home sign-in", () => {
+  it("a guest sees Who's playing? and the name box", () => {
+    showHome();
+    expect(screen.getByRole("button", { name: /Who's playing\?/ })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Your name" })).toBeTruthy();
+  });
+
+  it("a signed-in device plays as its profile, and drops it if the session is gone", async () => {
+    saveSignIn("s1", { id: "r1", name: "Ravi" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "Not signed in" }, { status: 401 })),
+    );
+    showHome();
+    expect(screen.getByText("Ravi").dataset.signedIn).toBe("r1");
+    expect(screen.queryByRole("textbox", { name: "Your name" })).toBeNull();
+    // /api/me said the session was reset: back to guest.
+    expect(await screen.findByRole("textbox", { name: "Your name" })).toBeTruthy();
+    expect(savedSession()).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

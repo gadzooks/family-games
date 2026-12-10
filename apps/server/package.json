@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "mkdir -p ../web/dist && wrangler dev --port 8787 --var BOT_PACE:0.05",
+    "dev": "mkdir -p ../web/dist && pnpm db:migrate:local && wrangler dev --port 8787 --var BOT_PACE:0.05",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:new": "wrangler d1 migrations create DB",
     "deploy": "wrangler deploy",
     "cf-typegen": "wrangler types",
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",

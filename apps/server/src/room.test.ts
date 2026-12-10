@@ -12,6 +12,7 @@ import {
   dueBots,
   effectiveHost,
   fastPace,
+  finishedGame,
   isError,
   join,
   MAX_ROOM_PLAYERS,
@@ -746,3 +747,99 @@ describe("game options", () => {
     expect(r.game?.options).toBeUndefined();
   });
 });
+
+describe("signed-in profiles and finished-game records", () => {
+  /** Asha (signed in as profile "pa") vs Ravi (a guest), tic-tac-toe started. */
+  function profileGame() {
+    let r = createRoom("ABCD", 0);
+    const asha = join(r, "Asha", undefined, ident, false, "pa");
+    if (isError(asha)) throw new Error(asha.message);
+    const ravi = join(asha.room, "Ravi", undefined, ident);
+    if (isError(ravi)) throw new Error(ravi.message);
+    r = ok(start(ravi.room, asha.player.id, "tictactoe", ctx));
+    return { r, a: asha.player, b: ravi.player };
+  }
+
+  it("keeps the profile on the player, never in what's broadcast", () => {
+    const { r, a } = profileGame();
+    expect(r.players.find((p) => p.id === a.id)?.profileId).toBe("pa");
+    expect(JSON.stringify(stateFor(r, a.id))).not.toContain("pa");
+  });
+
+  it("the same profile on another phone takes back its own seat, even mid-game", () => {
+    const { r, a } = profileGame();
+    const away = setConnected(r, a.id, false);
+    const back = join(away, "Asha", undefined, ident, false, "pa");
+    if (isError(back)) throw new Error(back.message);
+    expect(back.role).toBe("player");
+    expect(back.player.id).toBe(a.id);
+    expect(back.room.players).toHaveLength(2);
+  });
+
+  it("signing out and reconnecting by token plays on as a guest", () => {
+    const { r, a } = profileGame();
+    const out = join(r, "Asha", a.token, ident);
+    if (isError(out)) throw new Error(out.message);
+    expect(out.player.profileId).toBeUndefined();
+  });
+
+  it("a win records signed-in players only, once, when the game ends", () => {
+    const { r, a, b } = profileGame();
+    expect(finishedGame(null, r)).toBeNull();
+    // Asha is X (first seat). Moves before the win aren't records; the winning one is.
+    const prev = playUpToLast(r, a.id, b.id);
+    expect(finishedGame(r, ok(act(r, a.id, { type: "place", cell: 0 }, ctx)))).toBeNull();
+    const lastMove = ok(act(prev, a.id, { type: "place", cell: 2 }, ctx));
+    expect(lastMove.status).toBe("over");
+    expect(finishedGame(prev, lastMove)).toEqual({
+      gameId: "tictactoe",
+      roomCode: "ABCD",
+      seats: 2,
+      bots: 0,
+      botLevel: null,
+      players: [{ profileId: "pa", won: true, score: null }],
+    });
+    // Anything after (a rematch from "over") isn't another record.
+    expect(finishedGame(lastMove, ok(rematch(lastMove, a.id, ctx)))).toBeNull();
+  });
+
+  it("guests-only games leave no record", () => {
+    const { room, ids } = roomWith(["Asha", "Ravi"]);
+    const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
+    const prev = playUpToLast(r, ids[0] as string, ids[1] as string);
+    const over = ok(act(prev, ids[0] as string, { type: "place", cell: 2 }, ctx));
+    expect(over.status).toBe("over");
+    expect(finishedGame(prev, over)).toBeNull();
+  });
+
+  it("counts computers at the table and their level, without recording them", () => {
+    const { r, a, b } = profileGame();
+    const prev = playUpToLast(r, a.id, b.id);
+    const over = ok(act(prev, a.id, { type: "place", cell: 2 }, ctx));
+    // Pretend Ravi's seat was a computer (tic-tac-toe has none of its own).
+    const withBot = (x: RoomState): RoomState => ({
+      ...x,
+      botLevel: "hard",
+      players: x.players.map((p) => (p.id === b.id ? { ...p, bot: true as const } : p)),
+    });
+    expect(finishedGame(withBot(prev), withBot(over))).toMatchObject({
+      seats: 2,
+      bots: 1,
+      botLevel: "hard",
+      players: [{ profileId: "pa", won: true }],
+    });
+  });
+});
+
+/** Tic-tac-toe one move from X (first seat) winning on the top row. */
+function playUpToLast(r: RoomState, x: string, o: string): RoomState {
+  for (const [by, cell] of [
+    [x, 0],
+    [o, 3],
+    [x, 1],
+    [o, 4],
+  ] as const) {
+    r = ok(act(r, by, { type: "place", cell }, ctx));
+  }
+  return r;
+}

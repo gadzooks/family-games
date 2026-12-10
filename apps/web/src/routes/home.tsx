@@ -1,12 +1,14 @@
 import { getGame } from "@fg/games";
 import type { BotLevelName, CreateRoomResponse } from "@fg/protocol";
 import { parseRoomCode } from "@fg/protocol";
-import { type CSSProperties, type FormEvent, useState } from "react";
+import { type CSSProperties, type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Choice, LevelPicker, PlaySheet } from "../components/play-sheet";
 import { Button, inputClass } from "../components/ui";
+import { WhoIsPlaying } from "../components/who-is-playing";
 import { GameArt, useLivelyArt } from "../games/art";
 import { shownGames } from "../games/registry";
+import { fetchMe, signOut } from "../net/accounts";
 import { type PlayIntent, soloSeats } from "../play-intent";
 import { countLabel } from "../player-counts";
 import {
@@ -15,6 +17,7 @@ import {
   savedBotLevel,
   savedLastGame,
   savedLastRoom,
+  savedMe,
   savedName,
   saveName,
 } from "../storage";
@@ -32,6 +35,9 @@ const TOSS = [
 export default function Home() {
   const navigate = useNavigate();
   const [name, setName] = useState(savedName);
+  /** The signed-in family profile on this device, or null for a guest. */
+  const [me, setMe] = useState(savedMe);
+  const [picking, setPicking] = useState(false);
   const [lastRoom, setLastRoom] = useState(savedLastRoom);
   const lastGame = getGame(savedLastGame() ?? "")?.name;
   const [code, setCode] = useState("");
@@ -41,6 +47,15 @@ export default function Home() {
   const [picked, setPicked] = useState<string | null>(null);
 
   const trimmed = name.trim();
+
+  // Check the stored sign-in is still good (an admin PIN reset signs devices out).
+  useEffect(() => {
+    if (!savedMe()) return;
+    fetchMe().then((fresh) => {
+      setMe(fresh && { id: fresh.id, name: fresh.name });
+      if (fresh) setName(fresh.name);
+    });
+  }, []);
 
   async function create(intent?: PlayIntent) {
     if (!trimmed) return setError("Enter your name first");
@@ -68,7 +83,9 @@ export default function Home() {
   }
 
   function reset() {
+    if (me) void signOut();
     forgetEverything();
+    setMe(null);
     setName("");
     setLastRoom(null);
     setError(null);
@@ -106,17 +123,47 @@ export default function Home() {
         </Link>
       )}
 
-      <label className="flex flex-col gap-2">
-        <span className="text-sm font-semibold uppercase tracking-wide text-ink/50">Your name</span>
-        <input
-          className={inputClass}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={24}
-          autoComplete="nickname"
-          placeholder="Asha"
-        />
-      </label>
+      {me ? (
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 ring-2 ring-ink/10">
+          <span className="flex flex-col leading-tight">
+            <span className="text-sm font-semibold uppercase tracking-wide text-ink/50">
+              Playing as
+            </span>
+            <span className="font-display text-xl font-black" data-signed-in={me.id}>
+              {me.name}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            className="text-sm font-semibold text-ink/60 underline underline-offset-4"
+          >
+            Not you?
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <Button variant="secondary" onClick={() => setPicking(true)}>
+            Who's playing? <span className="text-ink/50">(your scores)</span>
+          </Button>
+          <label className="flex flex-col gap-2">
+            <span className="text-sm font-semibold uppercase tracking-wide text-ink/50">
+              Your name
+            </span>
+            <input
+              className={inputClass}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={24}
+              autoComplete="nickname"
+              placeholder="Asha"
+            />
+          </label>
+          <span className="text-xs text-ink/45">
+            Just a name plays as a guest: your games won't count on the scores.
+          </span>
+        </div>
+      )}
 
       <Button onClick={() => create()} disabled={busy}>
         {busy ? "Creating…" : "Create a room"}
@@ -149,6 +196,13 @@ export default function Home() {
         </p>
       )}
 
+      <Link
+        to="/scores"
+        className="self-center font-display text-lg font-black text-ink/70 underline underline-offset-4"
+      >
+        🏆 Family scores
+      </Link>
+
       {(name || lastRoom) && (
         <button
           type="button"
@@ -157,6 +211,18 @@ export default function Home() {
         >
           Reset — forget my name and rooms
         </button>
+      )}
+
+      {picking && (
+        <WhoIsPlaying
+          onDone={(who) => {
+            setMe({ id: who.id, name: who.name });
+            setName(who.name);
+            setError(null);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+        />
       )}
 
       {picked && (
