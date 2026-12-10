@@ -156,15 +156,16 @@ export class GameRoom extends DurableObject<RoomEnv> {
       );
       if (isError(out)) return send(ws, error(out.error, out.message));
       ws.serializeAttachment({ playerId: out.player.id } satisfies Attachment);
-      send(ws, {
+      const welcome: ServerMessage = {
         type: "welcome",
         playerId: out.player.id,
         token: out.player.token,
         roomCode: room.code,
         role: out.role,
-      });
+      };
       try {
-        await this.commit(out.room);
+        // The welcome goes out only once the join is saved, just ahead of the snapshot.
+        await this.commit(out.room, { ws, msg: welcome });
       } catch (e) {
         // The join wasn't saved: don't leave this socket bound to a player who isn't there.
         ws.serializeAttachment({ playerId: null } satisfies Attachment);
@@ -240,7 +241,15 @@ export class GameRoom extends DurableObject<RoomEnv> {
       );
     if (stillOpen) return;
     const next = setConnected(this.room, playerId, false);
-    if (next !== this.room) await this.commit(next);
+    if (next === this.room) return;
+    try {
+      await this.commit(next);
+    } catch (e) {
+      // The game can't be shown (a bug in its viewFor), but who's online must still be
+      // recorded, or computers would keep playing to an empty room.
+      console.error("Couldn't send a disconnect", e);
+      await this.save(next);
+    }
   }
 
   /**
@@ -258,7 +267,7 @@ export class GameRoom extends DurableObject<RoomEnv> {
       try {
         const out = botStep(this.room, serverCtx());
         if (out && !isError(out)) await this.commit(out.room);
-        else await this.scheduleNext(this.room);
+        else await this.scheduleBots(this.botWaitMs(this.room));
       } catch (e) {
         // Don't rethrow: the runtime would retry the alarm and hit the same bug again.
         // The game waits until someone acts (or restarts it); the idle cleanup still runs.
@@ -283,19 +292,26 @@ export class GameRoom extends DurableObject<RoomEnv> {
    * Persist, send every joined socket its own view, then wake any bot that's up next.
    * A game that just ended is saved to the leaderboard last, so nobody waits on it.
    */
-  private async commit(room: RoomState): Promise<void> {
+  private async commit(
+    room: RoomState,
+    first?: { ws: WebSocket; msg: ServerMessage },
+  ): Promise<void> {
     const prev = this.room;
-    // Build every snapshot *before* saving: if a game's viewFor throws on the new state,
-    // we stop here with the old room still stored, instead of saving a room that can
-    // never be shown to anyone again.
+    // Everything that runs game code (viewFor, activePlayers, botPauseMs, result) happens
+    // *before* saving. If any of it throws, we stop here with the old room still stored:
+    // a room nobody can be shown is never saved, and "commit threw" always means "nothing
+    // changed".
     const outgoing = this.ctx.getWebSockets().flatMap((ws) => {
       const { playerId } = ws.deserializeAttachment() as Attachment;
       return playerId ? [{ ws, msg: stateFor(room, playerId) }] : [];
     });
-    await this.save(room);
-    for (const { ws, msg } of outgoing) send(ws, msg);
-    await this.scheduleNext(room, prev);
+    const botWait = this.botWaitMs(room, prev);
     const record = finishedGame(prev, room);
+
+    await this.save(room);
+    if (first) send(first.ws, first.msg);
+    for (const { ws, msg } of outgoing) send(ws, msg);
+    await this.scheduleBots(botWait);
     if (record) {
       try {
         await recordGame(this.env.DB, record, Date.now());
@@ -324,8 +340,8 @@ export class GameRoom extends DurableObject<RoomEnv> {
    * A bot move that's already scheduled is left alone, so a human acting in the
    * meantime doesn't keep pushing the bots back.
    */
-  private async scheduleNext(room: RoomState, prev?: RoomState | null): Promise<void> {
-    if (dueBots(room).length === 0) {
+  private async scheduleBots(waitMs: number | null): Promise<void> {
+    if (waitMs === null) {
       if (this.botDueAt !== null) {
         await this.setBotDue(null);
         await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS);
@@ -333,16 +349,26 @@ export class GameRoom extends DurableObject<RoomEnv> {
       return;
     }
     if (this.botDueAt !== null) return;
+    // At least 1 ms ahead. Inside alarm() the Workers clock still reads the time the alarm
+    // fired, so with no wait (BOT_PACE=0) `due` would equal that time, and the runtime
+    // clears an alarm left at the time that just fired: the next bot would never move.
+    const due = Math.max(Math.round(Date.now() + waitMs), Date.now() + 1);
+    await this.setBotDue(due);
+    await this.ctx.storage.setAlarm(due);
+  }
+
+  /**
+   * How long until the next computer should move after `prev → room`, or null if no
+   * computer is due. Runs game code (activePlayers, botPauseMs), so commit() calls it
+   * before saving.
+   */
+  private botWaitMs(room: RoomState, prev?: RoomState | null): number | null {
+    if (dueBots(room).length === 0) return null;
     const think = BOT_THINK_MS.min + Math.random() * (BOT_THINK_MS.max - BOT_THINK_MS.min);
     const pause = gamePause(prev, room);
     // Everyone at the table asked for fast computers: a fraction of the usual wait.
     const scale = fastPace(room) ? fastScale(this.env) : 1;
-    // At least 1 ms ahead. Inside alarm() the Workers clock still reads the time the alarm
-    // fired, so with no wait (BOT_PACE=0) `due` would equal that time, and the runtime
-    // clears an alarm left at the time that just fired: the next bot would never move.
-    const due = Math.max(Math.round(Date.now() + (think + pause) * scale), Date.now() + 1);
-    await this.setBotDue(due);
-    await this.ctx.storage.setAlarm(due);
+    return (think + pause) * scale;
   }
 
   private async setBotDue(at: number | null): Promise<void> {

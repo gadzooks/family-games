@@ -544,9 +544,9 @@ export function act(room: RoomState, by: PlayerId, rawAction: unknown, ctx: Game
   const def = getGame(game.id);
   if (!def) return fail("UNKNOWN_GAME", `Unknown game "${game.id}"`);
 
-  const parsed = def.actionSchema.safeParse(rawAction);
-  if (!parsed.success) return fail("BAD_MESSAGE", "Malformed action");
   return guarded(() => {
+    const parsed = def.actionSchema.safeParse(rawAction);
+    if (!parsed.success) return fail("BAD_MESSAGE", "Malformed action");
     const reason = def.validate(game.state, parsed.data, by);
     if (reason !== null) return fail("ILLEGAL_ACTION", reason);
     const state = def.apply(game.state, parsed.data, by, ctx);
