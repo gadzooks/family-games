@@ -5,7 +5,7 @@ import { z } from "zod";
 // time, long after both modules have finished loading.
 import { sariBot } from "./bot";
 
-// Saripat (Chausar) — a race round a cross-shaped board. Rules in docs/PLAN.md §8.6.
+// Saripat (Chausar) — a race round a cross-shaped board. Rules in docs/PLAN.md §2.6.
 // Nothing is hidden: every player's view is the whole state.
 
 // ---------------------------------------------------------------------------

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { c5Bot } from "./bot";
 
 // Connect 5: play a card, cover one of its two spaces on a 10×10 board, make lines of five.
-// Rules in docs/PLAN.md §8.7. Hidden information viewFor() must never leak: other players'
+// Rules in docs/PLAN.md §2.7. Hidden information viewFor() must never leak: other players'
 // hands and the order of the draw pile. The board, the lines and the discards are public.
 
 // ---------------------------------------------------------------------------

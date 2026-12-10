@@ -77,6 +77,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 
 ## Room concepts
 
+- **Room code.** 4 letters without I or O (`ROOM_CODE_ALPHABET` in `@fg/protocol`). The Worker reaches the room's Durable Object with `ROOM.getByName(code)`, one object per code. Seattle↔Pune round trips are ~200–300 ms whatever we do, which is fine for turn-based play.
 - **Players** in seat order. A player has a token stored in localStorage, used to reclaim the seat after a refresh. A signed-in profile (`profileId`) also reclaims its own seat, from any device.
 - **Host.** The effective host is the original host if online, otherwise the first online human.
 - **Spectators.** They watch without a seat, and can `sit` between games.
@@ -121,4 +122,4 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
    - Add the dependency in `apps/web/package.json`.
    - Put the component in `apps/web/src/games/<id>`. A card game reuses `games/shared/` (card faces, fanned hand, action bar, felt pieces).
    - Give it a `games/<game>/ui.ts` and put it in `gameUis` in `apps/web/src/games/registry.ts`. Until then its entry there is `null`, which keeps it off the home page and out of the lobby, so a game's rules can ship before its screen. House rules (if the game has an `optionsSchema`) go in its `GameUi.options`: the lobby shows them as switches, remembers the host's choice per game in localStorage (`fg:options:<id>`), and sends it with `start` ("Solo play" too).
-4. **Docs.** Add a §8 entry and milestones to `PLAN.md`, add rule choices to `DECISIONS.md`, and update this file if a new cross-cutting mechanism was needed.
+4. **Docs.** Add a §2 entry and milestones to `PLAN.md`, add rule choices to `DECISIONS.md`, and update this file if a new cross-cutting mechanism was needed.

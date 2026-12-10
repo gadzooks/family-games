@@ -10,9 +10,9 @@ the order of work and where to copy from.
 
 - `docs/ARCHITECTURE.md` → "Adding a game (checklist)"
 - `docs/TESTING.md` → "Adding a game: test checklist" and "Writing component tests"
-- `docs/PLAN.md` §8 (the game's spec, if it exists) and §9 (milestones)
+- `docs/PLAN.md` §2 (the game's spec, if it exists) and §3 (milestones)
 
-If the game has no §8 entry yet, write one (rules, rule choices, the test list) and its
+If the game has no §2 entry yet, write one (rules, rule choices, the test list) and its
 milestones **first**, and stop for review before writing code.
 
 ## Pick a template
@@ -35,7 +35,7 @@ schemas and sorting, passing your own ranks and orders, and reuse the shared web
 
 ## Milestones (stop after each one)
 
-The repo builds a game in four milestones (see M30–M33 in `docs/PLAN.md`). Do one, run the
+The repo builds a game in four milestones (as Connect 5 did in M30–M33). Do one, run the
 `finish-milestone` skill, and wait for review.
 
 1. **Rules.** `packages/games/<dir>/` as `@fg/game-<dir>`: `package.json`, `tsconfig.json`,

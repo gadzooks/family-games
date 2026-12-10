@@ -16,7 +16,7 @@ import { z } from "zod";
 import { fiveBot } from "./bot";
 
 // 5-3-2 (Teen-Do-Paanch), a 3-player trick-taking game with targets — rules in
-// docs/PLAN.md §8.4. Hidden information viewFor() must never leak: other players' hands,
+// docs/PLAN.md §2.4. Hidden information viewFor() must never leak: other players' hands,
 // the second batch of cards while trumps are chosen, the face-down order a puller picks
 // from, and which cards changed hands in a pull (only the two players involved see that).
 

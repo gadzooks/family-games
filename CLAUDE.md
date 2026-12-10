@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Online multiplayer board games for family play (players in Pune, India and Seattle, USA).
-Games: **Qwixx**, **Badam Saat** (in progress), and **tic-tac-toe** (the warm-up that proved the architecture).
+Games: **Qwixx**, **Badam Saat**, **5-3-2**, **Mendicot**, **Saripat**, **Connect 5**, and **tic-tac-toe** (the warm-up that proved the architecture).
 
 Full spec and milestones: **`docs/PLAN.md`** — read it before starting any work.
 High-level architecture (packages, data flow, DO glue, adding a game): **`docs/ARCHITECTURE.md`**.
