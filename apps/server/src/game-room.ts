@@ -22,6 +22,7 @@ import {
   type RoomState,
   rematch,
   removeBot,
+  restartRound,
   setBotLevel,
   setConnected,
   setPace,
@@ -181,6 +182,11 @@ export class GameRoom extends DurableObject<RoomEnv> {
       }
       case "setBotLevel": {
         const out = setBotLevel(room, playerId, msg.level);
+        return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
+      }
+      case "restartRound": {
+        // A pending bot alarm needs no reset: botStep always works on the current state.
+        const out = restartRound(room, playerId, serverCtx());
         return isError(out) ? send(ws, error(out.error, out.message)) : this.commit(out.room);
       }
       case "setPace": {

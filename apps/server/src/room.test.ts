@@ -20,6 +20,7 @@ import {
   type RoomState,
   rematch,
   removeBot,
+  restartRound,
   setBotLevel,
   setConnected,
   setPace,
@@ -628,6 +629,80 @@ describe("pace (fast computers, hurry)", () => {
     if (isError(out)) throw new Error(out.message);
     expect(canHurry(out.room, asha)).toBe(false);
     expect(canHurry(out.room, out.player.id)).toBe(false);
+  });
+});
+
+describe("solo: difficulty and restart mid-game", () => {
+  /** Asha alone with `n` computers, playing `gameId`. */
+  function solo(gameId: string, n: number) {
+    const { room, ids } = roomWith(["Asha"]);
+    const asha = ids[0] as string;
+    let r = room;
+    for (let i = 0; i < n; i++) r = ok(addBot(r, asha, ident));
+    return { room: ok(start(r, asha, gameId, ctx)), asha };
+  }
+  type Badam = { round: number; phase: string; log: unknown[]; hands: Record<string, string[]> };
+
+  it("a solo player can change the computers' level mid-game", () => {
+    const { room, asha } = solo("qwixx", 2);
+    const r = ok(setBotLevel(room, asha, "hard"));
+    expect(r.status).toBe("playing");
+    expect(stateFor(r, asha).room.botLevel).toBe("hard");
+  });
+
+  it("restarting a Badam Saat round deals it again, same round, nothing played", () => {
+    const { room, asha } = solo("badamsaat", 3);
+    // Play until somebody has put a card down (bots, and Asha with her own bot move).
+    let r = room;
+    const def = games.badamsaat as AnyGameDefinition;
+    while (((r.game?.state as Badam | undefined)?.log.length ?? 0) < 3) {
+      const due = botStep(r, ctx);
+      if (due && !isError(due)) r = due.room;
+      else r = ok(act(r, asha, def.bot?.(r.game?.state, asha, "easy", ctx), ctx));
+    }
+    const before = r.game?.state as Badam;
+    const after = ok(restartRound(r, asha, ctx));
+    const s = after.game?.state as Badam;
+    expect(after.status).toBe("playing");
+    expect(after.seq).toBe(r.seq + 1);
+    expect(after.game?.players).toEqual(r.game?.players);
+    expect(s.round).toBe(before.round);
+    expect(s.phase).toBe("play");
+    expect(s.log).toEqual([]);
+    expect(Object.values(s.hands).flat()).toHaveLength(52);
+  });
+
+  it("a game without rounds starts over with the same seats", () => {
+    const { room, asha } = solo("qwixx", 2);
+    const rolled = ok(act(room, asha, { type: "roll" }, ctx));
+    const r = ok(restartRound(rolled, asha, ctx));
+    expect(r.status).toBe("playing");
+    expect(r.game?.players).toEqual(room.game?.players);
+    expect((r.game?.state as { phase?: string } | undefined)?.phase).toBe("roll");
+  });
+
+  it("between rounds there's nothing to restart", () => {
+    const { room, asha } = solo("badamsaat", 3);
+    const game = room.game as NonNullable<RoomState["game"]>;
+    const between = {
+      ...room,
+      game: { ...game, state: { ...(game.state as Badam), phase: "roundOver" } },
+    };
+    expect(restartRound(between, asha, ctx)).toMatchObject({ error: "CANT_RESTART" });
+  });
+
+  it("only works for a solo player, during a game", () => {
+    const { room: lobby, ids } = roomWith(["Asha", "Ravi"]);
+    const [asha, ravi] = ids as [string, string];
+    expect(restartRound(lobby, asha, ctx)).toMatchObject({ error: "NOT_SOLO" });
+    const playing = ok(start(ok(addBot(lobby, asha, ident)), asha, "badamsaat", ctx));
+    expect(restartRound(playing, asha, ctx)).toMatchObject({ error: "NOT_SOLO" });
+    expect(restartRound(playing, ravi, ctx)).toMatchObject({ error: "NOT_SOLO" });
+    expect(setBotLevel(playing, asha, "hard")).toMatchObject({ error: "GAME_IN_PROGRESS" });
+    const alone = roomWith(["Asha"]);
+    expect(restartRound(alone.room, alone.ids[0] as string, ctx)).toMatchObject({
+      error: "NOT_PLAYING",
+    });
   });
 });
 

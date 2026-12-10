@@ -54,7 +54,7 @@ export async function doubleTap(card: Locator): Promise<void> {
   await card.locator(":scope > span > span").first().dblclick();
 }
 
-/** "Play now" from the home page: a fresh room with computers, already playing `gameId`. */
+/** "Solo play" from the home page: a fresh room with computers, already playing `gameId`. */
 export async function playNow(
   browser: Browser,
   gameId: string,
@@ -64,7 +64,7 @@ export async function playNow(
   await p.goto("/");
   await p.locator(`[data-game-tile=${gameId}]`).click();
   await p.getByRole("textbox", { name: "Your name for this game" }).fill("Asha");
-  await p.getByRole("button", { name: /^Play now/ }).click();
+  await p.getByRole("button", { name: /^Solo play/ }).click();
   await p.locator("[data-level=easy]").click();
   await p.waitForURL(/\/room\/[A-Z]{4}$/);
   return p;

@@ -335,6 +335,11 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
     }
   },
 
+  restartRound(s, ctx) {
+    // Totals only change when a round ends, so a fresh deal of this round loses nothing else.
+    return s.phase === "play" ? newRound(s, s.round, ctx) : null;
+  },
+
   viewFor(s, player) {
     const seated = s.seats.includes(player);
     const handCounts = Object.fromEntries(s.seats.map((p) => [p, s.hands[p]?.length ?? 0]));

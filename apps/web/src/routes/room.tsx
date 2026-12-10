@@ -1,13 +1,20 @@
 import { getGame } from "@fg/games";
 import {
-  BOT_LEVELS,
   type BotLevelName,
   type PublicPlayer,
   parseRoomCode,
   type StateMessage,
 } from "@fg/protocol";
-import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { BotLevelControl, levelLabel } from "../components/bot-level";
 import { ChatPanel } from "../components/chat";
 import { ConnectionBanner } from "../components/connection-banner";
 import { GameIntro } from "../components/game-intro";
@@ -16,6 +23,7 @@ import { Reactions } from "../components/reactions";
 import { RulesDialog } from "../components/rules-dialog";
 import { SettingsDialog } from "../components/settings-dialog";
 import { ShortcutsDialog } from "../components/shortcuts-dialog";
+import { SoloMenu } from "../components/solo-menu";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
 import { UndoBar } from "../components/undo-bar";
@@ -189,6 +197,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
         code={code}
         onHelp={playingId && gameRules[playingId] ? () => setRulesFor(playingId) : undefined}
         onShortcuts={() => setShortcuts(true)}
+        solo={state && me ? <SoloMenu state={state} me={me} /> : null}
       />
       {!state || !me ? (
         <Centered>Joining…</Centered>
@@ -242,10 +251,13 @@ function RoomHeader({
   code,
   onHelp,
   onShortcuts,
+  solo,
 }: {
   code: string;
   onHelp?: () => void;
   onShortcuts(): void;
+  /** The solo 🤖 menu, when playing alone against computers (it hides itself otherwise). */
+  solo?: ReactNode;
 }) {
   const conn = useRoom((s) => s.conn);
   const [copied, setCopied] = useState(false);
@@ -271,10 +283,14 @@ function RoomHeader({
 
   return (
     <header className="flex items-center justify-between">
-      <Link to="/" className="font-display text-lg font-bold text-ink/50">
+      <Link
+        to="/"
+        className="shrink-0 font-display text-lg font-bold whitespace-nowrap text-ink/50"
+      >
         ← Games
       </Link>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
+        {solo}
         <button
           type="button"
           onClick={() => setSettings(true)}
@@ -753,7 +769,8 @@ function RoomSheet({
           <HouseRules gameId={gameId} players={seats ?? here.length} />
           <Choice
             primary
-            title="Play now"
+            // Alone it's a solo game against computers; with family here it seats everyone.
+            title={here.some((p) => !p.bot && p.id !== me) ? "Play now" : "Solo play"}
             note={
               computers > 0
                 ? `${computers} computer${computers === 1 ? "" : "s"} join, starts now`
@@ -823,12 +840,6 @@ function HouseRules({ gameId, players }: { gameId: string; players: number }) {
   );
 }
 
-const levelLabel: Record<BotLevelName, string> = {
-  easy: "Easy",
-  medium: "Medium",
-  hard: "Hard",
-};
-
 /** Host controls for computer players: add one, and pick how well they all play. */
 function Computers({
   state,
@@ -858,27 +869,11 @@ function Computers({
         🤖 Add computer
       </button>
       {hasBots && (
-        // biome-ignore lint/a11y/useSemanticElements: a segmented control, not a form fieldset.
-        <div
-          role="group"
-          aria-label="Computer difficulty"
-          className="flex rounded-2xl ring-2 ring-ink/15"
-        >
-          {BOT_LEVELS.map((lvl) => (
-            <button
-              type="button"
-              key={lvl}
-              aria-pressed={state.room.botLevel === lvl}
-              disabled={conn !== "open"}
-              onClick={() => send({ type: "setBotLevel", level: lvl })}
-              className={`px-3 py-1.5 text-sm font-semibold first:rounded-l-2xl last:rounded-r-2xl ${
-                state.room.botLevel === lvl ? "bg-ink text-paper" : "text-ink/70"
-              }`}
-            >
-              {levelLabel[lvl]}
-            </button>
-          ))}
-        </div>
+        <BotLevelControl
+          level={state.room.botLevel}
+          disabled={conn !== "open"}
+          onPick={(level) => send({ type: "setBotLevel", level })}
+        />
       )}
     </div>
   );

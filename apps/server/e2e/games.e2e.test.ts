@@ -147,6 +147,31 @@ describe.each([
   }, 60_000);
 });
 
+describe("playing solo", () => {
+  it("changes the computers' level mid-game and deals the round again", async () => {
+    const code = await createRoom(base);
+    const { client: asha } = await Client.join(base, code, "Asha");
+    for (let i = 0; i < 2; i++) asha.send({ type: "addBot" });
+    await asha.state((s) => s.room.players.length === 3);
+    asha.send({ type: "start", gameId: "badamsaat" });
+    await asha.state((s) => s.room.status === "playing");
+
+    asha.send({ type: "setBotLevel", level: "hard" });
+    const hard = await asha.state((s) => s.room.botLevel === "hard");
+    expect(hard.room.status).toBe("playing");
+
+    const hand = (s: StateMessage) => (s.view as { hand: string[]; round: number }).hand;
+    const before = hand(asha.latest() as StateMessage);
+    asha.send({ type: "restartRound" });
+    const dealt = await asha.state(
+      (s) => hand(s).length === 17 && hand(s).join() !== before.join(),
+    );
+    expect((dealt.view as { round: number }).round).toBe(1);
+    expect(dealt.room.status).toBe("playing");
+    await asha.close();
+  });
+});
+
 function roundOver(s: StateMessage): boolean {
   const phase = (s.view as { phase?: string }).phase;
   return phase === "roundOver" || phase === "handOver" || phase === "over";

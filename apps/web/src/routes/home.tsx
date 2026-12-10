@@ -229,7 +229,7 @@ function Collage({ onPick }: { onPick(gameId: string): void }) {
 
 /**
  * The sheet after tapping a game: two ways to sit down, each showing who'll be at the table.
- * Play now asks how good the computers should be, then starts a room with them.
+ * Solo play asks how good the computers should be, then starts a room with them.
  */
 function HomeSheet({
   gameId,
@@ -248,7 +248,7 @@ function HomeSheet({
   onPlay(solo: boolean, level?: BotLevelName): void;
   onClose(): void;
 }) {
-  // "Play now" first asks how good the computers should be.
+  // "Solo play" first asks how good the computers should be.
   const [askLevel, setAskLevel] = useState(false);
   const lastLevel = savedBotLevel();
   // Ask for a name only if there wasn't one when the sheet opened (so it doesn't vanish
@@ -291,7 +291,7 @@ function HomeSheet({
           {def.bot && (
             <Choice
               primary
-              title="Play now"
+              title="Solo play"
               note={`${computers} computer${computers === 1 ? "" : "s"}, starts now`}
               seats={[me, ...Array<string>(computers).fill("🤖")]}
               disabled={busy}

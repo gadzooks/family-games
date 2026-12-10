@@ -433,3 +433,40 @@ describe("game end", () => {
     expect(s.phase).toBe("over");
   });
 });
+
+describe("restartRound", () => {
+  const restart = game.restartRound as NonNullable<typeof game.restartRound>;
+
+  it("deals the round again: same round and dealer, totals and last round (the pulls) kept", () => {
+    const base = game.setup(P, ctx());
+    const lastRound = {
+      round: 2,
+      targets: { a: 5, b: 3, c: 2 },
+      tricks: { a: 6, b: 2, c: 2 },
+      scores: { a: 1, b: -1, c: 0 },
+    };
+    const s: FiveState = {
+      ...base,
+      round: 3,
+      dealer: 1,
+      phase: "play",
+      trump: "H",
+      totals: { a: 4, b: -2, c: -2 },
+      lastRound,
+    };
+    const again = restart(s, createTestCtx(99)) as FiveState;
+    expect(again.round).toBe(3);
+    expect(again.dealer).toBe(1);
+    expect(again.totals).toEqual(s.totals);
+    expect(again.lastRound).toEqual(lastRound);
+    expect(again.phase).toBe("trump");
+    expect(again.trump).toBeNull();
+    expect(again.hands).not.toEqual(s.hands);
+  });
+
+  it("is off between rounds and after the game", () => {
+    const base = game.setup(P, ctx());
+    expect(restart({ ...base, phase: "roundOver" }, ctx())).toBeNull();
+    expect(restart({ ...base, phase: "over" }, ctx())).toBeNull();
+  });
+});

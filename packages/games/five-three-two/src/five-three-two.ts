@@ -525,6 +525,14 @@ export const fiveThreeTwo: GameDefinition<FiveState, FiveAction, FiveView> = {
     return won && next.phase === "play" ? TRICK_PAUSE_MS : 0;
   },
 
+  restartRound(s, ctx) {
+    // Totals and lastRound (which drives the pulls) only change when a round ends, so a
+    // fresh deal of this round with the same dealer replays it from the trump call.
+    return s.phase === "roundOver" || s.phase === "over"
+      ? null
+      : newRound(s, s.round, s.dealer, ctx);
+  },
+
   viewFor(s, player) {
     const seated = s.seats.includes(player);
     const choosing = s.phase === "trump";

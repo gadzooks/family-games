@@ -70,7 +70,10 @@ export const removeBotSchema = z.object({
   playerId: z.string().min(1).max(50),
 });
 
-/** Host only, between games: difficulty for every computer player in the room. */
+/**
+ * Host only: difficulty for every computer player in the room. Between games — or at any
+ * time when the sender is the only person seated (solo against computers).
+ */
 export const setBotLevelSchema = z.object({
   type: z.literal("setBotLevel"),
   level: z.enum(BOT_LEVELS),
@@ -88,6 +91,12 @@ export const setPaceSchema = z.object({ type: z.literal("setPace"), fast: z.bool
  */
 export const hurrySchema = z.object({ type: z.literal("hurry") });
 
+/**
+ * Solo only (the sender is the only person seated): deal the current round again — or,
+ * for games without rounds, start the game over with the same seats and house rules.
+ */
+export const restartRoundSchema = z.object({ type: z.literal("restartRound") });
+
 export const clientMessageSchema = z.discriminatedUnion("type", [
   helloSchema,
   startSchema,
@@ -102,6 +111,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   setBotLevelSchema,
   setPaceSchema,
   hurrySchema,
+  restartRoundSchema,
 ]);
 
 export type HelloMessage = z.infer<typeof helloSchema>;
@@ -117,6 +127,7 @@ export type RemoveBotMessage = z.infer<typeof removeBotSchema>;
 export type SetBotLevelMessage = z.infer<typeof setBotLevelSchema>;
 export type SetPaceMessage = z.infer<typeof setPaceSchema>;
 export type HurryMessage = z.infer<typeof hurrySchema>;
+export type RestartRoundMessage = z.infer<typeof restartRoundSchema>;
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
 // ---------------------------------------------------------------------------
@@ -191,6 +202,8 @@ export const ERROR_CODES = [
   "NO_SPECTATORS",
   "NOT_A_PLAYER",
   "BAD_OPTIONS",
+  "NOT_SOLO",
+  "CANT_RESTART",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

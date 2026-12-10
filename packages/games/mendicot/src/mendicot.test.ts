@@ -307,3 +307,26 @@ describe("game end", () => {
     expect(s.phase).toBe("over");
   });
 });
+
+describe("restartRound", () => {
+  const restart = game.restartRound as NonNullable<typeof game.restartRound>;
+
+  it("deals the hand again: same hand and dealer, earlier results kept, trumps to choose", () => {
+    const base = game.setup(P, createTestCtx(3));
+    const s: MendiState = { ...base, hand: 4, dealer: 2, kots: [1, 0], trump: "S", phase: "play" };
+    const again = restart(s, createTestCtx(99)) as MendiState;
+    expect(again.hand).toBe(4);
+    expect(again.dealer).toBe(2);
+    expect(again.kots).toEqual([1, 0]);
+    expect(again.results).toEqual(s.results);
+    expect(again.phase).toBe("trump");
+    expect(again.trump).toBeNull();
+    expect(again.hands).not.toEqual(s.hands);
+  });
+
+  it("is off between hands and after the game", () => {
+    const base = game.setup(P, createTestCtx(3));
+    expect(restart({ ...base, phase: "handOver" }, createTestCtx(1))).toBeNull();
+    expect(restart({ ...base, phase: "over" }, createTestCtx(1))).toBeNull();
+  });
+});

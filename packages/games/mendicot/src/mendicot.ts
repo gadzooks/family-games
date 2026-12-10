@@ -389,6 +389,11 @@ export const mendicot: GameDefinition<MendiState, MendiAction, MendiView> = {
     }
   },
 
+  restartRound(s, ctx) {
+    // Results, kots and runs only change when a hand ends: same hand, same dealer, new cards.
+    return s.phase === "trump" || s.phase === "play" ? newHand(s, s.hand, s.dealer, ctx) : null;
+  },
+
   viewFor(s, player) {
     const seated = s.seats.includes(player);
     const choosing = s.phase === "trump";

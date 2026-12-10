@@ -63,13 +63,13 @@ test("Badam Saat: the 7♥ played on one phone opens the round on all three", as
   for (const p of pages) await expect(p.locator('[data-lane="H"] [data-card="H7"]')).toBeVisible();
 });
 
-test("5-3-2: Play now with computers, make trumps and play a card", async ({ browser }) => {
+test("5-3-2: Solo play with computers, make trumps and play a card", async ({ browser }) => {
   const asha = await playNow(browser, "fivethreetwo", { seen: ["fivethreetwo"], fast: true });
   await expect(cards(asha).first()).toBeVisible();
   await playOneCard(asha, 9); // 10 cards once trumps are made
 });
 
-test("Mendicot: Play now with computers, and play a card", async ({ browser }) => {
+test("Mendicot: Solo play with computers, and play a card", async ({ browser }) => {
   const asha = await playNow(browser, "mendicot", { seen: ["mendicot"], fast: true });
   await expect(cards(asha).first()).toBeVisible();
   await playOneCard(asha, 12); // 13 cards once trumps are made
@@ -88,7 +88,7 @@ test("Connect 5: a chip placed on one phone shows on the other", async ({ browse
   await expect(ravi.locator(`[data-cell="${where}"]`)).toHaveAttribute("data-chip", /.+/);
 });
 
-test("Saripat: Play now with computers, and roll", async ({ browser }) => {
+test("Saripat: Solo play with computers, and roll", async ({ browser }) => {
   const asha = await playNow(browser, "saripat", { seen: ["saripat"] });
   await asha.getByRole("button", { name: "Roll", exact: true }).click();
   await expect(asha.getByText(/rolled \d and \d/).first()).toBeVisible();

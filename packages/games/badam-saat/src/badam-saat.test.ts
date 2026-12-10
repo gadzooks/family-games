@@ -255,3 +255,29 @@ describe("actionSchema", () => {
     expect(badamActionSchema.safeParse({ type: "shout" }).success).toBe(false);
   });
 });
+
+describe("restartRound", () => {
+  const restart = badamSaat.restartRound as NonNullable<typeof badamSaat.restartRound>;
+
+  it("deals the round in progress again: same round, earlier scores kept, nothing played", () => {
+    const s: BadamState = {
+      ...newGame(),
+      round: 3,
+      totals: { [A]: 12, [B]: 0, [C]: 40, [D]: 7 },
+      log: [{ t: "pass", by: A }],
+    };
+    const again = restart(s, createTestCtx(99)) as BadamState;
+    expect(again.round).toBe(3);
+    expect(again.phase).toBe("play");
+    expect(again.totals).toEqual(s.totals);
+    expect(again.log).toEqual([]);
+    expect(again.lanes).toEqual(emptyLanes());
+    expect(again.hands).not.toEqual(s.hands);
+    expect(Object.values(again.hands).flat().sort()).toEqual([...DECK].sort());
+  });
+
+  it("is off between rounds and after the game", () => {
+    expect(restart({ ...newGame(), phase: "roundOver" }, ctx)).toBeNull();
+    expect(restart({ ...newGame(), phase: "over" }, ctx)).toBeNull();
+  });
+});

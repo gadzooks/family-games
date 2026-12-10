@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The home page's game collage: pointing at a tile brings its picture to life, and tapping
-// a tile opens the sheet with the two ways to play (Play now with computers, or a room to
+// a tile opens the sheet with the two ways to play (Solo play with computers, or a room to
 // wait for family in).
 import { getGame } from "@fg/games";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -47,14 +47,14 @@ describe("home collage", () => {
     expect(tile("badamsaat").innerHTML).toBe(before);
   });
 
-  it.each(ids)("tapping %s offers Play now and Wait for family", (id) => {
+  it.each(ids)("tapping %s offers Solo play and Wait for family", (id) => {
     showHome();
     fireEvent.click(tile(id));
     const name = getGame(id)?.name;
     const sheet = screen.getByRole("dialog", { name: `Play ${name}` });
     expect(within(sheet).getByRole("button", { name: /^Wait for family/ })).toBeTruthy();
     // Games without computer players only offer the room.
-    const solo = within(sheet).queryByRole("button", { name: /^Play now/ });
+    const solo = within(sheet).queryByRole("button", { name: /^Solo play/ });
     expect(!!solo).toBe(!!getGame(id)?.bot);
   });
 
@@ -74,11 +74,11 @@ describe("home collage", () => {
     }
   });
 
-  it("Play now asks how good the computers should be; Back returns to the two choices", () => {
+  it("Solo play asks how good the computers should be; Back returns to the two choices", () => {
     showHome();
     fireEvent.click(tile("mendicot"));
     const sheet = screen.getByRole("dialog", { name: "Play Mendicot" });
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Play now/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Solo play/ }));
     expect(within(sheet).getByText("How good should the computers be?")).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "← Back" }));
     expect(within(sheet).getByRole("button", { name: /^Wait for family/ })).toBeTruthy();

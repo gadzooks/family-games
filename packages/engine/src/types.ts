@@ -91,6 +91,14 @@ export interface GameDefinition<State, Action, View = State, Options = unknown> 
    */
   botPauseMs?(prev: State, next: State): number;
 
+  /**
+   * Optional, for games played in rounds (hands, deals). A fresh deal of the round in
+   * progress — same round number and dealer, earlier rounds' scores kept — or null when
+   * there's no round in progress to redo (e.g. between rounds). The room offers it to a
+   * solo player; games without it are restarted from setup() instead.
+   */
+  restartRound?(state: State, ctx: GameCtx): State | null;
+
   /** Zod schema for this game's actions — server validates the shape before calling validate(). */
   actionSchema: ZodType<Action>;
 }

@@ -149,7 +149,7 @@ const LEVELS: { level: BotLevelName; title: string; note: string }[] = [
   { level: "hard", title: "Hard", note: "They play to win" },
 ];
 
-/** After "Play now": how well should the computers play? Tapping one starts the game. */
+/** After "Solo play" / "Play now": how well should the computers play? Tapping one starts the game. */
 export function LevelPicker({
   last,
   busy,

@@ -109,7 +109,7 @@ function useTrickSwept(view: FiveView): boolean {
  * The trick being played — or, between tricks, the one just won, with its winner. Each card
  * sits toward the player who played it (left player up-left, right player up-right, you
  * below in the middle), overlapping in the order they were played so the first one — the
- * suit to follow — is underneath and marked "Led". A trump played on another suit (a cut)
+ * suit to follow — is underneath (named in the "Led" pill in the corner). A trump played on another suit (a cut)
  * flashes gold as it lands.
  */
 function Trick({ view, me, nameOf }: TableProps) {
@@ -126,6 +126,7 @@ function Trick({ view, me, nameOf }: TableProps) {
     width: `${CARD_W * 100}%`,
     height: `${CARD_H * 100}%`,
   });
+  const lead = plays[0];
   const slotFor = !winner && waiting && !plays.some((p) => p.by === waiting) ? waiting : null;
   return (
     <div className="absolute inset-0" data-trick={winner ? "done" : "live"}>
@@ -196,31 +197,34 @@ function Trick({ view, me, nameOf }: TableProps) {
               </div>
             );
           })}
-          {/* Tags ride above every card, so a later card can't hide "Led" or "Cut!". */}
+          {/* "Cut!" rides above every card, so a later card can't hide it. */}
           {plays.map((play, i) => {
-            const cut = isCut(plays, i, view.trump);
-            if (i > 0 && !cut) return null;
+            if (!isCut(plays, i, view.trump)) return null;
             return (
               <div
                 key={`tag-${play.card}`}
                 className="pointer-events-none absolute z-30"
                 style={box(spotOf(play.by))}
               >
-                {i === 0 && (
-                  <span className="absolute -top-3 left-1 flex items-center gap-0.5 rounded-full bg-white px-2 py-0.5 text-xs font-black text-ink shadow ring-1 ring-ink/15">
-                    Led
-                    <SuitIcon
-                      suit={suitOf(play.card)}
-                      className={`size-3 ${suitText(suitOf(play.card))}`}
-                    />
-                  </span>
-                )}
-                {cut && <CutTag trump={view.trump} />}
+                <CutTag trump={view.trump} />
               </div>
             );
           })}
         </div>
       </div>
+      {/* The suit to follow, in the felt's empty corner: on a card it hid ranks. */}
+      {lead && (
+        <span
+          data-led=""
+          className="absolute bottom-1.5 left-3 z-30 flex max-w-[38%] items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-black text-ink shadow ring-1 ring-ink/15"
+        >
+          Led
+          <SuitIcon suit={suitOf(lead.card)} className={`size-3 ${suitText(suitOf(lead.card))}`} />
+          <span className="truncate font-bold text-ink/60">
+            {lead.by === me ? "You" : nameOf(lead.by)}
+          </span>
+        </span>
+      )}
       {winner && (
         <span
           className={`absolute -top-2.5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-1 font-display text-lg font-black whitespace-nowrap shadow-xl ring-4 motion-safe:animate-banner-pop ${

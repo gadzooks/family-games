@@ -211,6 +211,45 @@ describe("watching and view-as", () => {
   });
 });
 
+describe("playing solo", () => {
+  beforeEach(() => markRulesSeen("qwixx"));
+  /** Asha's Qwixx against one computer (seat p2), or against Ravi when `withRavi`. */
+  function qwixxAgainst(withRavi = false): StateMessage {
+    const base = qwixxState(qwixxTable(), false);
+    if (withRavi) return base;
+    const players = [you, { ...bot(2), id: "p2" }];
+    return { ...base, room: { ...base.room, players } };
+  }
+  const soloButton = () => screen.queryByRole("button", { name: /^Solo options/ });
+
+  it("the header 🤖 button names the level; its sheet changes the level mid-game", async () => {
+    await showRoom(qwixxAgainst());
+    expect(soloButton()?.getAttribute("aria-label")).toContain("Easy");
+    fireEvent.click(soloButton() as HTMLElement);
+    const sheet = screen.getByRole("dialog", { name: "Solo options" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Hard" }));
+    expect(sentOf("setBotLevel")).toEqual([{ type: "setBotLevel", level: "hard" }]);
+  });
+
+  it("restart asks first, and only then sends", async () => {
+    await showRoom(qwixxAgainst());
+    fireEvent.click(soloButton() as HTMLElement);
+    const sheet = screen.getByRole("dialog", { name: "Solo options" });
+    // Qwixx has no rounds: the whole game starts over.
+    fireEvent.click(within(sheet).getByRole("button", { name: /Restart game/ }));
+    expect(sentOf("restartRound")).toHaveLength(0);
+    fireEvent.click(within(sheet).getByRole("button", { name: "Keep playing" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /Restart game/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Yes, restart" }));
+    expect(sentOf("restartRound")).toEqual([{ type: "restartRound" }]);
+  });
+
+  it("isn't there when another person is at the table", async () => {
+    await showRoom(qwixxAgainst(true));
+    expect(soloButton()).toBeNull();
+  });
+});
+
 describe("after a game", () => {
   it("the host gets Play again at the top, which asks for a rematch", async () => {
     markRulesSeen("qwixx");
@@ -272,12 +311,12 @@ describe("tapping a game in the room", () => {
   const choice = (s: HTMLElement, name: RegExp) =>
     within(s).getByRole("button", { name }) as HTMLButtonElement;
 
-  it("alone: Play now asks how good the computers are, seats them, then starts", async () => {
+  it("alone: Solo play asks how good the computers are, seats them, then starts", async () => {
     await showRoom(roomState([you]));
     fireEvent.click(panel("mendicot"));
     const s = sheet("Mendicot");
-    expect(choice(s, /^Play now/).textContent).toContain("3 computers join");
-    fireEvent.click(choice(s, /^Play now/));
+    expect(choice(s, /^Solo play/).textContent).toContain("3 computers join");
+    fireEvent.click(choice(s, /^Solo play/));
     expect(within(s).getByText("How good should the computers be?")).toBeTruthy();
     fireEvent.click(within(s).getByRole("button", { name: /^Hard/ }));
     expect(sentOf("setBotLevel")).toEqual([{ type: "setBotLevel", level: "hard" }]);

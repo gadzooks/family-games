@@ -240,10 +240,15 @@ export function removeBot(room: RoomState, by: PlayerId, botId: PlayerId): Outco
   return { room: bump(room, { players: room.players.filter((p) => p.id !== botId) }) };
 }
 
-/** Handle `setBotLevel` (host only, between games). */
+/**
+ * Handle `setBotLevel` (host only). Between games — or mid-game when playing solo, since
+ * then nobody else is affected. Bots read the level on every move, so it applies at once.
+ */
 export function setBotLevel(room: RoomState, by: PlayerId, level: BotLevel): Outcome {
   if (effectiveHost(room) !== by) return fail("NOT_HOST", "Only the host can change difficulty");
-  if (room.status === "playing") return fail("GAME_IN_PROGRESS", "Wait for this game to finish");
+  if (room.status === "playing" && !canHurry(room, by)) {
+    return fail("GAME_IN_PROGRESS", "Wait for this game to finish");
+  }
   return { room: bump(room, { botLevel: level }) };
 }
 
@@ -276,6 +281,22 @@ export function fastPace(room: RoomState): boolean {
 export function canHurry(room: RoomState, by: PlayerId): boolean {
   const humans = humansSeated(room);
   return humans.length === 1 && humans[0]?.id === by;
+}
+
+/**
+ * Handle `restartRound` (solo only, mid-game): a fresh deal of the round in progress via the
+ * game's own restartRound hook, keeping earlier rounds' scores. Games without rounds start
+ * over from setup() with the same seats (same order) and house rules.
+ */
+export function restartRound(room: RoomState, by: PlayerId, ctx: GameCtx): Outcome {
+  if (!canHurry(room, by)) return fail("NOT_SOLO", "Only a solo player can restart");
+  const game = room.game;
+  const def = game && getGame(game.id);
+  if (room.status !== "playing" || !game || !def) return fail("NOT_PLAYING", "No game to restart");
+  if (!def.restartRound) return startWith(room, game.id, game.players, ctx, game.options);
+  const state = def.restartRound(game.state, ctx);
+  if (state === null) return fail("CANT_RESTART", "Finish this round first");
+  return { room: bump(room, { game: { ...game, state } }) };
 }
 
 /** Bots the current game is waiting on (empty if none, or if no human is around to watch). */
