@@ -6,62 +6,14 @@
 // open or close. `db.batch([...])` sends several statements in one round trip, run as one
 // transaction (all or nothing).
 //
+// The tables are defined in ../migrations/*.sql and applied with wrangler's built-in D1
+// migrations (`pnpm dev` applies them locally; CI applies them to Cloudflare on deploy).
+//
 // Security is deliberately light (a family app): a 4-digit PIN stops people playing as
 // each other by accident, nothing more.
 
 import type { LeaderboardRow, Me, ProfileSummary } from "@fg/protocol";
 import type { GameRecord } from "./room";
-
-/**
- * The tables. `IF NOT EXISTS` makes this safe to run on every cold start, so a new
- * database (local dev, tests, the first deploy) sets itself up with no migrations step.
- * A later change to an existing table needs an ALTER here, guarded the same way.
- */
-const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS profiles (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    pin_hash TEXT,
-    is_admin INTEGER NOT NULL DEFAULT 0,
-    hidden INTEGER NOT NULL DEFAULT 0,
-    created_at INTEGER NOT NULL
-  )`,
-  "CREATE UNIQUE INDEX IF NOT EXISTS profiles_name ON profiles (name COLLATE NOCASE)",
-  `CREATE TABLE IF NOT EXISTS sessions (
-    token TEXT PRIMARY KEY,
-    profile_id TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
-    created_at INTEGER NOT NULL
-  )`,
-  `CREATE TABLE IF NOT EXISTS results (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    game_id TEXT NOT NULL,
-    room_code TEXT NOT NULL,
-    finished_at INTEGER NOT NULL,
-    profile_id TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
-    won INTEGER NOT NULL,
-    score REAL,
-    seats INTEGER NOT NULL,
-    bots INTEGER NOT NULL,
-    bot_level TEXT
-  )`,
-  "CREATE INDEX IF NOT EXISTS results_profile ON results (profile_id, game_id)",
-];
-
-// One setup per Worker instance (isolate). A failed attempt is forgotten so the next
-// request tries again.
-const ready = new WeakMap<D1Database, Promise<unknown>>();
-async function db(d1: D1Database): Promise<D1Database> {
-  let p = ready.get(d1);
-  if (!p) {
-    p = d1.batch(SCHEMA.map((sql) => d1.prepare(sql))).catch((e: unknown) => {
-      ready.delete(d1);
-      throw e;
-    });
-    ready.set(d1, p);
-  }
-  await p;
-  return d1;
-}
 
 /** A PIN is only ever stored hashed (SHA-256 of profile id + PIN, via Web Crypto). */
 async function hashPin(profileId: string, pin: string): Promise<string> {
@@ -95,8 +47,7 @@ async function newSession(d: D1Database, profileId: string): Promise<string> {
 }
 
 /** Everyone in the family, for the "Who's playing?" picker. */
-export async function listProfiles(d1: D1Database): Promise<ProfileSummary[]> {
-  const d = await db(d1);
+export async function listProfiles(d: D1Database): Promise<ProfileSummary[]> {
   const { results } = await d
     .prepare("SELECT id, name, pin_hash FROM profiles ORDER BY name COLLATE NOCASE")
     .all<Pick<ProfileRow, "id" | "name" | "pin_hash">>();
@@ -108,11 +59,10 @@ export async function listProfiles(d1: D1Database): Promise<ProfileSummary[]> {
  * who set the app up). Null if the name is taken.
  */
 export async function createProfile(
-  d1: D1Database,
+  d: D1Database,
   name: string,
   pin: string,
 ): Promise<{ session: string; me: Me } | null> {
-  const d = await db(d1);
   const id = crypto.randomUUID().slice(0, 8);
   const pinHash = await hashPin(id, pin);
   // INSERT … SELECT makes "first one is admin" a single atomic statement.
@@ -135,11 +85,10 @@ export async function createProfile(
  * one. "missing": no such profile; "wrong": the PIN doesn't match.
  */
 export async function signIn(
-  d1: D1Database,
+  d: D1Database,
   profileId: string,
   pin: string,
 ): Promise<{ session: string; me: Me } | "missing" | "wrong"> {
-  const d = await db(d1);
   const row = await d
     .prepare("SELECT * FROM profiles WHERE id = ?")
     .bind(profileId)
@@ -155,8 +104,7 @@ export async function signIn(
 }
 
 /** The profile a session belongs to, or null (unknown, or signed out by a PIN reset). */
-export async function profileForSession(d1: D1Database, session: string): Promise<Me | null> {
-  const d = await db(d1);
+export async function profileForSession(d: D1Database, session: string): Promise<Me | null> {
   const row = await d
     .prepare(`SELECT p.* FROM sessions s JOIN profiles p ON p.id = s.profile_id WHERE s.token = ?`)
     .bind(session)
@@ -164,14 +112,12 @@ export async function profileForSession(d1: D1Database, session: string): Promis
   return row ? toMe(row) : null;
 }
 
-export async function signOut(d1: D1Database, session: string): Promise<void> {
-  const d = await db(d1);
+export async function signOut(d: D1Database, session: string): Promise<void> {
   await d.prepare("DELETE FROM sessions WHERE token = ?").bind(session).run();
 }
 
 /** Keep (or stop keeping) your scores off everyone else's leaderboard. */
-export async function setHidden(d1: D1Database, profileId: string, hidden: boolean): Promise<void> {
-  const d = await db(d1);
+export async function setHidden(d: D1Database, profileId: string, hidden: boolean): Promise<void> {
   await d
     .prepare("UPDATE profiles SET hidden = ? WHERE id = ?")
     .bind(hidden ? 1 : 0, profileId)
@@ -182,8 +128,7 @@ export async function setHidden(d1: D1Database, profileId: string, hidden: boole
  * Admin only (the caller checks): forget a profile's PIN and sign out all its devices.
  * Their next sign-in sets a new PIN. False if there's no such profile.
  */
-export async function resetPin(d1: D1Database, profileId: string): Promise<boolean> {
-  const d = await db(d1);
+export async function resetPin(d: D1Database, profileId: string): Promise<boolean> {
   const [update] = await d.batch([
     d.prepare("UPDATE profiles SET pin_hash = NULL WHERE id = ?").bind(profileId),
     d.prepare("DELETE FROM sessions WHERE profile_id = ?").bind(profileId),
@@ -192,8 +137,7 @@ export async function resetPin(d1: D1Database, profileId: string): Promise<boole
 }
 
 /** Save a finished game: one row per signed-in person who played. */
-export async function recordGame(d1: D1Database, game: GameRecord, at: number): Promise<void> {
-  const d = await db(d1);
+export async function recordGame(d: D1Database, game: GameRecord, at: number): Promise<void> {
   const insert = d.prepare(
     `INSERT INTO results
        (game_id, room_code, finished_at, profile_id, won, score, seats, bots, bot_level)
@@ -222,10 +166,9 @@ export async function recordGame(d1: D1Database, game: GameRecord, at: number): 
  * the viewer's own row (marked `hidden`), so you can still see how you're doing.
  */
 export async function leaderboard(
-  d1: D1Database,
+  d: D1Database,
   opts: { game?: string; vs: "family" | "computers"; viewer?: string },
 ): Promise<LeaderboardRow[]> {
-  const d = await db(d1);
   const { results } = await d
     .prepare(
       `SELECT p.id AS profileId, p.name AS name, p.hidden AS hidden,

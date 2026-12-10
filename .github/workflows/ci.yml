@@ -160,6 +160,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build --filter=@fg/web
       - run: pnpm --filter @fg/server exec wrangler deploy --env staging --message "$GITHUB_SHA"
+      # D1 schema: apply any new migrations/*.sql (already-applied ones are skipped). After the
+      # deploy because the first deploy is what creates the database.
+      - run: pnpm --filter @fg/server exec wrangler d1 migrations apply DB --remote --env staging
       - name: Smoke test
         run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$STAGING_URL/api/health"
       - run: pnpm exec playwright install --with-deps chromium
@@ -203,5 +206,6 @@ jobs:
       # The commit SHA is attached to the Cloudflare version, so `wrangler deployments list`
       # shows which commit is live and `wrangler rollback` can target a known-good one.
       - run: pnpm --filter @fg/server exec wrangler deploy --message "$GITHUB_SHA"
+      - run: pnpm --filter @fg/server exec wrangler d1 migrations apply DB --remote
       - name: Smoke test
         run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$PRODUCTION_URL/api/health"

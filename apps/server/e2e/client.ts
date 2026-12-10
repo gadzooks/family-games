@@ -4,7 +4,7 @@
 import { mkdirSync } from "node:fs";
 import type { CreateRoomResponse, ServerMessage, StateMessage } from "@fg/protocol";
 import { expect } from "vitest";
-import { unstable_startWorker } from "wrangler";
+import { createTestHarness } from "wrangler";
 
 export interface TestWorker {
   base: URL;
@@ -13,19 +13,17 @@ export interface TestWorker {
 
 /**
  * Start the Worker on a free port with in-memory storage. `vars` become Worker env vars
- * (plain strings), e.g. `{ BOT_PACE: "0" }` so fast computers move at once.
+ * (plain strings), e.g. `{ BOT_PACE: "0" }` so fast computers move at once. The empty D1
+ * database gets its tables from migrations/, exactly as CI applies them on deploy.
  */
 export async function startWorker(vars: Record<string, string> = {}): Promise<TestWorker> {
   mkdirSync(new URL("../../web/dist", import.meta.url), { recursive: true }); // assets dir must exist
-  const worker = await unstable_startWorker({
-    config: new URL("../wrangler.jsonc", import.meta.url).pathname,
-    bindings: Object.fromEntries(
-      Object.entries(vars).map(([k, value]) => [k, { type: "plain_text" as const, value }]),
-    ),
-    dev: { server: { port: 0 }, inspector: false, persist: false },
+  const harness = createTestHarness({
+    workers: [{ configPath: new URL("../wrangler.jsonc", import.meta.url), vars }],
   });
-  await worker.ready;
-  return { base: await worker.url, dispose: () => worker.dispose() };
+  const { url } = await harness.listen();
+  await harness.getWorker().applyD1Migrations("DB");
+  return { base: url, dispose: () => harness.close() };
 }
 
 export async function createRoom(base: URL): Promise<string> {
