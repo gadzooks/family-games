@@ -21,7 +21,7 @@ Copy structure from the closest existing game, not from scratch:
 
 | New game is like… | Copy from |
 |---|---|
-| Tiny, one-file rules and board | `tictactoe` (`packages/games/tictactoe`, `apps/web/src/games/tictactoe.tsx`) |
+| Tiny, one-file rules and board | `tictactoe` (`packages/games/tictactoe`, `apps/web/src/games/tictactoe/`) |
 | Dice, several players acting at once | `qwixx` |
 | Trick-taking cards, hidden hands, teams | `mendicot`, `five-three-two` |
 | Shedding cards, hidden hands | `badam-saat` |
@@ -41,6 +41,8 @@ The repo builds a game in four milestones (see M30–M33 in `docs/PLAN.md`). Do 
    `src/index.ts`, `src/<dir>.ts` (one named `GameDefinition` export), `src/<dir>.test.ts`.
    Register in `packages/games/registry.ts`, `packages/games/package.json` and
    `packages/games/registry.test.ts`. Run `pnpm install` for the new workspace package.
+   Add `<id>: null` to `gameUis` in `apps/web/src/games/registry.ts` (the web type check
+   insists on every game; `null` keeps it hidden until its screen lands).
    With that, `apps/server/src/room.test.ts` plays it to the end automatically.
    Add a row to `CASES` in `apps/server/e2e/games.e2e.test.ts` (and moves to
    `candidateMoves` in `apps/server/e2e/client.ts` if needed).
@@ -50,10 +52,12 @@ The repo builds a game in four milestones (see M30–M33 in `docs/PLAN.md`). Do 
 3. **Board UI.** Add the dependency to `apps/web/package.json`; the board in
    `apps/web/src/games/<dir>/index.tsx` with `index.test.tsx` (rendered from real
    `viewFor()` states via `apps/web/src/test/render-game.tsx`); register in
-   `apps/web/src/games/registry.ts` (`gameComponents`, and as needed `gameOptions`,
-   `gameShortcuts`, `ownSeats`, `introKind`, `undoLabel`); picture panel, `GAME_BG` and
-   `GAME_BLURB` in `apps/web/src/games/art.tsx`.
-4. **How to play + smoke test.** `how-to-play.tsx` registered in `gameRules`; one test in
+   `apps/web/src/games/<game>/ui.ts`: the game's `GameUi` (board, blurb, intro kind, and
+   as needed shortcuts, house rules, `ownSeats`, `undoLabel`), added to `gameUis` in
+   `apps/web/src/games/registry.ts` in place of its `null`. The board declares its keys
+   once as a `GameKeys` list passed to `useGameKeys` and to `shortcuts`. Picture panel and
+   `GAME_BG` in `apps/web/src/games/art.tsx`.
+4. **How to play + smoke test.** `how-to-play.tsx` set as `rules` in the game's `ui.ts`; one test in
    `apps/web/e2e/smoke.browser.ts` (start, one real move — nothing more; see TESTING.md).
 
 ## Rules that bite

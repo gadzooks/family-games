@@ -10,7 +10,7 @@ import {
 import { useMemo, useState } from "react";
 import { Button } from "../../components/ui";
 import { useAutoAction } from "../../hooks/use-auto-action";
-import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
+import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { useRoom } from "../../store/room";
 import type { GameProps } from "../types";
 import { CelebrationOverlay, useCelebration } from "./celebrate";
@@ -20,6 +20,14 @@ import { hintFor, legalCells, quickMove } from "./legal";
 import { FinalScores } from "./scores";
 import { ScoreSheet } from "./sheet";
 import { ROW } from "./styles";
+
+/** This board's keyboard shortcuts (also listed in the shortcuts dialog, H). */
+export const qwixxKeys = {
+  roll: { keys: ["R"], does: "Roll the dice" },
+  pick: { keys: ["←", "→"], does: "Pick a box you can cross off" },
+  mark: { keys: ["Enter"], does: "Cross it off" },
+  pass: { keys: ["P"], does: "Pass" },
+} satisfies GameKeys;
 
 export function QwixxBoard({
   view: state,
@@ -75,11 +83,12 @@ export function QwixxBoard({
   // the highlighted one, R rolls, P passes.
   const myTurnToAct = activePlayers.includes(me);
   useGameKeys(
+    qwixxKeys,
     {
-      ...cursorKeys([...legal.keys()], selectedKey, choose),
-      enter: () => pending && send(pending),
-      r: () => state.phase === "roll" && activePlayer(state) === me && send({ type: "roll" }),
-      p: () => {
+      pick: moveCursor([...legal.keys()], selectedKey, choose),
+      mark: () => pending && send(pending),
+      roll: () => state.phase === "roll" && activePlayer(state) === me && send({ type: "roll" }),
+      pass: () => {
         if (!myTurnToAct || rolling) return;
         if (state.phase === "white") send({ type: "passWhite" });
         else if (state.phase === "color") send({ type: "passColor" });

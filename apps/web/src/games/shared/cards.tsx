@@ -19,6 +19,8 @@ export const suitText = (suit: Suit) => (isRed(suit) ? "text-card-red" : "text-i
 
 /** "9♠", "10♥", "A♦". */
 export const cardLabel = (card: Card) => `${rankLabel(card)}${SUIT_GLYPH[suitOf(card)]}`;
+/** The card a move plays, as cardLabel shows it ("" when it has none). For the Undo bar. */
+export const cardOf = (move: { card?: string }) => (move.card ? cardLabel(move.card) : "");
 /** "9 of spades" for screen readers. */
 const RANK_NAMES: Record<string, string> = { A: "ace", K: "king", Q: "queen", J: "jack" };
 export const cardName = (card: Card) =>

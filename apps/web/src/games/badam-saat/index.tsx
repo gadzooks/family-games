@@ -11,7 +11,7 @@ import { Confetti } from "../../components/confetti";
 import { Button } from "../../components/ui";
 import { useAutoAction } from "../../hooks/use-auto-action";
 import { useDoubleTap } from "../../hooks/use-double-tap";
-import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
+import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { useQuickPlay } from "../../hooks/use-quick-play";
 import { useRoom } from "../../store/room";
 import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
@@ -23,6 +23,13 @@ import { RoundSummary, ScoreCard } from "./summary";
 import { Table } from "./table";
 
 type Pick = { kind: "play"; card: Card };
+
+/** This board's keyboard shortcuts (also listed in the shortcuts dialog, H). */
+export const badamKeys = {
+  pick: { keys: ["←", "→"], does: "Pick a card to play (or to give)" },
+  play: { keys: ["Enter"], does: "Play it, or deal the next round" },
+  pass: { keys: ["P"], does: "Pass" },
+} satisfies GameKeys;
 
 export function BadamBoard({
   view,
@@ -82,17 +89,18 @@ export function BadamBoard({
   // Keyboard: ← → go through the cards you could play, Enter plays the picked one,
   // P passes (only when nothing fits).
   useGameKeys(
+    badamKeys,
     {
-      ...cursorKeys(playable, pick?.card ?? null, (card) =>
+      pick: moveCursor(playable, pick?.card ?? null, (card) =>
         setPick(card ? { kind: "play", card } : null),
       ),
-      enter: () => {
+      play: () => {
         if (pick) send({ type: "play", card: pick.card });
         else if (view.phase === "roundOver" && seated && !view.ready.includes(me)) {
           send({ type: "ready" });
         }
       },
-      p: () => myTurn && playable.length === 0 && !!view.lanes.H && send({ type: "pass" }),
+      pass: () => myTurn && playable.length === 0 && !!view.lanes.H && send({ type: "pass" }),
     },
     canAct && !readOnly,
   );

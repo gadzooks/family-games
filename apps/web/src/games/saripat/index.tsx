@@ -18,7 +18,7 @@ import {
 } from "@fg/game-saripat";
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { useAutoAction } from "../../hooks/use-auto-action";
-import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
+import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { Die } from "../qwixx/dice";
 import type { DieTiming } from "../qwixx/roll";
 import type { GameProps } from "../types";
@@ -99,6 +99,14 @@ const tumble = (i: number, rolls: number): DieTiming => ({
   lift: 14,
 });
 
+/** This board's keyboard shortcuts (also listed in the shortcuts dialog, H). */
+export const sariKeys = {
+  roll: { keys: ["R"], does: "Roll the dice" },
+  pick: { keys: ["←", "→"], does: "Pick a token to move" },
+  move: { keys: ["Enter"], does: "Move it" },
+  die: { keys: ["1", "2"], does: "Use the first or second die" },
+} satisfies GameKeys;
+
 export function SariBoard({
   view,
   me,
@@ -157,16 +165,19 @@ export function SariBoard({
   const [rawCursor, setCursor] = useState<string | null>(null);
   const cursor = rawCursor && movable.includes(rawCursor) ? rawCursor : null;
   useGameKeys(
+    sariKeys,
     {
-      ...cursorKeys(movable, cursor, setCursor),
-      enter: () => {
+      pick: moveCursor(movable, cursor, setCursor),
+      move: () => {
         const [owner, token] = (cursor ?? "").split(":");
         const m = owner ? moveFor(owner, Number(token)) : undefined;
         if (m) play(m);
       },
-      "1": () => free.includes(0) && setChosen(0),
-      "2": () => free.includes(1) && setChosen(1),
-      r: roll,
+      die: (key) => {
+        const die = key === "1" ? 0 : 1;
+        if (free.includes(die)) setChosen(die);
+      },
+      roll,
     },
     canAct && !readOnly,
   );

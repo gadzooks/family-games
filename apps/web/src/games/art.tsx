@@ -348,14 +348,3 @@ export function GameArt({
     </div>
   );
 }
-
-/** One line about each game, under its name on a panel. */
-export const GAME_BLURB: Record<string, string> = {
-  connectfive: "Cards to chips, five in a row",
-  badamsaat: "Build out from the 7s",
-  fivethreetwo: "Make your trick target",
-  mendicot: "Team up, capture the 10s",
-  qwixx: "Roll, cross off, race",
-  saripat: "Race round the cross",
-  tictactoe: "Three in a row",
-};

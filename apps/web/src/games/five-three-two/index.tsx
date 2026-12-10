@@ -12,7 +12,7 @@ import { Confetti } from "../../components/confetti";
 import { Button } from "../../components/ui";
 import { useAutoAction } from "../../hooks/use-auto-action";
 import { useDoubleTap } from "../../hooks/use-double-tap";
-import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
+import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { useQuickPlay } from "../../hooks/use-quick-play";
 import { showScale } from "../../storage";
 import { useRoom } from "../../store/room";
@@ -25,6 +25,12 @@ import { RoundStrip, RoundSummary, ScoreCard } from "./summary";
 import { Table } from "./table";
 
 type Pick = { kind: "play" | "give"; card: Card };
+
+/** This board's keyboard shortcuts (also listed in the shortcuts dialog, H). */
+export const fiveKeys = {
+  pick: { keys: ["←", "→"], does: "Pick trumps, a card to take, or a card to play" },
+  choose: { keys: ["Enter"], does: "Choose it, or deal the next round" },
+} satisfies GameKeys;
 
 /**
  * 5-3-2 for a phone: the felt with the trick and the trump badge, a one-line action bar,
@@ -127,14 +133,15 @@ export function FiveBoard({
   const [rawCursor, setCursor] = useState<string | null>(null);
   const cursor = onTable && rawCursor && options.includes(rawCursor) ? rawCursor : null;
   useGameKeys(
+    fiveKeys,
     {
-      ...cursorKeys(options, onTable ? cursor : (pick?.card ?? null), (x) => {
+      pick: moveCursor(options, onTable ? cursor : (pick?.card ?? null), (x) => {
         if (onTable) {
           setCursor(x);
           setTrumpPick(null);
         } else setPick(x ? { kind: iGive ? "give" : "play", card: x } : null);
       }),
-      enter: () => {
+      choose: () => {
         if (choosing && trumpPick) send({ type: "trump", suit: trumpPick });
         else if (choosing && cursor) setTrumpPick(cursor as Suit);
         else if (taking && cursor) send({ type: "take", index: Number(cursor.slice(5)) });

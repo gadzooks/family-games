@@ -1,5 +1,5 @@
 import { type TicTacToeAction, type TicTacToeState, tictactoe } from "@fg/game-tictactoe";
-import type { GameProps } from "./types";
+import type { GameProps } from "../types";
 
 const LINES = [
   [0, 1, 2],

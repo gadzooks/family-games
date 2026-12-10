@@ -18,7 +18,7 @@ import { Confetti } from "../../components/confetti";
 import { Button } from "../../components/ui";
 import { useAutoAction } from "../../hooks/use-auto-action";
 import { useDoubleTap } from "../../hooks/use-double-tap";
-import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
+import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { useQuickPlay } from "../../hooks/use-quick-play";
 import { useRoom } from "../../store/room";
 import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
@@ -28,6 +28,12 @@ import type { GameProps } from "../types";
 import { handSuits, type MendiEvent, mendiEvents, myTeam, tableTrick, teamName } from "./logic";
 import { HandSummary, ScoreCard } from "./summary";
 import { Table, TenChip } from "./table";
+
+/** This board's keyboard shortcuts (also listed in the shortcuts dialog, H). */
+export const mendiKeys = {
+  pick: { keys: ["←", "→"], does: "Pick trumps or a card to play" },
+  play: { keys: ["Enter"], does: "Play it, or deal the next hand" },
+} satisfies GameKeys;
 
 /**
  * Mendicot for a phone: the felt with the trick (partner across, opponents either side),
@@ -110,11 +116,12 @@ export function MendiBoard({
   const [rawCursor, setCursor] = useState<string | null>(null);
   const cursor = onTable && rawCursor ? rawCursor : null;
   useGameKeys(
+    mendiKeys,
     {
-      ...(onTable
-        ? cursorKeys<string>(SUITS, cursor, setCursor)
-        : cursorKeys(playable, pick, setPick)),
-      enter: () => {
+      pick: onTable
+        ? moveCursor<string>(SUITS, cursor, setCursor)
+        : moveCursor(playable, pick, setPick),
+      play: () => {
         if (onTable && cursor) send({ type: "trump", suit: cursor as Suit });
         else if (pick) send({ type: "play", card: pick });
         else if (view.phase === "handOver" && seated && !view.ready.includes(me)) {

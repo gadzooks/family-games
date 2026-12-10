@@ -1,16 +1,17 @@
 import { useEffect, useRef } from "react";
+import type { GameKeys, Shortcut } from "../hooks/use-game-keys";
 
-export interface Shortcut {
-  keys: string[];
-  does: string;
-}
+/** The room's keys for a move waiting with an Undo bar (routes/room.tsx binds them). */
+export const UNDO_KEYS = {
+  undo: { keys: ["U", "Esc"], does: "Undo a move that's waiting" },
+  now: { keys: ["Space"], does: "Send a waiting move now; playing alone, hurry the computers" },
+} satisfies GameKeys;
 
 /** Keys that work the same in every game. */
 const COMMON: Shortcut[] = [
-  { keys: ["←", "→"], does: "Pick a card, box or token you can play (A / D work too)" },
-  { keys: ["Enter"], does: "Play what's picked" },
-  { keys: ["U"], does: "Undo a move that's waiting (Esc works too)" },
-  { keys: ["Space"], does: "Send a waiting move now; playing alone, hurry the computers" },
+  // ← → (A / D work too) and Enter are in each game's own list: what they pick differs.
+  UNDO_KEYS.undo,
+  UNDO_KEYS.now,
   { keys: ["H"], does: "Show these shortcuts (? works too)" },
 ];
 
@@ -24,7 +25,7 @@ export function ShortcutsDialog({
   onClose,
 }: {
   gameName?: string;
-  extra?: Shortcut[];
+  extra?: readonly Shortcut[];
   onClose(): void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -61,7 +62,7 @@ export function ShortcutsDialog({
   );
 }
 
-function Keys({ title, list }: { title: string; list: Shortcut[] }) {
+function Keys({ title, list }: { title: string; list: readonly Shortcut[] }) {
   return (
     <section className="flex flex-col gap-2">
       <h3 className="font-display text-lg font-black leading-tight">{title}</h3>

@@ -22,24 +22,14 @@ import { Choice, LevelPicker, PlaySheet } from "../components/play-sheet";
 import { Reactions } from "../components/reactions";
 import { RulesDialog } from "../components/rules-dialog";
 import { SettingsDialog } from "../components/settings-dialog";
-import { ShortcutsDialog } from "../components/shortcuts-dialog";
+import { ShortcutsDialog, UNDO_KEYS } from "../components/shortcuts-dialog";
 import { SoloMenu } from "../components/solo-menu";
 import { ErrorToast } from "../components/toast";
 import { Button, inputClass } from "../components/ui";
 import { UndoBar } from "../components/undo-bar";
-import { GAME_BLURB, GameArt, useLivelyArt } from "../games/art";
-import {
-  gameComponents,
-  gameOptions,
-  gameRules,
-  gameShortcuts,
-  introKind,
-  ownSeats,
-  shownGames,
-  startOptions,
-  undoLabel,
-} from "../games/registry";
-import type { AnyGameComponent, GameProps } from "../games/types";
+import { GameArt, useLivelyArt } from "../games/art";
+import { gameUi, shownGames, startOptions } from "../games/registry";
+import type { AnyGameComponent, GameProps, UndoableMove } from "../games/types";
 import { DOUBLE_TAP_MS } from "../hooks/use-double-tap";
 import { ignoreKey, useGameKeys } from "../hooks/use-game-keys";
 import { useQuickPlay } from "../hooks/use-quick-play";
@@ -155,13 +145,13 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
   const [rulesFor, setRulesFor] = useState<string | null>(null);
   const playingId = state && state.room.status !== "lobby" ? state.gameId : undefined;
   useEffect(() => {
-    if (playingId && gameRules[playingId] && !hasSeenRules(playingId)) setRulesFor(playingId);
+    if (playingId && gameUi(playingId)?.rules && !hasSeenRules(playingId)) setRulesFor(playingId);
   }, [playingId]);
   const closeRules = () => {
     if (rulesFor) markRulesSeen(rulesFor);
     setRulesFor(null);
   };
-  const rulesSteps = rulesFor ? gameRules[rulesFor] : undefined;
+  const rulesSteps = gameUi(rulesFor)?.rules;
 
   // Keyboard shortcuts: H (or ?) shows them, from anywhere in the room.
   const [shortcuts, setShortcuts] = useState(false);
@@ -195,7 +185,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
       <ConnectionBanner />
       <RoomHeader
         code={code}
-        onHelp={playingId && gameRules[playingId] ? () => setRulesFor(playingId) : undefined}
+        onHelp={playingId && gameUi(playingId)?.rules ? () => setRulesFor(playingId) : undefined}
         onShortcuts={() => setShortcuts(true)}
         solo={state && me ? <SoloMenu state={state} me={me} /> : null}
       />
@@ -204,7 +194,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
       ) : (
         <>
           <ViewingBanner state={state} me={me} />
-          {!(state.room.status === "playing" && ownSeats.has(state.gameId ?? "")) && (
+          {!(state.room.status === "playing" && gameUi(state.gameId)?.ownSeats) && (
             <Players state={state} me={me} />
           )}
           {state.room.status === "lobby" ? (
@@ -226,13 +216,13 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
           status={state.room.status}
           seq={state.seq}
           gameName={getGame(state.gameId ?? "")?.name ?? ""}
-          kind={introKind[state.gameId ?? ""] ?? "board"}
+          kind={gameUi(state.gameId)?.introKind ?? "board"}
         />
       )}
       {shortcuts && (
         <ShortcutsDialog
           gameName={playingId ? getGame(playingId)?.name : undefined}
-          extra={playingId ? gameShortcuts[playingId] : undefined}
+          extra={playingId ? Object.values(gameUi(playingId)?.shortcuts ?? {}) : undefined}
           onClose={() => setShortcuts(false)}
         />
       )}
@@ -652,7 +642,7 @@ function GamePicker({ state, me, label }: { state: StateMessage; me: string; lab
                   <span className="truncate font-display text-lg font-black">{g.name}</span>
                   <span className="shrink-0 text-xs font-semibold text-ink/50">{count}p</span>
                 </span>
-                <span className="truncate text-xs text-ink/60">{GAME_BLURB[g.id]}</span>
+                <span className="truncate text-xs text-ink/60">{gameUi(g.id)?.blurb}</span>
               </span>
               <GameArt gameId={g.id} play={art.play(g.id)} className="h-24" />
               {chosen && (
@@ -796,7 +786,7 @@ function RoomSheet({
 
 /** The chosen game's house rules, as switches. The choice is remembered for next time. */
 function HouseRules({ gameId, players }: { gameId: string; players: number }) {
-  const known = gameOptions[gameId];
+  const known = gameUi(gameId)?.options;
   const [values, setValues] = useState(() => startOptions(gameId) ?? {});
   // Picking another game shows (and keeps) that game's own choices.
   useEffect(() => setValues(startOptions(gameId) ?? {}), [gameId]);
@@ -901,7 +891,7 @@ function Lobby({
         </span>
         <div className="flex flex-wrap justify-center gap-2">
           {shownGames
-            .filter((g) => gameRules[g.id])
+            .filter((g) => gameUi(g.id)?.rules)
             .map((g) => (
               <button
                 type="button"
@@ -923,7 +913,7 @@ function GameArea({ state, me }: { state: StateMessage; me: string }) {
   const send = useRoom((s) => s.send);
   const conn = useRoom((s) => s.conn);
   const perspective = useRoom((s) => s.perspective);
-  const Game = state.gameId ? gameComponents[state.gameId] : undefined;
+  const Game = gameUi(state.gameId)?.Board;
   const def = getGame(state.gameId ?? "");
   // Games with hidden hands send no view to anyone without a seat.
   if (Game && def && state.view === undefined && def.allowSpectators === false) {
@@ -1011,7 +1001,7 @@ let pendingId = 0;
 /**
  * The game board, with moves held back for a moment so they can be undone. The server
  * decides everything, so "undo" can't take a move back once it's sent: instead an undoable
- * move (see `undoLabel`) waits here with an Undo bar, and only goes out when the bar runs
+ * move (see GameUi `undoLabel`) waits here with an Undo bar, and only goes out when the bar runs
  * out or is dismissed. Leaving the page sends a waiting move rather than losing it.
  */
 function UndoableGame({
@@ -1049,7 +1039,7 @@ function UndoableGame({
   useEffect(() => flush, [flush]);
 
   const sendAction = (action: unknown, opts?: { forced?: boolean }) => {
-    const label = undoLabel[gameId]?.(action as { type: string });
+    const label = gameUi(gameId)?.undoLabel?.(action as UndoableMove);
     const ms = undoDelayMs();
     // Nothing to undo when it was the only move there was.
     if (!label || ms === 0 || opts?.forced) return send(action);
@@ -1081,13 +1071,13 @@ function UndoableGame({
   // Space: send a waiting move now, and (if playing alone) wake the computers up.
   // U or Esc: take a waiting move back.
   useGameKeys(
+    UNDO_KEYS,
     {
-      " ": () => {
+      now: () => {
         flush();
         roomSend({ type: "hurry" });
       },
-      u: () => setPending(null),
-      escape: () => setPending(null),
+      undo: () => setPending(null),
     },
     true,
   );

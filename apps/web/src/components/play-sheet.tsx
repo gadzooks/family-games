@@ -4,7 +4,8 @@
 import { getGame } from "@fg/games";
 import type { BotLevelName } from "@fg/protocol";
 import { type ReactNode, useEffect, useRef } from "react";
-import { GAME_BG, GAME_BLURB, GameArt, useLivelyArt } from "../games/art";
+import { GAME_BG, GameArt, useLivelyArt } from "../games/art";
+import { gameUi } from "../games/registry";
 
 /** Games drawn on a light background need dark text on the sheet's coloured header. */
 const LIGHT_ART = new Set(["qwixx", "tictactoe"]);
@@ -65,7 +66,7 @@ export function PlaySheet({
               {def.name}
             </h2>
             <p className={`mt-1.5 text-sm leading-snug ${light ? "text-ink/70" : "text-paper/80"}`}>
-              {GAME_BLURB[def.id]}
+              {gameUi(def.id)?.blurb}
             </p>
           </div>
           <button

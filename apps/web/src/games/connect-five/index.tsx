@@ -17,7 +17,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Confetti } from "../../components/confetti";
 import { useAutoAction } from "../../hooks/use-auto-action";
 import { useDoubleTap } from "../../hooks/use-double-tap";
-import { cursorKeys, useGameKeys } from "../../hooks/use-game-keys";
+import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { useQuickPlay } from "../../hooks/use-quick-play";
 import { useRoom } from "../../store/room";
 import { Box, Line, SmallButton } from "../shared/action-bar";
@@ -44,6 +44,14 @@ import {
   winLine,
 } from "./logic";
 import { PokerChip } from "./poker-chip";
+
+/** This board's keyboard shortcuts (also listed in the shortcuts dialog, H). */
+export const connectFiveKeys = {
+  pick: { keys: ["←", "→"], does: "Pick a card and a space" },
+  play: { keys: ["Enter"], does: "Play it" },
+  swap: { keys: ["S"], does: "Swap a dead card" },
+  pass: { keys: ["P"], does: "Pass (only when nothing fits)" },
+} satisfies GameKeys;
 
 /**
  * Connect 5 for a phone: the 10×10 board (as big as the screen allows), a one-line action
@@ -140,11 +148,12 @@ export function ConnectFiveBoard({
   const [cursorCard, cursorCell] = cursor ? cursor.split("@") : [null, null];
   const dead = swappable(view);
   useGameKeys(
+    connectFiveKeys,
     {
-      ...cursorKeys(keys, cursor, setCursor),
-      enter: () => cursorCard && play(cursorCard, Number(cursorCell)),
-      s: () => dead && send({ type: "swap", card: dead }),
-      p: () => mustPass(view) && send({ type: "pass" }),
+      pick: moveCursor(keys, cursor, setCursor),
+      play: () => cursorCard && play(cursorCard, Number(cursorCell)),
+      swap: () => dead && send({ type: "swap", card: dead }),
+      pass: () => mustPass(view) && send({ type: "pass" }),
     },
     canAct && !readOnly,
   );

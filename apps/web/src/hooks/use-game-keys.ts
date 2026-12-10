@@ -27,33 +27,84 @@ export function step<T>(items: readonly T[], current: T | null, dir: 1 | -1): T 
   return items[(i + dir + items.length) % items.length] ?? null;
 }
 
-/** Key bindings for ← → (and A / D) that move a highlight through `items`. */
-export function cursorKeys<T>(
+/** A key a game listens for, as the shortcuts dialog (H) shows it. */
+export interface Shortcut {
+  /** As printed: "R", "Enter", "←". */
+  keys: readonly string[];
+  does: string;
+}
+
+/** Printed keys that answer to more than their own letter (see keyName). */
+const KEY_NAMES: Record<string, readonly string[]> = {
+  "←": ["arrowleft", "a"],
+  "→": ["arrowright", "d"],
+  Enter: ["enter"],
+  Space: [" "],
+  Esc: ["escape"],
+};
+const namesOf = (printed: string) => KEY_NAMES[printed] ?? [printed.toLowerCase()];
+
+/**
+ * A board's shortcuts: what each does, keyed by an id of the board's choosing. The same
+ * list drives the board's key handling (useGameKeys) and the shortcuts dialog, so the two
+ * can't drift apart.
+ */
+export type GameKeys<K extends string = string> = Record<K, Shortcut>;
+
+/** What a shortcut does when pressed; told which printed key it was ("←" or "→", "1" or "2"). */
+export type KeyHandler = (key: string) => unknown;
+
+/** A ← / → handler that moves a highlight through `items` (A / D work too). */
+export function moveCursor<T>(
   items: readonly T[],
   current: T | null,
   set: (item: T | null) => void,
-): Record<string, () => void> {
-  const go = (dir: 1 | -1) => () => set(step(items, current, dir));
-  return { arrowright: go(1), d: go(1), arrowleft: go(-1), a: go(-1) };
+): KeyHandler {
+  return (key) => set(step(items, current, key === "←" ? -1 : 1));
 }
 
 /**
- * Keyboard shortcuts for a board: `keys` maps a key name (see keyName) to what it does.
- * Only listens while `enabled` (your seat, connected, not just watching).
+ * Each key name (see keyName) a list answers to, with the shortcut it runs and how it's
+ * printed. Throws if two shortcuts claim the same key (only one could ever run);
+ * use-game-keys.test.ts checks every game's list against this.
  */
-export function useGameKeys(keys: Record<string, (() => void) | undefined>, enabled: boolean) {
-  const latest = useRef(keys);
-  latest.current = keys;
+export function keyBindings<K extends string>(list: GameKeys<K>) {
+  const byName = new Map<string, { id: K; printed: string }>();
+  for (const id of Object.keys(list) as K[]) {
+    for (const printed of list[id].keys) {
+      for (const name of namesOf(printed)) {
+        const taken = byName.get(name);
+        if (taken) throw new Error(`"${printed}" (${id}) is already ${taken.id}'s key`);
+        byName.set(name, { id, printed });
+      }
+    }
+  }
+  return byName;
+}
+
+/**
+ * Keyboard shortcuts for a board: one handler per entry in its `GameKeys` list (the type
+ * checker insists on every one). Only listens while `enabled` (your seat, connected, not
+ * just watching).
+ */
+export function useGameKeys<K extends string>(
+  list: GameKeys<K>,
+  handlers: Record<K, KeyHandler>,
+  enabled: boolean,
+) {
+  const latest = useRef(handlers);
+  latest.current = handlers;
   useEffect(() => {
     if (!enabled) return;
+    const byName = keyBindings(list);
     const onKey = (e: KeyboardEvent) => {
       if (ignoreKey(e)) return;
-      const run = latest.current[keyName(e)];
-      if (!run) return;
+      const hit = byName.get(keyName(e));
+      if (!hit) return;
       e.preventDefault();
-      run();
+      latest.current[hit.id](hit.printed);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [enabled]);
+  }, [enabled, list]);
 }
