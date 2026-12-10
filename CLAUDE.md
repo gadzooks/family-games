@@ -22,7 +22,7 @@ Test strategy (what each kind of test owns, browser-test rules): **`docs/TESTING
 
 - TypeScript (strict) everywhere, ESM only
 - pnpm workspaces + Turborepo
-- Biome (lint + format)
+- Biome (lint + format), jscpd (copy detection, run by `pnpm lint`)
 - Vitest (unit tests)
 - Zod (runtime validation of every inbound WebSocket message)
 - Server: Cloudflare Workers + Durable Objects (SQLite-backed, WebSocket Hibernation API), Wrangler, Hono for HTTP routes
@@ -39,9 +39,9 @@ Test strategy (what each kind of test owns, browser-test rules): **`docs/TESTING
 
 ## Design rules (from the M36–M41 architecture review)
 
-These are the habits that let the code drift before. The ones marked (enforced) are in `apps/server/e2e/architecture.test.ts`.
+These are the habits that let the code drift before. The ones marked (enforced) are checked by `apps/server/e2e/architecture.test.ts`, or by jscpd in `pnpm lint` for copies.
 
-- **Extract on the second copy.** Before copying code from another game, move it into a shared place: `packages/cards` or `packages/engine` for rules helpers, `apps/web/src/games/shared/` or `hooks/` for UI. Share only what's truly identical, and pass the differences in as parameters.
+- **Extract on the second copy.** Before copying code from another game, move it into a shared place: `packages/cards` or `packages/engine` for rules helpers, `apps/web/src/games/shared/` or `hooks/` for UI. Share only what's truly identical, and pass the differences in as parameters. (enforced: `pnpm lint` runs jscpd, which fails on any copy not in `.jscpd-baseline.json`)
 - **Per-game data lives with the game.** Rules-side hooks go on its `GameDefinition`. Web-side things go on its `GameUi` (`games/<game>/ui.ts`). Never add a map keyed by a game id elsewhere; `Record<GameId, …>` in a registry is the only exception.
 - **The server never looks inside a game's state.** If the room needs to know something about a game (pacing, rounds, versions), add an optional `GameDefinition` hook.
 - **Game code can fail; the room can't.** The room calls game code only through `guarded()` / `attempt()`. In the DO, everything that runs game code or can throw happens before `save()`, and nothing after the save may throw.
@@ -58,7 +58,8 @@ pnpm install          # install everything
 pnpm dev              # run server (wrangler dev) + web (vite) together
 pnpm test             # vitest across all packages
 pnpm test:browser     # Playwright smoke test, one real move per game (starts/reuses dev servers; BASE_URL=… to target a deploy)
-pnpm lint             # biome check
+pnpm lint             # biome check, then jscpd (fails on a new copied block)
+pnpm dupes:baseline   # rewrite .jscpd-baseline.json — only after removing copies, never to let a new one in
 pnpm typecheck        # tsc --noEmit across all packages
 pnpm build            # build all
 pnpm run deploy       # build web, then wrangler deploy (serves web as static assets). NB: bare `pnpm deploy` is a pnpm built-in
