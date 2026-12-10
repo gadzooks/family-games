@@ -78,13 +78,19 @@ export class ReconnectingSocket {
     };
 
     ws.onmessage = (e) => {
+      // A socket we've already replaced (e.g. a slow close after reconnectNow) may still
+      // deliver: its messages are older than the new socket's, so drop them.
+      if (this.ws !== ws) return;
       this.lastHeard = Date.now();
       if (e.data === PONG) return;
+      let msg: ServerMessage;
       try {
-        this.h.onMessage(JSON.parse(String(e.data)) as ServerMessage);
+        msg = JSON.parse(String(e.data)) as ServerMessage;
       } catch {
-        // Ignore anything that isn't JSON.
+        return; // Ignore anything that isn't JSON.
       }
+      // Outside the try: a bug in the handler should surface, not pass for bad JSON.
+      this.h.onMessage(msg);
     };
 
     // "error" is always followed by "close", so all retry logic lives here.

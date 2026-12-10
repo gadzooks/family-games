@@ -1,95 +1,208 @@
-// Small wrappers around localStorage (which can throw in some private-browsing modes).
+// Everything this device remembers, in localStorage under "fg:*" keys. Every key is
+// listed once in KEYS below, with a codec that turns its stored text into a typed value
+// and back, so a value is never read or written in two different ways.
+//
+// localStorage can throw (some private-browsing modes): reads then give null and writes
+// do nothing. Not fatal: the player just won't be remembered.
 
-const NAME_KEY = "fg:name";
-const tokenKey = (code: string) => `fg:token:${code}`;
+interface Codec<T> {
+  /** null when the stored text can't be read as a T. */
+  read(raw: string): T | null;
+  write(value: T): string;
+}
 
-function get(key: string): string | null {
+const text: Codec<string> = { read: (s) => s, write: (s) => s };
+const flag: Codec<boolean> = { read: (s) => s === "1", write: (on) => (on ? "1" : "0") };
+const num: Codec<number> = {
+  read: (s) => (Number.isFinite(Number(s)) ? Number(s) : null),
+  write: String,
+};
+function json<T>(): Codec<T> {
+  return {
+    read: (s) => {
+      try {
+        return JSON.parse(s) as T;
+      } catch {
+        return null;
+      }
+    },
+    write: (v) => JSON.stringify(v),
+  };
+}
+
+interface Entry<T> {
+  get(): T | null;
+  set(value: T): void;
+  remove(): void;
+}
+
+function entry<T>(key: string, codec: Codec<T>): Entry<T> {
+  return {
+    get() {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw === null ? null : codec.read(raw);
+      } catch {
+        return null;
+      }
+    },
+    set(value) {
+      try {
+        localStorage.setItem(key, codec.write(value));
+      } catch {
+        // Not remembered.
+      }
+    },
+    remove() {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // Nothing stored.
+      }
+    },
+  };
+}
+
+/** Every key at once, so it's easy to iterate through them all. */
+function allKeys(): string[] {
   try {
-    return localStorage.getItem(key);
+    return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "");
   } catch {
-    return null;
+    return [];
   }
 }
 
-function set(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Not fatal: the player just won't be remembered.
-  }
+interface Me {
+  id: string;
+  name: string;
 }
+/** A room's seat token and when it was last saved (`at` is missing in older saves). */
+interface SeatToken {
+  token: string;
+  at?: number;
+}
+const TOKEN_PREFIX = "fg:token:";
+const seatToken: Codec<SeatToken> = {
+  read: (s) => {
+    // Before M39 a token was stored as plain text.
+    if (!s.startsWith("{")) return { token: s };
+    const v = json<Partial<SeatToken>>().read(s);
+    return typeof v?.token === "string" ? { token: v.token, at: v.at } : null;
+  },
+  write: (v) => JSON.stringify(v),
+};
 
-export const savedName = () => get(NAME_KEY) ?? "";
-export const saveName = (name: string) => set(NAME_KEY, name.trim());
-const SESSION_KEY = "fg:session";
-const ME_KEY = "fg:me";
+const KEYS = {
+  name: entry("fg:name", text),
+  /** The signed-in family profile's session, sent with `hello` and as a Bearer token. */
+  session: entry("fg:session", text),
+  me: entry("fg:me", json<Me>()),
+  token: (code: string) => entry(`${TOKEN_PREFIX}${code}`, seatToken),
+  rulesSeen: (gameId: string) => entry(`fg:rules-seen:${gameId}`, flag),
+  lastRoom: entry("fg:last-room", text),
+  lastGame: entry("fg:last-game", text),
+  undoMs: entry("fg:undo-ms", num),
+  fastBots: entry("fg:fast-bots", flag),
+  botLevel: entry("fg:bot-level", text),
+  intros: entry("fg:intros", flag),
+  /** Dev only: a game intro's id that then plays every time. */
+  introPreview: entry("fg:intro-preview", text),
+  showScale: entry("fg:show-scale", num),
+  quickPlay: entry("fg:quick-play", flag),
+  options: (gameId: string) => entry(`fg:options:${gameId}`, json<Record<string, boolean>>()),
+} as const;
+
+/** Under automated browsers (tests) some waits default to near zero. */
+const automated = () => typeof navigator !== "undefined" && Boolean(navigator.webdriver);
+
+// ---------------------------------------------------------------------------
+// Who this is
+// ---------------------------------------------------------------------------
+
+export const savedName = () => KEYS.name.get() ?? "";
+export const saveName = (name: string) => KEYS.name.set(name.trim());
 /** The signed-in family profile's session (sent with `hello` and as a Bearer token), or null. */
-export const savedSession = () => get(SESSION_KEY);
+export const savedSession = () => KEYS.session.get();
 /** Who's signed in on this device, as last seen (shown at once; /api/me refreshes it). */
-export function savedMe(): { id: string; name: string } | null {
-  try {
-    const raw = get(ME_KEY);
-    return raw ? (JSON.parse(raw) as { id: string; name: string }) : null;
-  } catch {
-    return null;
-  }
-}
+export const savedMe = () => KEYS.me.get();
 /** Sign this device in as a profile: rooms then seat you under the profile's name. */
-export function saveSignIn(session: string, me: { id: string; name: string }): void {
-  set(SESSION_KEY, session);
-  set(ME_KEY, JSON.stringify({ id: me.id, name: me.name }));
+export function saveSignIn(session: string, me: Me): void {
+  KEYS.session.set(session);
+  KEYS.me.set({ id: me.id, name: me.name });
   saveName(me.name);
 }
 export function forgetSignIn(): void {
-  try {
-    localStorage.removeItem(SESSION_KEY);
-    localStorage.removeItem(ME_KEY);
-  } catch {
-    // Nothing stored.
+  KEYS.session.remove();
+  KEYS.me.remove();
+}
+
+// ---------------------------------------------------------------------------
+// Rooms
+// ---------------------------------------------------------------------------
+
+/**
+ * A seat token not saved (by a welcome, i.e. any join or reconnect) for this long is
+ * forgotten. Rooms are deleted after a day with nobody in them; a month away from a room
+ * that others kept going is long enough to come back to a fresh seat.
+ */
+export const TOKEN_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const expired = (t: SeatToken, now: number) => t.at !== undefined && now - t.at > TOKEN_KEEP_MS;
+
+/** Seat token for a room: lets a refreshed tab reclaim the same seat. */
+export function savedToken(code: string, now = Date.now()): string | undefined {
+  const saved = KEYS.token(code).get();
+  return saved && !expired(saved, now) ? saved.token : undefined;
+}
+/** Remembers a room's seat token, and drops expired or unreadable ones. */
+export function saveToken(code: string, token: string, now = Date.now()): void {
+  KEYS.token(code).set({ token, at: now });
+  for (const key of allKeys()) {
+    if (!key.startsWith(TOKEN_PREFIX)) continue;
+    const saved = KEYS.token(key.slice(TOKEN_PREFIX.length));
+    const value = saved.get();
+    if (!value || expired(value, now)) saved.remove();
+    // Undated (saved before M39) or dated in the future (the clock was wrong): date it now.
+    else if (value.at === undefined || value.at > now) saved.set({ ...value, at: now });
   }
 }
 
-/** Seat token for a room: lets a refreshed tab reclaim the same seat. */
-export const savedToken = (code: string) => get(tokenKey(code)) ?? undefined;
-export const saveToken = (code: string, token: string) => set(tokenKey(code), token);
-
-const rulesKey = (gameId: string) => `fg:rules-seen:${gameId}`;
-/** Has this device already seen (or skipped) the "How to play" walkthrough for a game? */
-export const hasSeenRules = (gameId: string) => get(rulesKey(gameId)) !== null;
-export const markRulesSeen = (gameId: string) => set(rulesKey(gameId), "1");
-
-const LAST_ROOM_KEY = "fg:last-room";
-const LAST_GAME_KEY = "fg:last-game";
 /** The room this device was last in, so home can offer a way back (seat token kept). */
-export const savedLastRoom = () => get(LAST_ROOM_KEY);
+export const savedLastRoom = () => KEYS.lastRoom.get();
 /** The game that room was on, so the way back can say "Back to Qwixx". */
-export const savedLastGame = () => get(LAST_GAME_KEY);
+export const savedLastGame = () => KEYS.lastGame.get();
 export function saveLastRoom(code: string, gameId?: string): void {
   // A different room with no game chosen yet shouldn't keep the old room's game name.
-  if (get(LAST_ROOM_KEY) !== code || gameId) set(LAST_GAME_KEY, gameId ?? "");
-  set(LAST_ROOM_KEY, code);
+  if (KEYS.lastRoom.get() !== code || gameId) KEYS.lastGame.set(gameId ?? "");
+  KEYS.lastRoom.set(code);
 }
 
 /** "Reset" on the home page: sign out, forget the name, the last room and every seat token. */
 export function forgetEverything(): void {
-  try {
-    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
-    for (const key of keys) {
-      if (
-        key === NAME_KEY ||
-        key === SESSION_KEY ||
-        key === ME_KEY ||
-        key === LAST_ROOM_KEY ||
-        key === LAST_GAME_KEY ||
-        key?.startsWith("fg:token:")
-      ) {
-        localStorage.removeItem(key);
-      }
-    }
-  } catch {
-    // Nothing stored to forget.
+  for (const e of [KEYS.name, KEYS.session, KEYS.me, KEYS.lastRoom, KEYS.lastGame]) e.remove();
+  for (const key of allKeys()) {
+    if (key.startsWith(TOKEN_PREFIX)) KEYS.token(key.slice(TOKEN_PREFIX.length)).remove();
   }
 }
+
+// ---------------------------------------------------------------------------
+// Per game
+// ---------------------------------------------------------------------------
+
+/** Has this device already seen (or skipped) the "How to play" walkthrough for a game? */
+export const hasSeenRules = (gameId: string) => KEYS.rulesSeen(gameId).get() !== null;
+export const markRulesSeen = (gameId: string) => KEYS.rulesSeen(gameId).set(true);
+
+/** House rules last chosen for each game (sent with "start"; the server checks them). */
+export const savedOptions = (gameId: string) => KEYS.options(gameId).get();
+export const saveOptions = (gameId: string, options: Record<string, boolean>) =>
+  KEYS.options(gameId).set(options);
+
+/** Dev only: the game intro to play every time (`fg:intro-preview`), or null. */
+export const introPreview = () => KEYS.introPreview.get();
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
 
 export const UNDO_MS = 3500;
 /** Undo time choices for Settings. */
@@ -99,32 +212,34 @@ export const UNDO_CHOICES = [
   { ms: UNDO_MS, label: "Normal" },
   { ms: 6000, label: "Long" },
 ] as const;
-export const saveUndoDelayMs = (ms: number) => set("fg:undo-ms", String(ms));
+export const saveUndoDelayMs = (ms: number) => KEYS.undoMs.set(ms);
+/**
+ * How long a move waits on this phone (with an Undo bar) before it's sent. `fg:undo-ms`
+ * overrides it; automated browsers (navigator.webdriver) default to 0 so tests stay fast.
+ */
+export function undoDelayMs(): number {
+  const saved = KEYS.undoMs.get();
+  if (saved !== null) return Math.max(0, saved);
+  return automated() ? 0 : UNDO_MS;
+}
 
-const FAST_KEY = "fg:fast-bots";
 /**
  * "Fast computers": ask the server to hurry computer players. Only takes effect when
  * everyone seated has it on (in practice: playing alone against computers).
  */
-export const fastComputers = () => get(FAST_KEY) === "1";
-export const saveFastComputers = (on: boolean) => set(FAST_KEY, on ? "1" : "0");
-const LEVEL_KEY = "fg:bot-level";
+export const fastComputers = () => KEYS.fastBots.get() === true;
+export const saveFastComputers = (on: boolean) => KEYS.fastBots.set(on);
 /** The computer level last picked for a solo game (null until one is picked). */
-export const savedBotLevel = () => get(LEVEL_KEY);
-export const saveBotLevel = (level: string) => set(LEVEL_KEY, level);
+export const savedBotLevel = () => KEYS.botLevel.get();
+export const saveBotLevel = (level: string) => KEYS.botLevel.set(level);
 
-const INTROS_KEY = "fg:intros";
 /**
  * "Game intros": a short show (cards shuffling, dice rolling…) when a new game starts. On
  * by default, except in automated browsers (navigator.webdriver), where tests opt in with
  * `fg:intros` = "1", so the other tests' screens and timings stay as they were.
  */
-export function gameIntros(): boolean {
-  const saved = get(INTROS_KEY);
-  if (saved !== null) return saved === "1";
-  return !(typeof navigator !== "undefined" && navigator.webdriver);
-}
-export const saveGameIntros = (on: boolean) => set(INTROS_KEY, on ? "1" : "0");
+export const gameIntros = () => KEYS.intros.get() ?? !automated();
+export const saveGameIntros = (on: boolean) => KEYS.intros.set(on);
 
 /**
  * Scale for client-side holds that make a player wait (e.g. 5-3-2's last trick staying on
@@ -132,39 +247,14 @@ export const saveGameIntros = (on: boolean) => set(INTROS_KEY, on ? "1" : "0");
  * (navigator.webdriver) default to 0.1 so tests don't sit through them.
  */
 export function showScale(): number {
-  const saved = get("fg:show-scale");
-  const n = Number(saved);
-  if (saved !== null && Number.isFinite(n)) return Math.max(0, n);
-  return typeof navigator !== "undefined" && navigator.webdriver ? 0.1 : 1;
+  const saved = KEYS.showScale.get();
+  if (saved !== null) return Math.max(0, saved);
+  return automated() ? 0.1 : 1;
 }
 
-const QUICK_KEY = "fg:quick-play";
 /**
  * "Quick play": one tap plays (no Confirm), dice roll themselves, and a pass that's the
  * only thing left to do is made for you. Read through hooks/use-quick-play.ts.
  */
-export const quickPlay = () => get(QUICK_KEY) === "1";
-export const saveQuickPlay = (on: boolean) => set(QUICK_KEY, on ? "1" : "0");
-
-/**
- * How long a move waits on this phone (with an Undo bar) before it's sent. `fg:undo-ms`
- * overrides it; automated browsers (navigator.webdriver) default to 0 so tests stay fast.
- */
-export function undoDelayMs(): number {
-  const override = Number(get("fg:undo-ms"));
-  if (get("fg:undo-ms") !== null && Number.isFinite(override)) return Math.max(0, override);
-  return typeof navigator !== "undefined" && navigator.webdriver ? 0 : UNDO_MS;
-}
-
-// House rules last chosen for each game (sent with "start"; the server checks them).
-const optionsKey = (gameId: string) => `fg:options:${gameId}`;
-export function savedOptions(gameId: string): Record<string, boolean> | null {
-  try {
-    const raw = get(optionsKey(gameId));
-    return raw ? (JSON.parse(raw) as Record<string, boolean>) : null;
-  } catch {
-    return null;
-  }
-}
-export const saveOptions = (gameId: string, options: Record<string, boolean>) =>
-  set(optionsKey(gameId), JSON.stringify(options));
+export const quickPlay = () => KEYS.quickPlay.get() === true;
+export const saveQuickPlay = (on: boolean) => KEYS.quickPlay.set(on);

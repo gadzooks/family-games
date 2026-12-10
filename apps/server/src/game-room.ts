@@ -76,7 +76,12 @@ export class GameRoom extends DurableObject<RoomEnv> {
     // Holds back all events until the room is loaded (also after waking from hibernation).
     ctx.blockConcurrencyWhile(async () => {
       // Rooms saved by an earlier deploy are upgraded here (see loadRoom).
-      this.room = loadRoom(await ctx.storage.get<SavedRoom>("room"));
+      const saved = await ctx.storage.get<SavedRoom>("room");
+      this.room = loadRoom(saved);
+      // An upgrade that sent a game back to the lobby (seq bumped) is saved at once, so
+      // storage matches what players are shown, and the reset doesn't repeat on every wake.
+      if (saved && this.room && this.room.seq !== saved.seq)
+        await ctx.storage.put("room", this.room);
       this.botDueAt = (await ctx.storage.get<number>("botDueAt")) ?? null;
     });
     // Keep-alive: the runtime answers the literal text "ping" with "pong" itself,

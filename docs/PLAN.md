@@ -584,6 +584,7 @@ Each milestone ends with `pnpm lint && pnpm typecheck && pnpm test` passing and 
   - Reaction timers and chat are cleared on `disconnect`.
   - `storage.ts` becomes one typed table of `fg:*` keys with a codec per value (including `fg:intro-preview`), and old `fg:token:*` entries are pruned.
   *Accept:* unit tests for stale and replayed snapshots, a replaced socket, and storage round-trips and pruning.
+  *Done:* `lastSeq` in the store (reset on connect and welcome); socket.ts checks `this.ws !== ws` and calls the handler outside the JSON try. Seat tokens are saved as `{token, at}`. A plain-text token from an older build still reads, and is dated on the next save instead of dropped. New tests: `net/socket.test.ts`, `store/room.test.ts` and `storage.test.ts`, using `net/fake-web-socket.ts`.
 - **M40 — One UI descriptor per game.** Each game folder exports a `GameUi` (board, rules, shortcuts, options, own seats, intro kind, undo label, blurb). `apps/web/src/games/registry.ts` becomes a `Record<GameId, GameUi>`, replacing seven maps keyed by `string` and `GAME_BLURB`. Each board's keys and the shortcuts dialog come from one list.
   *Accept:* a misspelled or missing game id fails `pnpm typecheck`; component tests unchanged.
 - **M41 — Split the room screen; shared board hooks.**
