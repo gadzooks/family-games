@@ -312,41 +312,11 @@ interface C5State {
 
 Work one milestone at a time. Each ends with `pnpm lint && pnpm typecheck && pnpm test` passing and a short summary; stop after each one for review (the `finish-milestone` skill).
 
-An **open** milestone has a full description and an *Accept:* line. When it's done, shrink it to one line in the list below, adding anything that turned out differently; the details go in `DECISIONS.md` and the commit.
+A milestone is a short description and an *Accept:* line, and usually takes one or two PRs. **Once it's done, delete it from this file.** Design changes it made belong in `ARCHITECTURE.md` (or `TESTING.md`), the reasons in `DECISIONS.md`, and the rest is in git history (M0–M41 were deleted on 2026-12-10). Numbers keep counting: the next one is M42.
 
-### Done
+### Open
 
-- **M0 — Scaffold.** pnpm workspace, Turborepo, Biome, `pnpm dev` (wrangler dev + Vite), `/api/health`.
-- **M1 — Engine + tic-tac-toe rules.** `@fg/engine`, `@fg/game-tictactoe`, the registry.
-- **M2 — Protocol + GameRoom DO.** Zod schemas, rooms, WebSocket hello/welcome, lobby, actions, persistence, reconnect by token.
-- **M3 — Web client.** Home and Room screens, reconnecting socket, Zustand store, tic-tac-toe UI.
-- **M4 — Deploy.** One Worker serves the web app, `/api/*` and WebSockets.
-- **M5 — Qwixx rules.**
-- **M6 — Qwixx UI.**
-- **M7 — Polish.** Chat, rematch, your-turn cue, connection banner, 24 h idle cleanup.
-- **M8 — Computer players** (Qwixx). `GameDefinition.bot`, moved from the DO alarm; one level per room.
-- **M9 — Badam Saat rules.** `shuffle`, `allowSpectators: false`.
-- **M10 — Badam Saat UI** with How to play.
-- **M11 — Badam Saat computer players.**
-- **M12 — Badam Saat double-tap.**
-- **M13 — Badam Saat big-card table.**
-- **M14 — Badam Saat open-ended scoring and score card.**
-- **M15 — Badam Saat one-screen phone layout** (390×664).
-- **M16–M19 — 5-3-2:** rules, computer players, table UI, How to play + browser test.
-- **M20–M23 — Mendicot:** rules, computer players, table UI, How to play + browser test.
-- **M24–M27 — Saripat:** game options (`optionsSchema`) + rules, computer players, board UI, How to play + browser test.
-- **M28 — 5-3-2 Hard looks ahead** (samples hidden hands and plays them out).
-- **M29 — Quicker play.** Quick play setting, keyboard shortcuts, livelier home page, 5-3-2 trick display.
-- **M30–M33 — Connect 5:** rules (`playerCounts`), computer players, board UI, How to play + browser test.
-- **M34 — Game-start shows + score pop-up after every round.**
-- **M35 — Family profiles and scores** (D1: profiles, PINs, results, Scores page).
-- **Architecture review (2026-12-10):** `architecture.test.ts` guardrails and project skills, then M36–M41.
-- **M36 — Room robustness.** `guarded()` game calls, pure `handle()`, `botPauseMs` for dice.
-- **M37 — Saved-state versioning.** `RoomState.v`, `loadRoom()`, `GameDefinition.stateVersion`. No message is shown when a game goes back to the lobby.
-- **M38 — `@fg/cards`.**
-- **M39 — Web sync hygiene.** Stale snapshots dropped, replaced sockets ignored, typed `storage.ts`, dated seat tokens.
-- **M40 — One UI descriptor per game** (`GameUi`, `GameKeys`).
-- **M41 — Split the room screen; shared board hooks.** `useModal` is a hook, not a `<Modal>` component; Badam Saat no longer reopens the score card on reload.
+None.
 
 ### Later
 

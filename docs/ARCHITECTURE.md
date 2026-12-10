@@ -6,9 +6,9 @@ A one-page map. The full spec and milestones are in `PLAN.md`, and the reasons b
 
 ```
 packages/
-  engine/        @fg/engine     GameDefinition interface, GameCtx, BotLevel, seeded RNG, dice helpers (+ shuffle, M9)
+  engine/        @fg/engine     GameDefinition interface, GameCtx, BotLevel, seeded RNG, dice helpers, shuffle
   cards/         @fg/cards      playing cards: Suit, Card ("SA", "H10"), suitOf, rankLabel, deck(), cardSchema(),
-                                rankValue(), sortCards() — each game passes in its own ranks and orders (M38)
+                                rankValue(), sortCards() — each game passes in its own ranks and orders
   protocol/      @fg/protocol   client→server Zod schemas, server→client TS types, error codes, room codes,
                                 profile / leaderboard HTTP schemas (accounts.ts)
   games/         @fg/games      registry.ts: { tictactoe, qwixx, badamsaat, fivethreetwo, mendicot, saripat, connectfive } keyed by gameId
@@ -115,11 +115,11 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 ## Adding a game (checklist)
 
 1. **Rules package.** Create `packages/games/<id>/` (`@fg/game-<id>`) exporting one named `GameDefinition` with `setup`, `activePlayers`, `validate`, `apply`, `viewFor`, `result` and `actionSchema`.
-   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators` (M9), `optionsSchema` (M24: house rules; the room parses `start.options` with it, refuses misfits with `BAD_OPTIONS`, passes the result to `setup()` and keeps it in `room.game.options` for rematches), `playerCounts` (M30: when only some sizes between min and max work; the room refuses the rest with `WRONG_PLAYER_COUNT`), `stateVersion` (M37: bump when the saved State changes shape incompatibly), `botPauseMs`, `restartRound`.
+   - Optional hooks: `skipAction`, `bot`, `openInformation`, `allowSpectators`, `optionsSchema` (house rules; the room parses `start.options` with it, refuses misfits with `BAD_OPTIONS`, passes the result to `setup()` and keeps it in `room.game.options` for rematches), `playerCounts` (when only some sizes between min and max work; the room refuses the rest with `WRONG_PLAYER_COUNT`), `stateVersion` (bump when the saved State changes shape incompatibly), `botPauseMs`, `restartRound`.
    - Tests go next to the source.
 2. **Server side.** Register it in `packages/games/registry.ts`, add it to `packages/games/package.json`, and update `registry.test.ts`. Add `<id>: null` to `gameUis` in `apps/web/src/games/registry.ts`: the web type check insists on every game.
 3. **Web side.**
    - Add the dependency in `apps/web/package.json`.
    - Put the component in `apps/web/src/games/<id>`. A card game reuses `games/shared/` (card faces, fanned hand, action bar, felt pieces).
    - Give it a `games/<game>/ui.ts` and put it in `gameUis` in `apps/web/src/games/registry.ts`. Until then its entry there is `null`, which keeps it off the home page and out of the lobby, so a game's rules can ship before its screen. House rules (if the game has an `optionsSchema`) go in its `GameUi.options`: the lobby shows them as switches, remembers the host's choice per game in localStorage (`fg:options:<id>`), and sends it with `start` ("Solo play" too).
-4. **Docs.** Add a §2 entry and milestones to `PLAN.md`, add rule choices to `DECISIONS.md`, and update this file if a new cross-cutting mechanism was needed.
+4. **Docs.** Add a §2 entry and milestones to `PLAN.md` (each deleted once done), add rule choices to `DECISIONS.md`, and update this file if a new cross-cutting mechanism was needed.

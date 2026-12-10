@@ -35,7 +35,7 @@ schemas and sorting, passing your own ranks and orders, and reuse the shared web
 
 ## Milestones (stop after each one)
 
-The repo builds a game in four milestones (as Connect 5 did in M30–M33). Do one, run the
+The repo builds a game in four milestones (as Connect 5 did). Do one, run the
 `finish-milestone` skill, and wait for review.
 
 1. **Rules.** `packages/games/<dir>/` as `@fg/game-<dir>`: `package.json`, `tsconfig.json`,
