@@ -1,11 +1,13 @@
 # Checks every PR and push. On pushes to master, once checks pass:
 #   staging (deploy + browser tests against it)  →  production (rolled back if it fails).
-# Dependabot PRs also run the browser tests and merge themselves if small (see `automerge`).
+# PRs also run the browser tests, then merge themselves and delete their branch (see `automerge`).
 # Third-party actions are pinned to commit SHAs (tags can be moved); Dependabot bumps them.
 name: CI
 
 on:
   pull_request:
+    # The defaults plus ready_for_review, so a draft that's marked ready gets merged.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
   workflow_dispatch: # manual re-run / redeploy from the Actions tab
@@ -40,10 +42,10 @@ jobs:
       - run: pnpm --filter @fg/server exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-dry-run"
       - run: pnpm --filter @fg/server exec wrangler deploy --dry-run --env staging --outdir "$RUNNER_TEMP/worker-dry-run-staging"
 
-  # Dependabot PRs can merge without anyone looking, so they also run the browser tests
-  # before merging (against local dev servers; no Cloudflare secrets needed).
+  # PRs merge without anyone looking, so they also run the browser tests before merging
+  # (against local dev servers; no Cloudflare secrets needed).
   browser:
-    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -59,19 +61,22 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:browser
 
-  # Merges Dependabot's npm minor and patch updates once the tests pass. Majors, minor
-  # bumps of 0.x packages (often breaking) and GitHub Actions updates wait for a person,
-  # unless the update fixes a high or critical security advisory: those merge whatever
-  # the version jump, still only after the checks and browser tests pass (and staging's
-  # browser tests before production).
+  # Merges a PR once `check` and the browser tests pass, and deletes its branch. Then
+  # staging's browser tests still stand between it and production.
+  # - A draft PR waits: open it as a draft (or convert it) to keep it from merging.
+  # - PRs from forks never merge themselves.
+  # - Dependabot: npm minor and patch updates merge. Majors, minor bumps of 0.x packages
+  #   (often breaking) and GitHub Actions updates wait for a person, unless the update
+  #   fixes a high or critical security advisory: those merge whatever the version jump.
   # (This private repo has no GitHub Pro, so built-in auto-merge isn't available.)
   automerge:
     needs: [check, browser]
-    # `actor` too: if a person pushes to the Dependabot branch, don't merge it for them.
+    # For Dependabot's PRs `actor` too: if a person pushes to its branch, don't merge it for them.
     if: >-
       github.event_name == 'pull_request' &&
-      github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.actor == 'dependabot[bot]'
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.pull_request.user.login != 'dependabot[bot]' || github.actor == 'dependabot[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -83,14 +88,21 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - id: meta
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
       - name: Decide
         id: decide
         env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
           ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
           UPDATES: ${{ steps.meta.outputs.updated-dependencies-json }}
-        # Every package in the PR must qualify; anything unrecognized is left for a person.
+        # A person's PR always merges. For Dependabot's, every package in the PR must
+        # qualify; anything unrecognized is left for a person.
         run: |
+          if [ "$AUTHOR" != "dependabot[bot]" ]; then
+            echo "safe=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
           safe=$(jq 'length > 0 and all(.[];
             .updateType == "version-update:semver-patch" or
             (.updateType == "version-update:semver-minor"
@@ -126,7 +138,7 @@ jobs:
       - name: Merge
         if: steps.decide.outputs.safe == 'true'
         # --match-head-commit: only merge the exact commit that was tested.
-        run: gh pr merge "${{ github.event.pull_request.number }}" --merge --match-head-commit "${{ github.event.pull_request.head.sha }}"
+        run: gh pr merge "${{ github.event.pull_request.number }}" --merge --delete-branch --match-head-commit "${{ github.event.pull_request.head.sha }}"
       # A merge made with the workflow's own token doesn't trigger the `push` event, so
       # start the staging → production pipeline explicitly.
       - name: Deploy

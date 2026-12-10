@@ -68,7 +68,7 @@ pnpm --filter @fg/server db:migrate:local  # apply D1 migrations to the local de
 ```
 
 Before declaring any milestone done: `pnpm lint && pnpm typecheck && pnpm test` must pass.
-CI (`.github/workflows/ci.yml`) runs the same checks on every PR/push and auto-deploys green pushes to `master`.
+CI (`.github/workflows/ci.yml`) runs the same checks on every PR/push. A PR that passes them and the browser tests **merges itself** and its branch is deleted (open it as a draft to hold it). Green pushes to `master` auto-deploy.
 
 ## Conventions
 

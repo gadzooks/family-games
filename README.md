@@ -43,9 +43,16 @@ plays a tic-tac-toe game over two WebSockets.
 **Automatic:** GitHub Actions (`.github/workflows/ci.yml`) runs lint, typecheck, tests and build on
 every PR and push.
 
-**Dependabot:** weekly, with a 7-day cooldown. npm patch and minor updates run the browser tests too,
-then merge and deploy by themselves. Majors, `0.x` minor bumps and GitHub Actions updates wait for
-you to merge them. To pause auto-merge, delete the `automerge` job from `ci.yml`.
+**PRs merge themselves.** A PR also runs the browser tests (against local dev servers), and once
+everything passes, the `automerge` job merges it, deletes its branch and starts the deploy. A draft
+PR waits, so open one as a draft to hold it; PRs from forks never merge themselves. (Built-in
+auto-merge needs GitHub Pro on a private repo, hence the job.) The repo's "Automatically delete
+head branches" setting is on too, for PRs merged by hand. To pause auto-merge, delete the
+`automerge` job from `ci.yml`.
+
+**Dependabot:** weekly, with a 7-day cooldown. npm patch and minor updates merge and deploy by
+themselves like any PR. Majors, `0.x` minor bumps and GitHub Actions updates wait for you to merge
+them, unless they fix a high or critical security advisory.
 
 Every push to `master` that passes then goes:
 
