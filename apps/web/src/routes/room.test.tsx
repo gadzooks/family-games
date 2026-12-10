@@ -4,7 +4,7 @@
 // directly and what the screen sends is caught. (The server side is in apps/server.)
 import { qwixx } from "@fg/game-qwixx";
 import type { PublicPlayer, StateMessage } from "@fg/protocol";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,17 +48,21 @@ function roomState(players: PublicPlayer[], extra: Partial<StateMessage> = {}): 
 /** Show the room as `me` sees `state`; `intent` is what the home page passed along. */
 async function showRoom(state: StateMessage, opts: { me?: string; intent?: unknown } = {}) {
   useRoom.setState({ state, me: opts.me ?? "p1" });
-  render(
-    <StrictMode>
-      <MemoryRouter initialEntries={[{ pathname: "/room/ABCD", state: opts.intent }]}>
-        <Routes>
-          <Route path="/room/:code" element={<Room />} />
-        </Routes>
-      </MemoryRouter>
-    </StrictMode>,
-  );
-  // The room first checks that it exists (a fetch), then shows itself.
-  await waitFor(() => expect(screen.queryByText("Finding room…")).toBeNull());
+  // The room first checks that it exists (a fetch), then shows itself. Let that fetch settle
+  // inside act(): resolved outside it, React commits the DOM but runs the effects (store
+  // subscriptions, auto-start) in a later task, and a slow machine (CI) would act too soon.
+  await act(async () => {
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={[{ pathname: "/room/ABCD", state: opts.intent }]}>
+          <Routes>
+            <Route path="/room/:code" element={<Room />} />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+  });
+  expect(screen.queryByText("Finding room…")).toBeNull();
 }
 const panel = (id: string) => document.querySelector(`[data-game-panel="${id}"]`) as HTMLElement;
 const setRoom = (state: StateMessage) => act(() => useRoom.setState({ state }));
