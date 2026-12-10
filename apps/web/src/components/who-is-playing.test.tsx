@@ -59,25 +59,68 @@ describe("who's playing", () => {
     expect(savedSession()).toBeNull();
   });
 
-  it("after an admin reset, it asks for a new PIN", async () => {
-    server([{ id: "x1", name: "Ravi", needsPin: true }]);
-    render(<WhoIsPlaying onDone={() => {}} onClose={() => {}} />);
+  it("after an admin reset, you choose a new PIN and type it twice", async () => {
+    const calls = server([{ id: "x1", name: "Ravi", needsPin: true }]);
+    const onDone = vi.fn();
+    render(<WhoIsPlaying onDone={onDone} onClose={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "Ravi" }));
-    expect(screen.getByText("Hi Ravi! Pick a new PIN")).toBeTruthy();
-    expect(screen.getByLabelText("New 4-digit PIN")).toBeTruthy();
+    expect(screen.getByText("Hi Ravi! Choose a new PIN")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("New 4-digit PIN"), { target: { value: "4321" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("Type your PIN again"), { target: { value: "4321" } });
+    fireEvent.click(screen.getByRole("button", { name: "Let's play" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(calls).toContain('POST /api/profiles/x1/sign-in {"pin":"4321"}');
   });
 
-  it("with nobody yet, it goes straight to adding yourself", async () => {
+  it("with nobody yet, it goes straight to adding yourself: name, then a PIN typed twice", async () => {
     const calls = server([]);
     const onDone = vi.fn();
     render(<WhoIsPlaying onDone={onDone} onClose={() => {}} />);
-    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: " Amma " } });
+    fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+    expect(screen.getByRole("alert").textContent).toBe("Type your name");
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: " Amma " } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Choose a 4-digit PIN")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("New 4-digit PIN"), { target: { value: "12" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add me" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("A PIN is 4 digits");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("alert").textContent).toBe("A PIN is 4 digits");
     fireEvent.change(screen.getByLabelText("New 4-digit PIN"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("Type your PIN again"), { target: { value: "1234" } });
     fireEvent.click(screen.getByRole("button", { name: "Add me" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(calls).toContain('POST /api/profiles {"name":"Amma","pin":"1234"}');
+  });
+
+  it("PINs that don't match go back to choosing one, and nothing is saved", async () => {
+    const calls = server([{ id: "x1", name: "Ravi", needsPin: false }]);
+    render(<WhoIsPlaying onDone={() => {}} onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add me" }));
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Amma" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("New 4-digit PIN"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("Type your PIN again"), { target: { value: "1243" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add me" }));
+    expect(screen.getByRole("alert").textContent).toBe("Those PINs don't match. Choose one again.");
+    expect(screen.getByLabelText<HTMLInputElement>("New 4-digit PIN").value).toBe("");
+    expect(calls.filter((c) => c.startsWith("POST"))).toEqual([]);
+  });
+
+  it("Back steps back one at a time", async () => {
+    server([{ id: "x1", name: "Ravi", needsPin: false }]);
+    render(<WhoIsPlaying onDone={() => {}} onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add me" }));
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Amma" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("New 4-digit PIN"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText("Choose a 4-digit PIN")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByLabelText<HTMLInputElement>("Your name").value).toBe("Amma");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText("Who's playing?")).toBeTruthy();
   });
 });
