@@ -65,16 +65,20 @@ export class ReconnectingSocket {
     const ws = new WebSocket(this.url);
     this.ws = ws;
 
+    // Each socket keeps its own ping timer, so a replaced socket closing late can only stop
+    // its own pings, never the new socket's.
+    let ping: ReturnType<typeof setInterval> | undefined;
     ws.onopen = () => {
       this.attempt = 0;
       this.lastHeard = Date.now();
       this.h.onStatus("open");
       ws.send(JSON.stringify(this.h.greeting()));
       clearInterval(this.pingTimer);
-      this.pingTimer = setInterval(() => {
+      ping = setInterval(() => {
         if (Date.now() - this.lastHeard > SILENCE_LIMIT_MS) ws.close();
         else if (ws.readyState === WebSocket.OPEN) ws.send(PING);
       }, PING_EVERY_MS);
+      this.pingTimer = ping;
     };
 
     ws.onmessage = (e) => {
@@ -95,12 +99,27 @@ export class ReconnectingSocket {
 
     // "error" is always followed by "close", so all retry logic lives here.
     ws.onclose = () => {
-      clearInterval(this.pingTimer);
+      clearInterval(ping);
       if (this.stopped || this.ws !== ws) return;
       this.ws = null;
       this.h.onStatus("reconnecting");
       this.retryTimer = setTimeout(() => this.open(), backoffDelay(this.attempt++));
     };
+  }
+
+  /**
+   * Start a fresh connection now, so the next `greeting()` (e.g. one that now carries a
+   * sign-in) reaches the server. The old socket is dropped first; its late messages and
+   * close are ignored, as for any replaced socket.
+   */
+  reconnect(): void {
+    if (this.stopped) return;
+    const old = this.ws;
+    this.ws = null;
+    old?.close();
+    clearTimeout(this.retryTimer);
+    this.attempt = 0;
+    this.open();
   }
 
   /** The OS says the network is gone: don't wait for the silence timeout to notice. */

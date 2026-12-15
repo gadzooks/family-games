@@ -4,13 +4,13 @@
 // directly and what the screen sends is caught. (The server side is in apps/server.)
 import { qwixx } from "@fg/game-qwixx";
 import type { PublicPlayer, StateMessage } from "@fg/protocol";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHEET_PLAY_MS } from "../components/play-sheet";
 import { shownGames } from "../games/registry";
-import { markRulesSeen, saveName } from "../storage";
+import { markRulesSeen, saveName, saveSignIn } from "../storage";
 import { useRoom } from "../store/room";
 import { Table } from "../test/render-game";
 import Room from "./room";
@@ -185,6 +185,75 @@ const finished = (watcher = false) =>
     true,
     watcher,
   );
+
+describe("save my scores", () => {
+  it("a guest can sign up mid-game; the name is filled in, and the room reconnects", async () => {
+    const rejoin = vi.fn();
+    useRoom.setState({ rejoin });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit = {}) => {
+        if (path === "/api/profiles" && !init.method) return Response.json([]);
+        if (path === "/api/profiles")
+          return Response.json({
+            session: "s1",
+            me: { id: "x1", name: "Asha", hidden: false, isAdmin: false },
+          });
+        return { ok: true };
+      }),
+    );
+    await showRoom(
+      roomState([you, bot(1)], { room: { ...roomState([]).room, status: "playing" } }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save my scores" }));
+    const sheet = screen.getByRole("dialog", { name: "Who's playing?" });
+    expect(within(sheet).getByLabelText<HTMLInputElement>("Your name").value).toBe("Asha");
+    // Next waits for the family list (empty here).
+    await waitFor(() =>
+      expect(within(sheet).getByRole<HTMLButtonElement>("button", { name: "Next" }).disabled).toBe(
+        false,
+      ),
+    );
+    fireEvent.click(within(sheet).getByRole("button", { name: "Next" }));
+    fireEvent.change(within(sheet).getByLabelText("New 4-digit PIN"), {
+      target: { value: "1234" },
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Next" }));
+    fireEvent.change(within(sheet).getByLabelText("Type your PIN again"), {
+      target: { value: "1234" },
+    });
+    await act(async () => {
+      fireEvent.click(within(sheet).getByRole("button", { name: "Add me" }));
+    });
+    expect(rejoin).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Save my scores" })).toBeNull();
+  });
+
+  it("isn't offered to someone signed in, unless the server has forgotten them", async () => {
+    saveSignIn("s1", { id: "x1", name: "Asha" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) =>
+        path === "/api/me"
+          ? Response.json({ id: "x1", name: "Asha", hidden: false, isAdmin: false })
+          : { ok: true },
+      ),
+    );
+    await showRoom(roomState([you]));
+    expect(screen.queryByRole("button", { name: "Save my scores" })).toBeNull();
+    cleanup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) =>
+        path === "/api/me"
+          ? Response.json({ error: "Not signed in" }, { status: 401 })
+          : { ok: true },
+      ),
+    );
+    await showRoom(roomState([you]));
+    expect(await screen.findByRole("button", { name: "Save my scores" })).toBeTruthy();
+  });
+});
 
 describe("watching and view-as", () => {
   beforeEach(() => markRulesSeen("qwixx"));

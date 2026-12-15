@@ -215,6 +215,7 @@ export default function Home() {
 
       {picking && (
         <WhoIsPlaying
+          name={trimmed}
           onDone={(who) => {
             setMe({ id: who.id, name: who.name });
             setName(who.name);

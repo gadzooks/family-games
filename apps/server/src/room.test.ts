@@ -793,6 +793,30 @@ describe("signed-in profiles and finished-game records", () => {
     expect(back.room.players).toHaveLength(2);
   });
 
+  it("a guest who signs up mid-game keeps their seat, and the game counts for them", () => {
+    const { r, a, b } = profileGame();
+    // Ravi (a guest) reconnects with his seat token and a new profile "pr".
+    const up = join(r, "Ravi K", b.token, ident, false, "pr");
+    if (isError(up)) throw new Error(up.message);
+    expect(up.player.id).toBe(b.id);
+    expect(up.role).toBe("player");
+    expect(up.room.players.map((p) => p.name)).toEqual(["Asha", "Ravi K"]);
+    const prev = playUpToLast(up.room, a.id, b.id);
+    const over = ok(act(prev, a.id, { type: "place", cell: 2 }, ctx));
+    expect(finishedGame(prev, over)?.players).toEqual([
+      { profileId: "pa", won: true, score: null },
+      { profileId: "pr", won: false, score: null },
+    ]);
+  });
+
+  it("signing in as someone already in the room keeps this seat a guest (no double record)", () => {
+    const { r, b } = profileGame();
+    const out = join(r, "Asha", b.token, ident, false, "pa");
+    if (isError(out)) throw new Error(out.message);
+    expect(out.player.id).toBe(b.id);
+    expect(out.room.players.filter((p) => p.profileId === "pa")).toHaveLength(1);
+  });
+
   it("signing out and reconnecting by token plays on as a guest", () => {
     const { r, a } = profileGame();
     const out = join(r, "Asha", a.token, ident);

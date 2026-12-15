@@ -189,19 +189,28 @@ export function join(
   const seated =
     (token ? room.players.find((p) => p.token === token) : undefined) ??
     (profileId ? room.players.find((p) => p.profileId === profileId) : undefined);
+  // One profile, one seat: signing in as someone already in this room (their other phone)
+  // keeps this seat a guest, or the game would be recorded for them twice.
+  const elsewhere = (id: PlayerId) =>
+    !!profileId &&
+    [...room.players, ...spectators].some((p) => p.profileId === profileId && p.id !== id);
   if (seated) {
-    const player = withProfile({ ...seated, name, connected: true }, profileId);
+    const keep = elsewhere(seated.id) ? undefined : profileId;
+    const player = withProfile({ ...seated, name, connected: true }, keep);
     const players = room.players.map((p) => (p.id === player.id ? player : p));
     return { room: bump(room, { players }), player, role: "player" };
   }
   const watching = token ? spectators.find((p) => p.token === token) : undefined;
   if (watching) {
-    const player = withProfile({ ...watching, name, connected: true }, profileId);
+    const keep = elsewhere(watching.id) ? undefined : profileId;
+    const player = withProfile({ ...watching, name, connected: true }, keep);
     const next = spectators.map((p) => (p.id === player.id ? player : p));
     return { room: bump(room, { spectators: next }), player, role: "spectator" };
   }
 
-  const player = withProfile({ ...newIdentity(), name, connected: true }, profileId);
+  const fresh = newIdentity();
+  const keep = elsewhere(fresh.id) ? undefined : profileId;
+  const player = withProfile({ ...fresh, name, connected: true }, keep);
   if (wantSpectate || room.status === "playing" || room.players.length >= MAX_ROOM_PLAYERS) {
     if (watchingBlocked(room)) {
       return fail(

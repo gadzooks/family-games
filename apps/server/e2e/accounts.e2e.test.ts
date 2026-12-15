@@ -133,6 +133,40 @@ describe("family profiles", () => {
     ]);
   });
 
+  it("a guest who signs up mid-game keeps their seat, and that game counts", async () => {
+    const code = await createRoom(base);
+    const x = await Client.join(base, code, "Amma");
+    const o = await Client.join(base, code, "Guest");
+    await x.client.state((s) => s.room.players.length === 2);
+    x.client.send({ type: "start", gameId: "tictactoe" });
+    const X = x.welcome.playerId;
+    const O = o.welcome.playerId;
+    await x.client.state((s) => s.activePlayers?.includes(X) ?? false);
+    x.client.send({ type: "action", action: { type: "place", cell: 0 } });
+    // Amma signs in (as the phone does after "Save my scores"): a fresh socket, same token.
+    await x.client.close();
+    const again = await Client.join(base, code, "Amma", {
+      token: x.welcome.token,
+      session: admin.session,
+    });
+    expect(again.welcome.playerId).toBe(X);
+    expect(again.welcome.role).toBe("player");
+    for (const [c, me, cell] of [
+      [o, O, 3],
+      [again, X, 1],
+      [o, O, 4],
+      [again, X, 2],
+    ] as const) {
+      await c.client.state((s) => s.activePlayers?.includes(me) ?? false);
+      c.client.send({ type: "action", action: { type: "place", cell } });
+    }
+    await again.client.state((s) => s.result?.over === true);
+    const b = await boardUntil((b) => b.rows.some((r) => r.profileId === admin.me.id));
+    expect(b.rows.find((r) => r.profileId === admin.me.id)).toMatchObject({ played: 1, wins: 1 });
+    await again.client.close();
+    await o.client.close();
+  });
+
   it("signing out ends the session", async () => {
     expect(
       (await api("/api/me/session", { method: "DELETE", session: admin.session })).status,

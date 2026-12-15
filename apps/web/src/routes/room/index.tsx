@@ -24,6 +24,7 @@ import { GameArea } from "./game-area";
 import { Lobby } from "./game-picker";
 import { RoomHeader } from "./header";
 import { Players, ViewingBanner } from "./players";
+import { SaveScores } from "./save-scores";
 import { Centered } from "./shared";
 
 type Exists = "checking" | "yes" | "no";
@@ -158,6 +159,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
         onShortcuts={() => setShortcuts(true)}
         solo={state && me ? <SoloMenu state={state} me={me} /> : null}
       />
+      {me && <SaveScores name={name} />}
       {!state || !me ? (
         <Centered>Joining…</Centered>
       ) : (

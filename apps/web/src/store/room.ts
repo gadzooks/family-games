@@ -42,6 +42,12 @@ interface RoomStore {
   /** `spectate` asks to watch even if a seat is free (mid-game joiners always watch). */
   connect(code: string, name: string, spectate?: boolean): void;
   disconnect(): void;
+  /**
+   * Reconnect to the same room, keeping what's on screen: after signing in, the next
+   * `hello` carries the session and the seat token, so the server turns this seat into
+   * the signed-in player (even mid-game).
+   */
+  rejoin(): void;
   /** Returns false if the socket isn't open (the intent is dropped, not queued). */
   send(msg: ClientMessage): boolean;
   dismissToast(): void;
@@ -184,6 +190,10 @@ export const useRoom = create<RoomStore>((set, get) => ({
       chat: [],
       unread: 0,
     });
+  },
+
+  rejoin() {
+    socket?.reconnect();
   },
 
   send(msg) {
