@@ -12,10 +12,12 @@ import { Reactions } from "../../components/reactions";
 import { RulesDialog } from "../../components/rules-dialog";
 import { ShortcutsDialog } from "../../components/shortcuts-dialog";
 import { SoloMenu } from "../../components/solo-menu";
+import { StreakBurst } from "../../components/streak-burst";
 import { ErrorToast } from "../../components/toast";
 import { Button, inputClass } from "../../components/ui";
 import { gameUi, startOptions } from "../../games/registry";
 import { ignoreKey } from "../../hooks/use-game-keys";
+import { useStreak } from "../../hooks/use-streak";
 import { useTurnCue } from "../../hooks/use-turn-cue";
 import { LOCAL_ROOM } from "../../net/local-room";
 import { readPlayIntent, soloSeats } from "../../play-intent";
@@ -61,7 +63,9 @@ export default function Room() {
     );
   }
   if (exists === "checking") return <Centered>Finding room…</Centered>;
-  return <Connected code={code} name={name} spectate={spectate} />;
+  // Keyed by the code, so going to another room (say, on to this phone's own) starts afresh,
+  // with no hook remembering what it did in the last one.
+  return <Connected key={code} code={code} name={name} spectate={spectate} />;
 }
 
 /**
@@ -112,6 +116,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
   }, [me, code, gameId]);
 
   useSoloStart(state, me);
+  const [streak, clearStreak] = useStreak(state, me);
 
   useTurnCue(!!me && state?.room.status === "playing" && (state.activePlayers ?? []).includes(me));
 
@@ -188,6 +193,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
         <Reactions players={[...state.room.players, ...state.room.spectators]} me={me} />
       )}
       <ErrorToast />
+      {streak && <StreakBurst event={streak} onDone={clearStreak} />}
       {state && (
         <GameIntro
           status={state.room.status}

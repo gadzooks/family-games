@@ -123,6 +123,14 @@ export default function Scores() {
                 <td className="py-2 text-ink/50">{i + 1}</td>
                 <td className="py-2">
                   {r.name}
+                  {r.streak >= 2 && (
+                    <span
+                      className="ml-1.5 rounded-full bg-gradient-to-r from-sun to-q-red px-1.5 py-0.5 text-xs font-bold text-paper"
+                      title={`${r.streak} wins in a row (best ${r.best})`}
+                    >
+                      🔥{r.streak}
+                    </span>
+                  )}
                   {r.hidden && (
                     <span className="ml-1 text-xs font-normal text-ink/50">🔒 only you</span>
                   )}

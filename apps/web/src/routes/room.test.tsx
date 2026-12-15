@@ -9,11 +9,21 @@ import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHEET_PLAY_MS } from "../components/play-sheet";
+import { STREAK_DELAY_MS } from "../components/streak-burst";
 import { shownGames } from "../games/registry";
-import { markRulesSeen, saveName } from "../storage";
+import { soloSeats } from "../play-intent";
+import {
+  markRulesSeen,
+  savedLocalRoom,
+  savedStreak,
+  saveLocalRoom,
+  saveName,
+  saveStreak,
+} from "../storage";
 import { useRoom } from "../store/room";
 import { Table } from "../test/render-game";
 import Room from "./room";
+import { OFFLINE_OFFER_MS } from "./room/game-picker";
 
 const send = vi.fn((_msg: unknown) => true);
 const sent = () => send.mock.calls.map((c) => c[0] as { type: string });
@@ -190,6 +200,52 @@ const finished = (watcher = false) =>
     true,
     watcher,
   );
+
+describe("win streaks", () => {
+  beforeEach(() => markRulesSeen("qwixx"));
+  const playing = () => qwixxState(qwixxTable(), false);
+  /** Watch a game end with these winners, then let the celebration's pause pass. */
+  async function finish(winners: string[], me = "p1") {
+    await showRoom(playing(), { me });
+    vi.useFakeTimers();
+    try {
+      setRoom({ ...finished(), seq: 99, result: { over: true, winners } });
+      act(() => {
+        vi.advanceTimersByTime(STREAK_DELAY_MS + 50);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("a second win in a row gets the streak card; a first win doesn't", async () => {
+    await finish(["p1"]);
+    expect(savedStreak()).toEqual({ count: 1, best: 1 });
+    expect(document.querySelector("[data-streak]")).toBeNull();
+    cleanup();
+    await finish(["p1"]);
+    expect(savedStreak()).toEqual({ count: 2, best: 2 });
+    expect(document.querySelector("[data-streak]")?.getAttribute("data-streak")).toBe("2");
+    expect(screen.getByText("On a roll")).toBeTruthy();
+    // Tapping it carries on.
+    fireEvent.click(screen.getByRole("button", { name: /2 wins in a row/ }));
+    expect(document.querySelector("[data-streak]")).toBeNull();
+  });
+
+  it("losing ends a long run with a note; the best is kept", async () => {
+    saveStreak({ count: 4, best: 4 });
+    await finish(["p2"]);
+    expect(savedStreak()).toEqual({ count: 0, best: 4 });
+    expect(screen.getByText("🧯 Your 4-win streak is over. Best: 4")).toBeTruthy();
+  });
+
+  it("a game already over when the room opens, or only watched, doesn't count", async () => {
+    await showRoom({ ...finished(), result: { over: true, winners: ["p1"] } });
+    cleanup();
+    await finish(["p1"], "p3");
+    expect(savedStreak()).toEqual({ count: 0, best: 0 });
+  });
+});
 
 describe("save my scores", () => {
   it("a guest can sign up mid-game; the name is filled in, and the room reconnects", async () => {
@@ -409,6 +465,45 @@ describe("tapping a game in the room", () => {
     setRoom(roomState([you, bot(1), bot(2), bot(3)]));
     expect(sentOf("start")).toEqual([expect.objectContaining({ gameId: "mendicot" })]);
     expect(sentOf("addBot")).toHaveLength(3);
+  });
+
+  it("when the server stays out of reach, the same game starts on this phone instead", async () => {
+    const connect = vi.fn();
+    useRoom.setState({ connect });
+    saveLocalRoom({ code: "SOLO", old: true });
+    // Online solo play from home: this room already used its intent to seat computers.
+    await showRoom(roomState([you]), { intent: { gameId: "qwixx", solo: true } });
+    expect(sentOf("addBot").length).toBeGreaterThan(0);
+    send.mockClear();
+    vi.useFakeTimers();
+    try {
+      act(() => useRoom.setState({ conn: "connecting" }));
+      fireEvent.click(panel("qwixx"));
+      // A passing reconnect doesn't change what's offered.
+      expect(within(sheet("Qwixx")).queryByRole("button", { name: /on this phone/ })).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(OFFLINE_OFFER_MS + 50);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    const s = sheet("Qwixx");
+    // Only the phone's version: the server room's Solo play couldn't start.
+    expect(within(s).getAllByRole("button", { name: /^Solo play/ })).toHaveLength(1);
+    fireEvent.click(choice(s, /^Solo play on this phone/));
+    await act(async () => {
+      fireEvent.click(within(s).getByRole("button", { name: /^Medium/ }));
+    });
+    // Off to the room on this phone, a fresh game, which the intent starts.
+    expect(connect).toHaveBeenLastCalledWith("SOLO", "Asha", false);
+    expect(savedLocalRoom()).toBeNull();
+    expect(sentOf("addBot")).toHaveLength(0);
+    // The phone's room says hello: a fresh room screen seats its computers there.
+    const here = roomState([you]);
+    act(() =>
+      useRoom.setState({ conn: "open", state: { ...here, room: { ...here.room, code: "SOLO" } } }),
+    );
+    await waitFor(() => expect(sentOf("addBot")).toHaveLength(soloSeats("qwixx") - 1));
   });
 
   it("with family here: Play now starts at once when everyone fits", async () => {

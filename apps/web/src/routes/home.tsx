@@ -4,6 +4,7 @@ import { parseRoomCode } from "@fg/protocol";
 import { type CSSProperties, type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Choice, LevelPicker, PlaySheet } from "../components/play-sheet";
+import { StreakChip } from "../components/streak-burst";
 import { Button, inputClass } from "../components/ui";
 import { WhoIsPlaying } from "../components/who-is-playing";
 import { GameArt, useLivelyArt } from "../games/art";
@@ -31,6 +32,9 @@ function savedLocalGame(): string | null {
   const id = (savedLocalRoom() as { game?: { id?: unknown } } | null)?.game?.id;
   return typeof id === "string" ? id : null;
 }
+
+/** How long to wait for a new room before solo play falls back to this phone. */
+const ROOM_TIMEOUT_MS = 8000;
 
 /** Where each collage tile sits: a tilt, and a nudge so the grid looks tossed down. */
 const TOSS = [
@@ -89,7 +93,11 @@ export default function Home() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/rooms", { method: "POST" });
+      // A network that's up but going nowhere mustn't leave the buttons on "Creating…".
+      const res = await fetch("/api/rooms", {
+        method: "POST",
+        signal: AbortSignal.timeout(ROOM_TIMEOUT_MS),
+      });
       if (!res.ok) throw new Error();
       const { code } = (await res.json()) as CreateRoomResponse;
       saveName(trimmed);
@@ -129,6 +137,7 @@ export default function Home() {
           Family <span className="text-berry">Games</span>
         </h1>
         <p className="mt-2 text-ink/60">Pune ↔ Seattle, one table.</p>
+        <StreakChip />
       </header>
 
       {!online && (

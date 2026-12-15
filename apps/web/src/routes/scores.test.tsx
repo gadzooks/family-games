@@ -41,12 +41,14 @@ function server(me: Me | null, profiles: ProfileSummary[] = []) {
           game: q.get("game"),
           vs: q.get("vs") as "family",
           rows: [
-            { profileId: "a1", name: "Amma", played: 4, wins: 3 },
+            { profileId: "a1", name: "Amma", played: 4, wins: 3, streak: 3, best: 3 },
             {
               profileId: "r1",
               name: "Ravi",
               played: 3,
               wins: 1,
+              streak: 0,
+              best: 1,
               ...(hidden ? { hidden: true as const } : {}),
             },
           ],
@@ -77,6 +79,9 @@ describe("scores page", () => {
     show();
     expect(await screen.findByText("75%")).toBeTruthy();
     expect(calls).toContain("GET /api/leaderboard?vs=family");
+    // Amma is on a run of three; Ravi, on none, gets no flame.
+    expect(screen.getByTitle("3 wins in a row (best 3)").textContent).toBe("🔥3");
+    expect(document.querySelector('[data-row="r1"] [title]')).toBeNull();
     // A guest has no "You" panel.
     expect(screen.queryByText("Keep my scores private")).toBeNull();
   });

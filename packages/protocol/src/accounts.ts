@@ -82,6 +82,10 @@ export interface LeaderboardRow {
   name: string;
   played: number;
   wins: number;
+  /** Wins in a row up to their latest game (on this board: this game, these opponents). */
+  streak: number;
+  /** Their longest run of wins on this board. */
+  best: number;
   /** Only present on your own row when your scores are hidden from everyone else. */
   hidden?: true;
 }

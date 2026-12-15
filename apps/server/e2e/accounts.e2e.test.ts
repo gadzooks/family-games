@@ -117,7 +117,9 @@ describe("family profiles", () => {
     }
     await x.client.state((s) => s.result?.over === true);
     const b = await boardUntil((b) => b.rows.length > 0);
-    expect(b.rows).toEqual([{ profileId: ravi.me.id, name: "Ravi", played: 1, wins: 1 }]);
+    expect(b.rows).toEqual([
+      { profileId: ravi.me.id, name: "Ravi", played: 1, wins: 1, streak: 1, best: 1 },
+    ]);
     // Not a game against computers, and the all-games board counts it too.
     expect((await board(undefined, "?vs=computers")).rows).toEqual([]);
     expect((await board(undefined, "")).rows).toHaveLength(1);
@@ -135,7 +137,7 @@ describe("family profiles", () => {
     expect((await board()).rows).toEqual([]);
     expect((await board(admin.session)).rows).toEqual([]);
     expect((await board(ravi.session)).rows).toEqual([
-      { profileId: ravi.me.id, name: "Ravi", played: 1, wins: 1, hidden: true },
+      { profileId: ravi.me.id, name: "Ravi", played: 1, wins: 1, streak: 1, best: 1, hidden: true },
     ]);
   });
 
@@ -189,7 +191,7 @@ describe("family profiles", () => {
     // Sent again (the phone never heard back): nothing new.
     expect((await post("/api/results", result, admin.session)).status).toBe(204);
     expect((await board(admin.session, vsComputers)).rows).toEqual([
-      { profileId: admin.me.id, name: "Amma", played: 1, wins: 1 },
+      { profileId: admin.me.id, name: "Amma", played: 1, wins: 1, streak: 1, best: 1 },
     ]);
     for (const refused of [
       { gameId: "chess" }, // not a game here
@@ -210,7 +212,12 @@ describe("family profiles", () => {
     // A phone whose clock runs fast still counts (as ending now).
     const fast = { ...result, clientId: "phone-game-0003", finishedAt: Date.now() + 3_600_000 };
     expect((await post("/api/results", fast, admin.session)).status).toBe(204);
-    expect((await board(admin.session, vsComputers)).rows[0]?.played).toBe(2);
+    // Two wins against the computers: a streak of two.
+    expect((await board(admin.session, vsComputers)).rows[0]).toMatchObject({
+      played: 2,
+      streak: 2,
+      best: 2,
+    });
   });
 
   it("games played as a guest join the profile made later on that phone", async () => {
@@ -244,6 +251,15 @@ describe("family profiles", () => {
       name: "Kiran",
       played: 1,
       wins: 1,
+      streak: 1,
+      best: 1,
+    });
+    // Amma won her first game here and lost this one: her streak is over, her best stays.
+    expect((await board()).rows.find((r) => r.profileId === admin.me.id)).toMatchObject({
+      played: 2,
+      wins: 1,
+      streak: 0,
+      best: 1,
     });
     // Claimed once: the same token on another new profile brings nothing.
     const again = await addProfileWith("Kiran Two", "1357", [o.welcome.token]);

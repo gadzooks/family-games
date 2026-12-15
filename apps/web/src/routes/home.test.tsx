@@ -15,6 +15,7 @@ import {
   saveLocalRoom,
   saveName,
   saveSignIn,
+  saveStreak,
 } from "../storage";
 import Home from "./home";
 
@@ -40,6 +41,21 @@ describe("home collage", () => {
     for (const g of shownGames) {
       expect(within(collage).getByRole("button", { name: `Play ${g.name}` })).toBeTruthy();
     }
+  });
+
+  it("shows the win streak while it runs, then the best one to beat", () => {
+    showHome();
+    expect(document.querySelector("[data-streak-chip]")).toBeNull();
+    cleanup();
+    saveStreak({ count: 3, best: 5 });
+    showHome();
+    expect(document.querySelector("[data-streak-chip]")?.textContent).toContain(
+      "3 wins in a row · Hat-trick!",
+    );
+    cleanup();
+    saveStreak({ count: 0, best: 5 });
+    showHome();
+    expect(screen.getByText("🔥 Best streak: 5 wins. Beat it!")).toBeTruthy();
   });
 
   it.each(ids)("pointing a mouse at %s brings its picture to life", (id) => {

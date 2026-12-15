@@ -6,6 +6,7 @@
 // do nothing. Not fatal: the player just won't be remembered.
 
 import type { OfflineResult } from "@fg/protocol";
+import { NO_STREAK, type Streak } from "./streak";
 
 interface Codec<T> {
   /** null when the stored text can't be read as a T. */
@@ -116,6 +117,8 @@ const KEYS = {
   localRoom: entry("fg:local-room", json<unknown>()),
   /** Solo games finished on this phone, waiting to be sent to the leaderboard. */
   pendingResults: entry("fg:pending-results", json<PendingResult[]>()),
+  /** Wins in a row by the person on this phone, and their best run (streak.ts). */
+  streak: entry("fg:streak", json<Streak>()),
 } as const;
 
 /** Under automated browsers (tests) some waits default to near zero. */
@@ -189,6 +192,13 @@ export function saveToken(code: string, token: string, now = Date.now()): void {
   }
 }
 
+/** The win streak on this phone (streak.ts); none yet reads as zero. */
+export function savedStreak(): Streak {
+  const s = KEYS.streak.get();
+  return typeof s?.count === "number" && typeof s.best === "number" ? s : NO_STREAK;
+}
+export const saveStreak = (s: Streak) => KEYS.streak.set(s);
+
 /** The room this device was last in, so home can offer a way back (seat token kept). */
 export const savedLastRoom = () => KEYS.lastRoom.get();
 /** The solo game kept on this phone (played without the server), as last saved. */
@@ -246,7 +256,15 @@ export function saveLastRoom(code: string, gameId?: string): void {
 
 /** "Reset" on the home page: sign out, forget the name, the last room and every seat token. */
 export function forgetEverything(): void {
-  for (const e of [KEYS.name, KEYS.session, KEYS.me, KEYS.lastRoom, KEYS.lastGame, KEYS.localRoom])
+  for (const e of [
+    KEYS.name,
+    KEYS.session,
+    KEYS.me,
+    KEYS.lastRoom,
+    KEYS.lastGame,
+    KEYS.localRoom,
+    KEYS.streak,
+  ])
     e.remove();
   for (const key of allKeys()) {
     if (key.startsWith(TOKEN_PREFIX)) KEYS.token(key.slice(TOKEN_PREFIX.length)).remove();

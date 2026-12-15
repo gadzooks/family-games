@@ -312,7 +312,7 @@ interface C5State {
 
 Work one milestone at a time. Each ends with `pnpm lint && pnpm typecheck && pnpm test` passing and a short summary; stop after each one for review (the `finish-milestone` skill).
 
-A milestone is a short description and an *Accept:* line, and usually takes one or two PRs. **Once it's done, delete it from this file.** Design changes it made belong in `ARCHITECTURE.md` (or `TESTING.md`), the reasons in `DECISIONS.md`, and the rest is in git history (M0–M41 were deleted on 2026-12-10). Numbers keep counting: the next one is M42.
+A milestone is a short description and an *Accept:* line, and usually takes one or two PRs. **Once it's done, delete it from this file.** Design changes it made belong in `ARCHITECTURE.md` (or `TESTING.md`), the reasons in `DECISIONS.md`, and the rest is in git history (M0–M41 were deleted on 2026-12-10). Numbers keep counting: the next one is M48.
 
 ### Open
 

@@ -3,17 +3,37 @@
 import { getGame } from "@fg/games";
 import type { BotLevelName, StateMessage } from "@fg/protocol";
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { BotLevelControl, levelLabel } from "../../components/bot-level";
 import { Choice, LevelPicker, PlaySheet } from "../../components/play-sheet";
 import { Button } from "../../components/ui";
 import { GameArt, useLivelyArt } from "../../games/art";
 import { gameUi, shownGames, startOptions } from "../../games/registry";
+import { useOnline } from "../../hooks/use-online";
 import { LOCAL_ROOM } from "../../net/local-room";
-import { playNowSeats, readPlayIntent } from "../../play-intent";
+import { type PlayIntent, playNowSeats, readPlayIntent, soloSeats } from "../../play-intent";
 import { countFits, countLabel } from "../../player-counts";
-import { saveBotLevel, savedBotLevel, saveOptions } from "../../storage";
+import { forgetLocalRoom, saveBotLevel, savedBotLevel, saveOptions } from "../../storage";
 import { useRoom } from "../../store/room";
+
+/** How long the server must be out of reach before a room offers to play on the phone. */
+export const OFFLINE_OFFER_MS = 5000;
+
+/**
+ * Whether the server is out of reach for longer than a passing reconnect: at once when the
+ * phone knows it has no network, else after `OFFLINE_OFFER_MS` without a connection.
+ */
+function useServerGone(open: boolean): boolean {
+  const online = useOnline();
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    setLong(false);
+    if (open) return;
+    const t = setTimeout(() => setLong(true), OFFLINE_OFFER_MS);
+    return () => clearTimeout(t);
+  }, [open]);
+  return !open && (!online || long);
+}
 
 export function GamePicker({
   state,
@@ -26,6 +46,8 @@ export function GamePicker({
 }) {
   const send = useRoom((s) => s.send);
   const conn = useRoom((s) => s.conn);
+  const navigate = useNavigate();
+  const serverGone = useServerGone(conn === "open");
   const isHost = state.room.hostId === me;
   const connected = state.room.players.filter((p) => p.connected).length; // bots count
   const hasBots = state.room.players.some((p) => p.bot);
@@ -159,6 +181,17 @@ export function GamePicker({
           why={why}
           online={conn === "open"}
           onPlayNow={playNow}
+          // The server can't be reached: the same solo game can still be played on this
+          // phone (net/local-room.ts), as from the home page.
+          onPlayHere={
+            serverGone && state.room.code !== LOCAL_ROOM && def.bot
+              ? (level) => {
+                  forgetLocalRoom();
+                  const intent: PlayIntent = { gameId, solo: true, level };
+                  navigate(`/room/${LOCAL_ROOM}`, { state: intent });
+                }
+              : undefined
+          }
           onRematch={() => {
             setSheetOpen(false);
             startIt();
@@ -185,6 +218,7 @@ function RoomSheet({
   why,
   online,
   onPlayNow,
+  onPlayHere,
   onRematch,
   onClose,
 }: {
@@ -198,10 +232,13 @@ function RoomSheet({
   why?: string;
   online: boolean;
   onPlayNow(level?: BotLevelName): void;
+  /** No connection to the server: start this game against computers on the phone instead. */
+  onPlayHere?: ((level: BotLevelName) => void) | undefined;
   onRematch(): void;
   onClose(): void;
 }) {
-  const [askLevel, setAskLevel] = useState(false);
+  // Which choice asked for the computers' level: the server's Play now, or this phone's.
+  const [askLevel, setAskLevel] = useState<false | "server" | "phone">(false);
   const def = getGame(gameId);
   if (!def) return null;
   // Who's here, you first: an initial per person, 🤖 per computer already seated.
@@ -228,12 +265,22 @@ function RoomSheet({
       ) : askLevel ? (
         <LevelPicker
           last={savedBotLevel()}
-          busy={!online}
+          busy={askLevel === "phone" ? !onPlayHere : !online}
           onPick={(level) => {
             saveBotLevel(level);
-            onPlayNow(level);
+            if (askLevel === "phone") onPlayHere?.(level);
+            else onPlayNow(level);
           }}
           onBack={() => setAskLevel(false)}
+        />
+      ) : onPlayHere ? (
+        <Choice
+          primary
+          title="Solo play on this phone"
+          note="No connection: the computers play on your phone"
+          seats={[table[0] ?? "You", ...Array<string>(soloSeats(gameId) - 1).fill("🤖")]}
+          disabled={false}
+          onClick={() => setAskLevel("phone")}
         />
       ) : (
         <>
@@ -249,7 +296,7 @@ function RoomSheet({
             }
             seats={[...table, ...Array<string>(computers).fill("🤖")]}
             disabled={!online || seats === null}
-            onClick={() => (computers > 0 ? setAskLevel(true) : onPlayNow())}
+            onClick={() => (computers > 0 ? setAskLevel("server") : onPlayNow())}
           />
           {state.room.code !== LOCAL_ROOM && (
             <Choice

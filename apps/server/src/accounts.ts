@@ -260,25 +260,48 @@ export async function recordOfflineResult(
 }
 
 /**
- * Wins and games played per person, most wins first. Hidden profiles are left out, except
+ * Wins, games played and win streaks per person, most wins first. A streak is wins in a row
+ * by when the games ended (offline games uploaded late slot in where they were played);
+ * anything but a win, a draw too, ends one. Hidden profiles are left out, except
  * the viewer's own row (marked `hidden`), so you can still see how you're doing.
  */
 export async function leaderboard(
   d: D1Database,
   opts: { game?: string; vs: "family" | "computers"; viewer?: string },
 ): Promise<LeaderboardRow[]> {
+  // Streaks, with window functions: number each person's games by how many non-wins came
+  // up to and including it (`run`). Wins sharing a `run` are one unbroken streak; the
+  // current streak is the one after their last non-win (`run = last_run`).
   const { results } = await d
     .prepare(
-      `SELECT p.id AS profileId, p.name AS name, p.hidden AS hidden,
-              COUNT(*) AS played, SUM(r.won) AS wins
-         FROM results r JOIN profiles p ON p.id = r.profile_id
-        WHERE (?1 IS NULL OR r.game_id = ?1)
-          AND (CASE WHEN ?2 = 'computers' THEN r.bots > 0 ELSE r.bots = 0 END)
-          AND (p.hidden = 0 OR p.id = ?3)
+      `WITH board AS (
+         SELECT id, profile_id, won, finished_at FROM results
+          WHERE (?1 IS NULL OR game_id = ?1)
+            AND (CASE WHEN ?2 = 'computers' THEN bots > 0 ELSE bots = 0 END)
+       ),
+       runs AS (
+         SELECT profile_id, won,
+                SUM(1 - won) OVER (PARTITION BY profile_id ORDER BY finished_at, id
+                                   ROWS UNBOUNDED PRECEDING) AS run,
+                SUM(1 - won) OVER (PARTITION BY profile_id) AS last_run
+           FROM board
+       ),
+       streaks AS (
+         SELECT profile_id, MAX(n) AS best, MAX(CASE WHEN run = last_run THEN n ELSE 0 END) AS streak
+           FROM (SELECT profile_id, run, last_run, COUNT(*) AS n FROM runs WHERE won = 1
+                  GROUP BY profile_id, run)
+          GROUP BY profile_id
+       )
+       SELECT p.id AS profileId, p.name AS name, p.hidden AS hidden,
+              COUNT(*) AS played, SUM(b.won) AS wins,
+              COALESCE(s.streak, 0) AS streak, COALESCE(s.best, 0) AS best
+         FROM board b JOIN profiles p ON p.id = b.profile_id
+         LEFT JOIN streaks s ON s.profile_id = p.id
+        WHERE p.hidden = 0 OR p.id = ?3
         GROUP BY p.id
         ORDER BY wins DESC, played ASC, p.name COLLATE NOCASE`,
     )
     .bind(opts.game ?? null, opts.vs, opts.viewer ?? null)
-    .all<{ profileId: string; name: string; hidden: number; played: number; wins: number }>();
+    .all<Omit<LeaderboardRow, "hidden"> & { hidden: number }>();
   return results.map(({ hidden, ...row }) => (hidden ? { ...row, hidden: true } : row));
 }
