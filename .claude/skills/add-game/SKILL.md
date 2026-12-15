@@ -44,7 +44,7 @@ The repo builds a game in four milestones (as Connect 5 did). Do one, run the
    `packages/games/registry.test.ts`. Run `pnpm install` for the new workspace package.
    Add `<id>: null` to `gameUis` in `apps/web/src/games/registry.ts` (the web type check
    insists on every game; `null` keeps it hidden until its screen lands).
-   With that, `apps/server/src/room.test.ts` plays it to the end automatically.
+   With that, `packages/room/src/room.test.ts` plays it to the end automatically.
    Add a row to `CASES` in `apps/server/e2e/games.e2e.test.ts` (and moves to
    `candidateMoves` in `apps/server/e2e/client.ts` if needed).
 2. **Bots.** `src/bot.ts` + `src/bot.test.ts` (legal moves only, many seeds to the end,

@@ -6,7 +6,13 @@ import type {
   StateMessage,
 } from "@fg/protocol";
 import { create } from "zustand";
-import { type ConnStatus, ReconnectingSocket, roomSocketUrl } from "../net/socket";
+import { LOCAL_ROOM, LocalRoom } from "../net/local-room";
+import {
+  type ConnStatus,
+  ReconnectingSocket,
+  roomSocketUrl,
+  type SocketHandlers,
+} from "../net/socket";
 import { fastComputers, savedSession, savedToken, saveToken } from "../storage";
 
 interface Toast {
@@ -42,6 +48,12 @@ interface RoomStore {
   /** `spectate` asks to watch even if a seat is free (mid-game joiners always watch). */
   connect(code: string, name: string, spectate?: boolean): void;
   disconnect(): void;
+  /**
+   * Reconnect to the same room, keeping what's on screen: after signing in, the next
+   * `hello` carries the session and the seat token, so the server turns this seat into
+   * the signed-in player (even mid-game).
+   */
+  rejoin(): void;
   /** Returns false if the socket isn't open (the intent is dropped, not queued). */
   send(msg: ClientMessage): boolean;
   dismissToast(): void;
@@ -67,8 +79,9 @@ function clearReactionTimers() {
  */
 let lastSeq = -1;
 
-// The socket lives outside the store: it isn't render state, just a handle.
-let socket: ReconnectingSocket | null = null;
+// The socket lives outside the store: it isn't render state, just a handle. For the solo
+// room on this phone it's a LocalRoom, which runs the room itself (net/local-room.ts).
+let socket: ReconnectingSocket | LocalRoom | null = null;
 let toastId = 0;
 
 export const useRoom = create<RoomStore>((set, get) => ({
@@ -152,7 +165,7 @@ export const useRoom = create<RoomStore>((set, get) => ({
       }
     };
 
-    socket = new ReconnectingSocket(roomSocketUrl(code), {
+    const handlers: SocketHandlers = {
       // Re-read the token each time: after the first welcome it's in storage. A signed-in
       // device also sends its session, so the game counts for the leaderboard.
       greeting: () => {
@@ -167,7 +180,11 @@ export const useRoom = create<RoomStore>((set, get) => ({
       },
       onMessage: handle,
       onStatus: (conn) => set({ conn }),
-    });
+    };
+    socket =
+      code === LOCAL_ROOM
+        ? new LocalRoom(handlers)
+        : new ReconnectingSocket(roomSocketUrl(code), handlers);
   },
 
   disconnect() {
@@ -184,6 +201,10 @@ export const useRoom = create<RoomStore>((set, get) => ({
       chat: [],
       unread: 0,
     });
+  },
+
+  rejoin() {
+    socket?.reconnect();
   },
 
   send(msg) {

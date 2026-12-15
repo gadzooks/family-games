@@ -1,5 +1,7 @@
 // Room logic, independent of Durable Objects and WebSockets so it can be unit-tested
-// in plain Node. The GameRoom DO (game-room.ts) is thin glue around these functions.
+// in plain Node. Two thin wrappers run it: the server's GameRoom DO
+// (apps/server/src/game-room.ts) and, for solo play offline, the phone's LocalRoom
+// (apps/web/src/net/local-room.ts).
 //
 // Every function takes the current RoomState and returns either a *new* RoomState
 // (with seq bumped) or an error. Nothing here mutates its input.
@@ -10,6 +12,7 @@ import type {
   ChatBroadcast,
   ClientMessage,
   ErrorCode,
+  PublicPlayer,
   PublicRoom,
   RoomStatus,
   StateMessage,
@@ -189,19 +192,28 @@ export function join(
   const seated =
     (token ? room.players.find((p) => p.token === token) : undefined) ??
     (profileId ? room.players.find((p) => p.profileId === profileId) : undefined);
+  // One profile, one seat: signing in as someone already in this room (their other phone)
+  // keeps this seat a guest, or the game would be recorded for them twice.
+  const elsewhere = (id: PlayerId) =>
+    !!profileId &&
+    [...room.players, ...spectators].some((p) => p.profileId === profileId && p.id !== id);
   if (seated) {
-    const player = withProfile({ ...seated, name, connected: true }, profileId);
+    const keep = elsewhere(seated.id) ? undefined : profileId;
+    const player = withProfile({ ...seated, name, connected: true }, keep);
     const players = room.players.map((p) => (p.id === player.id ? player : p));
     return { room: bump(room, { players }), player, role: "player" };
   }
   const watching = token ? spectators.find((p) => p.token === token) : undefined;
   if (watching) {
-    const player = withProfile({ ...watching, name, connected: true }, profileId);
+    const keep = elsewhere(watching.id) ? undefined : profileId;
+    const player = withProfile({ ...watching, name, connected: true }, keep);
     const next = spectators.map((p) => (p.id === player.id ? player : p));
     return { room: bump(room, { spectators: next }), player, role: "spectator" };
   }
 
-  const player = withProfile({ ...newIdentity(), name, connected: true }, profileId);
+  const fresh = newIdentity();
+  const keep = elsewhere(fresh.id) ? undefined : profileId;
+  const player = withProfile({ ...fresh, name, connected: true }, keep);
   if (wantSpectate || room.status === "playing" || room.players.length >= MAX_ROOM_PLAYERS) {
     if (watchingBlocked(room)) {
       return fail(
@@ -640,14 +652,17 @@ export function finishedGame(prev: RoomState | null, next: RoomState): GameRecor
   };
 }
 
+function publicPlayer({ id, name, connected, bot, profileId }: Player): PublicPlayer {
+  if (bot) return { id, name, connected, bot };
+  return profileId ? { id, name, connected, signedIn: true } : { id, name, connected };
+}
+
 function publicRoom(room: RoomState): PublicRoom {
   return {
     code: room.code,
     hostId: effectiveHost(room),
-    players: room.players.map(({ id, name, connected, bot }) =>
-      bot ? { id, name, connected, bot } : { id, name, connected },
-    ),
-    spectators: room.spectators.map(({ id, name, connected }) => ({ id, name, connected })),
+    players: room.players.map(publicPlayer),
+    spectators: room.spectators.map(publicPlayer),
     status: room.status,
     botLevel: room.botLevel,
   };

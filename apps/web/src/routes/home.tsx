@@ -8,19 +8,29 @@ import { Button, inputClass } from "../components/ui";
 import { WhoIsPlaying } from "../components/who-is-playing";
 import { GameArt, useLivelyArt } from "../games/art";
 import { shownGames } from "../games/registry";
+import { useOnline } from "../hooks/use-online";
 import { fetchMe, signOut } from "../net/accounts";
+import { LOCAL_ROOM } from "../net/local-room";
 import { type PlayIntent, soloSeats } from "../play-intent";
 import { countLabel } from "../player-counts";
 import {
   forgetEverything,
+  forgetLocalRoom,
   saveBotLevel,
   savedBotLevel,
   savedLastGame,
   savedLastRoom,
+  savedLocalRoom,
   savedMe,
   savedName,
   saveName,
 } from "../storage";
+
+/** The game kept on this phone (net/local-room.ts), if one was started. */
+function savedLocalGame(): string | null {
+  const id = (savedLocalRoom() as { game?: { id?: unknown } } | null)?.game?.id;
+  return typeof id === "string" ? id : null;
+}
 
 /** Where each collage tile sits: a tilt, and a nudge so the grid looks tossed down. */
 const TOSS = [
@@ -34,6 +44,8 @@ const TOSS = [
 
 export default function Home() {
   const navigate = useNavigate();
+  /** Offline, only solo games (on this phone) can be played. */
+  const online = useOnline();
   const [name, setName] = useState(savedName);
   /** The signed-in family profile on this device, or null for a guest. */
   const [me, setMe] = useState(savedMe);
@@ -47,18 +59,33 @@ export default function Home() {
   const [picked, setPicked] = useState<string | null>(null);
 
   const trimmed = name.trim();
+  // The way back: to the last room, or offline to the game kept on this phone (wherever
+  // else they've been since), since a server room can't be reached.
+  const localGame = online ? null : savedLocalGame();
+  const back = online
+    ? lastRoom && { code: lastRoom, game: lastGame }
+    : localGame && { code: LOCAL_ROOM, game: getGame(localGame)?.name };
 
   // Check the stored sign-in is still good (an admin PIN reset signs devices out).
   useEffect(() => {
     if (!savedMe()) return;
     fetchMe().then((fresh) => {
-      setMe(fresh && { id: fresh.id, name: fresh.name });
+      // Only a refusal signs this phone out; offline, the stored sign-in stands.
+      setMe(fresh ? { id: fresh.id, name: fresh.name } : savedMe());
       if (fresh) setName(fresh.name);
     });
   }, []);
 
+  /** Solo play with no network: the room runs on this phone (net/local-room.ts). */
+  function playHere(intent: PlayIntent) {
+    saveName(trimmed);
+    forgetLocalRoom(); // a new game, not the one kept from last time
+    navigate(`/room/${LOCAL_ROOM}`, { state: intent });
+  }
+
   async function create(intent?: PlayIntent) {
     if (!trimmed) return setError("Enter your name first");
+    if (intent?.solo && !navigator.onLine) return playHere(intent);
     setBusy(true);
     setError(null);
     try {
@@ -68,8 +95,10 @@ export default function Home() {
       saveName(trimmed);
       navigate(`/room/${code}`, { state: intent });
     } catch {
-      setError("Couldn't create a room. Check your connection and try again.");
       setBusy(false);
+      // The server can't be reached: computers can still play on this phone.
+      if (intent?.solo) return playHere(intent);
+      setError("Couldn't create a room. Check your connection and try again.");
     }
   }
 
@@ -102,19 +131,25 @@ export default function Home() {
         <p className="mt-2 text-ink/60">Pune ↔ Seattle, one table.</p>
       </header>
 
-      {lastRoom && (
+      {!online && (
+        <p role="status" className="rounded-2xl bg-sun/30 px-4 py-3 text-center font-semibold">
+          You're offline. Solo games against computers still work on this phone.
+        </p>
+      )}
+
+      {back && (
         <Link
-          to={`/room/${lastRoom}`}
+          to={`/room/${back.code}`}
           className="flex items-center justify-between gap-3 rounded-3xl bg-ink px-5 py-4 text-paper shadow-lg transition active:scale-[0.98]"
-          data-last-room={lastRoom}
+          data-last-room={back.code}
         >
           <span className="flex flex-col leading-tight">
             <span className="text-sm text-paper/60">
               {trimmed ? `Welcome back, ${trimmed}` : "Welcome back"}
-              {lastGame && ` · room ${lastRoom}`}
+              {back.game && back.code !== LOCAL_ROOM && ` · room ${back.code}`}
             </span>
             <span className="font-display text-xl font-black">
-              {lastGame ? `Back to ${lastGame}` : `Back to room ${lastRoom}`}
+              {back.game ? `Back to ${back.game}` : `Back to room ${back.code}`}
             </span>
           </span>
           <span className="text-2xl" aria-hidden="true">
@@ -133,17 +168,19 @@ export default function Home() {
               {me.name}
             </span>
           </span>
-          <button
-            type="button"
-            onClick={() => setPicking(true)}
-            className="text-sm font-semibold text-ink/60 underline underline-offset-4"
-          >
-            Not you?
-          </button>
+          {online && (
+            <button
+              type="button"
+              onClick={() => setPicking(true)}
+              className="text-sm font-semibold text-ink/60 underline underline-offset-4"
+            >
+              Not you?
+            </button>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          <Button variant="secondary" onClick={() => setPicking(true)}>
+          <Button variant="secondary" onClick={() => setPicking(true)} disabled={!online}>
             Who's playing? <span className="text-ink/50">(your scores)</span>
           </Button>
           <label className="flex flex-col gap-2">
@@ -165,30 +202,34 @@ export default function Home() {
         </div>
       )}
 
-      <Button onClick={() => create()} disabled={busy}>
-        {busy ? "Creating…" : "Create a room"}
-      </Button>
-
-      <form onSubmit={join} className="flex flex-col gap-2">
-        <span className="text-sm font-semibold uppercase tracking-wide text-ink/50">
-          Or join with a code
-        </span>
-        <div className="flex gap-2">
-          <input
-            className={`${inputClass} font-mono uppercase tracking-[0.3em]`}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            maxLength={4}
-            autoCapitalize="characters"
-            autoComplete="off"
-            placeholder="KQRT"
-            aria-label="Room code"
-          />
-          <Button type="submit" variant="secondary">
-            Join
+      {online && (
+        <>
+          <Button onClick={() => create()} disabled={busy}>
+            {busy ? "Creating…" : "Create a room"}
           </Button>
-        </div>
-      </form>
+
+          <form onSubmit={join} className="flex flex-col gap-2">
+            <span className="text-sm font-semibold uppercase tracking-wide text-ink/50">
+              Or join with a code
+            </span>
+            <div className="flex gap-2">
+              <input
+                className={`${inputClass} font-mono uppercase tracking-[0.3em]`}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                maxLength={4}
+                autoCapitalize="characters"
+                autoComplete="off"
+                placeholder="KQRT"
+                aria-label="Room code"
+              />
+              <Button type="submit" variant="secondary">
+                Join
+              </Button>
+            </div>
+          </form>
+        </>
+      )}
 
       {error && (
         <p role="alert" className="font-medium text-berry">
@@ -196,12 +237,14 @@ export default function Home() {
         </p>
       )}
 
-      <Link
-        to="/scores"
-        className="self-center font-display text-lg font-black text-ink/70 underline underline-offset-4"
-      >
-        🏆 Family scores
-      </Link>
+      {online && (
+        <Link
+          to="/scores"
+          className="self-center font-display text-lg font-black text-ink/70 underline underline-offset-4"
+        >
+          🏆 Family scores
+        </Link>
+      )}
 
       {(name || lastRoom) && (
         <button
@@ -215,6 +258,7 @@ export default function Home() {
 
       {picking && (
         <WhoIsPlaying
+          name={trimmed}
           onDone={(who) => {
             setMe({ id: who.id, name: who.name });
             setName(who.name);
@@ -231,6 +275,7 @@ export default function Home() {
           name={name}
           onName={setName}
           busy={busy}
+          online={online}
           error={error}
           onPlay={(solo, level) => create({ gameId: picked, solo, ...(level ? { level } : {}) })}
           onClose={() => {
@@ -302,6 +347,7 @@ function HomeSheet({
   name,
   onName,
   busy,
+  online,
   error,
   onPlay,
   onClose,
@@ -310,6 +356,8 @@ function HomeSheet({
   name: string;
   onName(name: string): void;
   busy: boolean;
+  /** Offline, only solo play: waiting for family needs a server room. */
+  online: boolean;
   error: string | null;
   onPlay(solo: boolean, level?: BotLevelName): void;
   onClose(): void;
@@ -364,14 +412,21 @@ function HomeSheet({
               onClick={() => setAskLevel(true)}
             />
           )}
-          <Choice
-            primary={!def.bot}
-            title="Wait for family"
-            note={def.bot ? "Share a code; add computers later" : "Share a room code"}
-            seats={[me, ...Array<string>(def.minPlayers - 1).fill("")]}
-            disabled={busy}
-            onClick={() => onPlay(false)}
-          />
+          {!def.bot && !online && (
+            <p className="text-ink/60">
+              This game needs the internet: there are no computers for it yet.
+            </p>
+          )}
+          {online && (
+            <Choice
+              primary={!def.bot}
+              title="Wait for family"
+              note={def.bot ? "Share a code; add computers later" : "Share a room code"}
+              seats={[me, ...Array<string>(def.minPlayers - 1).fill("")]}
+              disabled={busy}
+              onClick={() => onPlay(false)}
+            />
+          )}
         </>
       )}
 

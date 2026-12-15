@@ -443,7 +443,7 @@ deployments (percentage rollout) once there is real traffic.
 - **One object is not a global singleton for everything.** A single "lobby" object that every
   request touches is the classic bottleneck.
 - **Data location:** jurisdiction restrictions exist if data must stay in a region.
-- **Lock-in:** `packages/games` and `apps/server/src/room.ts` are pure and portable. Only
+- **Lock-in:** `packages/games` and `packages/room` (once `apps/server/src/room.ts`) are pure and portable. Only
   `game-room.ts`, `app.ts`, `ids.ts` and the config are Cloudflare-flavored. That is worth copying.
 - **Cost safety:** set budget alerts. A reconnect loop bug can burn requests quickly.
 

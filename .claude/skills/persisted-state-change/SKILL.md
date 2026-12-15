@@ -9,9 +9,12 @@ Three things are stored and survive a deploy. New code must cope with what old c
 
 ## 1. `RoomState` (Durable Object storage)
 
-`apps/server/src/game-room.ts` saves the whole `RoomState` (`apps/server/src/room.ts`)
+`apps/server/src/game-room.ts` saves the whole `RoomState` (`packages/room/src/room.ts`)
 under the key `"room"` and loads it through `loadRoom()`. A room created before your
-deploy is loaded by your new code.
+deploy is loaded by your new code. The phone's own solo room (`apps/web/src/net/local-room.ts`,
+localStorage `fg:local-room`) is a saved `RoomState` too, loaded through the same `loadRoom()`.
+Its queued results (`fg:pending-results`) follow `offlineResultSchema` in `@fg/protocol`:
+a phone may upload one saved by an older app, so change that schema additively too.
 
 - A new field: make it required in `RoomState`, set it in `createRoom()`, bump
   `ROOM_VERSION`, add it to `SavedRoom`'s optional fields, and fill it in inside

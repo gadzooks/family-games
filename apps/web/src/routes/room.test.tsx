@@ -4,7 +4,7 @@
 // directly and what the screen sends is caught. (The server side is in apps/server.)
 import { qwixx } from "@fg/game-qwixx";
 import type { PublicPlayer, StateMessage } from "@fg/protocol";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +46,10 @@ function roomState(players: PublicPlayer[], extra: Partial<StateMessage> = {}): 
 }
 
 /** Show the room as `me` sees `state`; `intent` is what the home page passed along. */
-async function showRoom(state: StateMessage, opts: { me?: string; intent?: unknown } = {}) {
+async function showRoom(
+  state: StateMessage,
+  opts: { me?: string; intent?: unknown; code?: string } = {},
+) {
   useRoom.setState({ state, me: opts.me ?? "p1" });
   // The room first checks that it exists (a fetch), then shows itself. Let that fetch settle
   // inside act(): resolved outside it, React commits the DOM but runs the effects (store
@@ -54,7 +57,9 @@ async function showRoom(state: StateMessage, opts: { me?: string; intent?: unkno
   await act(async () => {
     render(
       <StrictMode>
-        <MemoryRouter initialEntries={[{ pathname: "/room/ABCD", state: opts.intent }]}>
+        <MemoryRouter
+          initialEntries={[{ pathname: `/room/${opts.code ?? "ABCD"}`, state: opts.intent }]}
+        >
           <Routes>
             <Route path="/room/:code" element={<Room />} />
           </Routes>
@@ -185,6 +190,77 @@ const finished = (watcher = false) =>
     true,
     watcher,
   );
+
+describe("save my scores", () => {
+  it("a guest can sign up mid-game; the name is filled in, and the room reconnects", async () => {
+    const rejoin = vi.fn();
+    useRoom.setState({ rejoin });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit = {}) => {
+        if (path === "/api/profiles" && !init.method) return Response.json([]);
+        if (path === "/api/profiles")
+          return Response.json({
+            session: "s1",
+            me: { id: "x1", name: "Asha", hidden: false, isAdmin: false },
+          });
+        return { ok: true };
+      }),
+    );
+    await showRoom(
+      roomState([you, bot(1)], { room: { ...roomState([you, bot(1)]).room, status: "playing" } }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save my scores" }));
+    const sheet = screen.getByRole("dialog", { name: "Who's playing?" });
+    expect(within(sheet).getByLabelText<HTMLInputElement>("Your name").value).toBe("Asha");
+    // Next waits for the family list (empty here).
+    await waitFor(() =>
+      expect(within(sheet).getByRole<HTMLButtonElement>("button", { name: "Next" }).disabled).toBe(
+        false,
+      ),
+    );
+    fireEvent.click(within(sheet).getByRole("button", { name: "Next" }));
+    fireEvent.change(within(sheet).getByLabelText("New 4-digit PIN"), {
+      target: { value: "1234" },
+    });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Next" }));
+    fireEvent.change(within(sheet).getByLabelText("Type your PIN again"), {
+      target: { value: "1234" },
+    });
+    await act(async () => {
+      fireEvent.click(within(sheet).getByRole("button", { name: "Add me" }));
+    });
+    expect(rejoin).toHaveBeenCalledOnce();
+    // Once the server's snapshot says this seat is signed in, the offer goes.
+    await setRoom(
+      roomState([], {
+        room: { ...roomState([{ ...you, signedIn: true }, bot(1)]).room, status: "playing" },
+      }),
+    );
+    expect(screen.queryByRole("button", { name: "Save my scores" })).toBeNull();
+  });
+
+  it("isn't offered when the server says this seat is signed in, or in the phone's own room", async () => {
+    await showRoom(roomState([{ ...you, signedIn: true }]));
+    expect(screen.queryByRole("button", { name: "Save my scores" })).toBeNull();
+    cleanup();
+    await showRoom(roomState([you]), { code: "SOLO" });
+    expect(screen.queryByRole("button", { name: "Save my scores" })).toBeNull();
+  });
+});
+
+describe("the solo room on this phone", () => {
+  it("has no code to share and no chat, and doesn't ask the server if it exists", async () => {
+    const connect = vi.fn();
+    useRoom.setState({ connect });
+    await showRoom(roomState([you, bot(1)]), { code: "SOLO" });
+    expect(connect).toHaveBeenCalledWith("SOLO", "Asha", false);
+    expect(screen.getByText("On this phone")).toBeTruthy();
+    expect(screen.queryByText("Share")).toBeNull();
+    expect(screen.queryByRole("button", { name: /chat/i })).toBeNull();
+    expect(vi.mocked(fetch)).not.toHaveBeenCalledWith("/api/rooms/SOLO");
+  });
+});
 
 describe("watching and view-as", () => {
   beforeEach(() => markRulesSeen("qwixx"));

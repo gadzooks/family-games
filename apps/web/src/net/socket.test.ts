@@ -65,6 +65,32 @@ describe("ReconnectingSocket", () => {
     socket.close();
   });
 
+  it("reconnect() opens a fresh socket at once, greeting with what's true now", () => {
+    let name = "Asha";
+    const socket = new ReconnectingSocket("ws://test/room", {
+      greeting: () => ({ type: "hello", name }),
+      onMessage: () => {},
+      onStatus: () => {},
+    });
+    const first = FakeWebSocket.latest();
+    first.accept();
+    name = "Asha K";
+    socket.reconnect();
+    expect(FakeWebSocket.made).toHaveLength(2);
+    const second = FakeWebSocket.latest();
+    second.accept();
+    expect(second.sent).toEqual([JSON.stringify({ type: "hello", name: "Asha K" })]);
+    // The old socket's close doesn't schedule yet another connection…
+    vi.runOnlyPendingTimers();
+    expect(FakeWebSocket.made).toHaveLength(2);
+    // …and a late close of the old one doesn't stop the new one's pings.
+    first.readyState = FakeWebSocket.OPEN;
+    first.close();
+    vi.advanceTimersByTime(25_000);
+    expect(second.sent.at(-1)).toBe("ping");
+    socket.close();
+  });
+
   it("ignores text that isn't JSON, but lets a handler's own error through", () => {
     const socket = open(() => {
       throw new Error("store bug");

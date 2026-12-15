@@ -12,8 +12,8 @@ type Step =
   | { kind: "list" }
   /** Sign in with the PIN you already have. */
   | { kind: "pin"; profile: ProfileSummary }
-  /** A new person types their name. */
-  | { kind: "add" }
+  /** A new person types their name. `taken`: that name is already someone's profile. */
+  | { kind: "add"; taken?: ProfileSummary }
   /** Choose a PIN: `profile` is set after an admin reset, unset for a new person. */
   | { kind: "new-pin"; profile?: ProfileSummary }
   /** Type the chosen PIN again. */
@@ -21,15 +21,33 @@ type Step =
 
 const PIN = /^\d{4}$/;
 
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /**
  * "Who's playing?": tap your name and type your 4-digit PIN, or add yourself. Signing in
  * is remembered on this device, so it's asked once per phone, not once per game.
+ *
+ * `name` is the name the guest already plays under: "Add me" starts with it filled in.
+ * `adding` opens straight on adding yourself (a guest's "Save my scores" in a room); Back
+ * still reaches the list, for someone who already has a profile.
  */
-export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClose(): void }) {
+export function WhoIsPlaying({
+  onDone,
+  onClose,
+  name: guestName = "",
+  adding = false,
+}: {
+  onDone(me: Me): void;
+  onClose(): void;
+  name?: string;
+  adding?: boolean;
+}) {
   const ref = useModal();
   const [profiles, setProfiles] = useState<ProfileSummary[] | null>(null);
-  const [step, setStep] = useState<Step>({ kind: "list" });
-  const [name, setName] = useState("");
+  /** The list couldn't be loaded: adding yourself still works (the server checks names). */
+  const [listFailed, setListFailed] = useState(false);
+  const [step, setStep] = useState<Step>(adding ? { kind: "add" } : { kind: "list" });
+  const [name, setName] = useState(guestName.trim());
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,8 +59,14 @@ export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClos
         // Nobody yet: go straight to adding the first person.
         if (list.length === 0) setStep({ kind: "add" });
       })
-      .catch(() => setError("Couldn't load the family. Check your connection."));
+      .catch(() => {
+        setListFailed(true);
+        setError("Couldn't load the family. Check your connection.");
+      });
   }, []);
+
+  /** The profile in `list` that already has the typed name, if any. */
+  const takenBy = (list = profiles) => list?.find((p) => sameName(p.name, name));
 
   const go = (next: Step) => {
     setStep(next);
@@ -61,6 +85,9 @@ export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClos
     e.preventDefault();
     if (step.kind === "add") {
       if (!name.trim()) return setError("Type your name");
+      // Catch a taken name before the PIN is chosen twice (the server checks again).
+      const taken = takenBy();
+      if (taken) return go({ kind: "add", taken });
       return go({ kind: "new-pin" });
     }
     if (!PIN.test(pin)) return setError("A PIN is 4 digits");
@@ -77,8 +104,16 @@ export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClos
       const me = who ? await signIn(who.id, pin) : await createProfile(name.trim(), pin);
       onDone(me);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't reach the server. Try again.");
       setBusy(false);
+      // Someone took the name since the list was loaded: reload it, then go back to the
+      // name, offering to sign in as them.
+      if (err instanceof ApiError && err.status === 409) {
+        const fresh = await listProfiles().catch(() => null);
+        const taken = takenBy(fresh);
+        if (fresh) setProfiles(fresh);
+        if (taken) return go({ kind: "add", taken });
+      }
+      setError(err instanceof ApiError ? err.message : "Couldn't reach the server. Try again.");
     }
   }
 
@@ -128,13 +163,36 @@ export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClos
               <input
                 className={inputClass}
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (step.taken) go({ kind: "add" });
+                }}
                 maxLength={24}
                 autoComplete="nickname"
                 placeholder="Your name"
                 aria-label="Your name"
                 autoFocus
               />
+            )}
+            {step.kind === "add" && step.taken && (
+              <div className="flex flex-col gap-2 rounded-2xl bg-sun/20 p-3">
+                <p className="font-medium">
+                  There's already a {step.taken.name}. Is that you? If not, change your name.
+                </p>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    step.taken &&
+                    go(
+                      step.taken.needsPin
+                        ? { kind: "new-pin", profile: step.taken }
+                        : { kind: "pin", profile: step.taken },
+                    )
+                  }
+                >
+                  That's me: sign in
+                </Button>
+              </div>
             )}
             {step.kind === "new-pin" && (
               <p className="text-sm text-ink/60">
@@ -162,7 +220,14 @@ export function WhoIsPlaying({ onDone, onClose }: { onDone(me: Me): void; onClos
                 autoFocus
               />
             )}
-            <Button type="submit" disabled={busy}>
+            <Button
+              type="submit"
+              // On the name step, wait for the family list: a taken name is caught there.
+              disabled={
+                busy ||
+                (step.kind === "add" && (!!step.taken || (profiles === null && !listFailed)))
+              }
+            >
               {busy
                 ? "…"
                 : step.kind === "add" || step.kind === "new-pin"

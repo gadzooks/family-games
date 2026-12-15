@@ -108,6 +108,63 @@ describe("who's playing", () => {
     expect(calls.filter((c) => c.startsWith("POST"))).toEqual([]);
   });
 
+  it("a guest's name is filled in, and opening on 'add' still reaches the list", async () => {
+    const calls = server([{ id: "x1", name: "Ravi", needsPin: false }]);
+    const onDone = vi.fn();
+    render(<WhoIsPlaying name=" Asha " adding onDone={onDone} onClose={() => {}} />);
+    expect(screen.getByText("Add me to the family")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("Your name").value).toBe("Asha");
+    await screen.findByRole("button", { name: "Back" }); // Next waits for the family list
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("New 4-digit PIN"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("Type your PIN again"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add me" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(calls).toContain('POST /api/profiles {"name":"Asha","pin":"1234"}');
+  });
+
+  it("a taken name offers to sign in as that person, or to change it", async () => {
+    const calls = server([{ id: "x1", name: "Ravi", needsPin: false }]);
+    render(<WhoIsPlaying name="ravi" adding onDone={() => {}} onClose={() => {}} />);
+    await screen.findByRole("button", { name: "Back" }); // the family list has loaded
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText(/There's already a Ravi/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next" }).disabled).toBe(true);
+    // A new name clears it…
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ravi K" } });
+    expect(screen.queryByText(/There's already/)).toBeNull();
+    // …or "That's me" goes to Ravi's PIN.
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ravi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "That's me: sign in" }));
+    expect(screen.getByText("Hi Ravi!")).toBeTruthy();
+    expect(calls.filter((c) => c.startsWith("POST"))).toEqual([]);
+  });
+
+  it("a name taken since the list loaded: the server's refusal offers to sign in", async () => {
+    let family: ProfileSummary[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_path: string, init: RequestInit = {}) => {
+        if (!init.method) return Response.json(family);
+        family = [{ id: "x1", name: "Asha", needsPin: false }];
+        return Response.json({ error: "There's already a Asha" }, { status: 409 });
+      }),
+    );
+    render(<WhoIsPlaying name="Asha" adding onDone={() => {}} onClose={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next" }).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("New 4-digit PIN"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("Type your PIN again"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add me" }));
+    fireEvent.click(await screen.findByRole("button", { name: "That's me: sign in" }));
+    expect(screen.getByText("Hi Asha!")).toBeTruthy();
+  });
+
   it("Back steps back one at a time", async () => {
     server([{ id: "x1", name: "Ravi", needsPin: false }]);
     render(<WhoIsPlaying onDone={() => {}} onClose={() => {}} />);

@@ -1,6 +1,13 @@
 // Family profiles and the leaderboard over HTTP (see apps/server/src/app.ts).
 import type { LeaderboardResponse, Me, ProfileSummary, SignInResponse } from "@fg/protocol";
-import { forgetSignIn, savedSession, saveSignIn } from "../storage";
+import {
+  dropPendingResult,
+  forgetSignIn,
+  savedMe,
+  savedPendingResults,
+  savedSession,
+  saveSignIn,
+} from "../storage";
 
 /** A request the server refused, with its friendly message. */
 export class ApiError extends Error {
@@ -73,4 +80,49 @@ export function fetchLeaderboard(game: string | null, vs: "family" | "computers"
   const q = new URLSearchParams({ vs });
   if (game) q.set("game", game);
   return call<LeaderboardResponse>(`/api/leaderboard?${q}`);
+}
+
+let uploading: Promise<void> | null = null;
+/** A call came while sending: go round once more, for a game queued meanwhile. */
+let again = false;
+/** A hung request mustn't hold the queue until the page reloads. */
+const UPLOAD_TIMEOUT_MS = 15_000;
+
+/**
+ * Send the solo games finished on this phone with no network (queued by net/local-room.ts)
+ * to the leaderboard: on start-up, when the network comes back, and as each one ends. Only
+ * the signed-in person's own games go; the server saves each one once, however often it's
+ * sent. One upload at a time: a call while one runs makes it go round again when done.
+ */
+export function uploadResults(): Promise<void> {
+  if (uploading) {
+    again = true;
+    return uploading;
+  }
+  uploading = (async () => {
+    do {
+      again = false;
+      await sendPending();
+    } while (again);
+  })().finally(() => {
+    uploading = null;
+  });
+  return uploading;
+}
+
+async function sendPending(): Promise<void> {
+  for (const { profileId, ...result } of savedPendingResults()) {
+    // Someone else's game waits for them to sign in here again.
+    if (!savedSession() || profileId !== savedMe()?.id) continue;
+    try {
+      await call<void>("/api/results", {
+        ...json("POST", result),
+        signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+      });
+    } catch (e) {
+      // Still offline, or signed out: try again later. A 400 never will be saved.
+      if (!(e instanceof ApiError) || e.status !== 400) return;
+    }
+    dropPendingResult(result.clientId);
+  }
 }

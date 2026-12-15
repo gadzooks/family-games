@@ -4,16 +4,24 @@
 // wait for family in).
 import { getGame } from "@fg/games";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SHEET_PLAY_MS } from "../components/play-sheet";
 import { shownGames } from "../games/registry";
-import { savedSession, saveSignIn } from "../storage";
+import {
+  savedLocalRoom,
+  savedSession,
+  saveLastRoom,
+  saveLocalRoom,
+  saveName,
+  saveSignIn,
+} from "../storage";
 import Home from "./home";
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 const showHome = () =>
@@ -83,6 +91,96 @@ describe("home collage", () => {
     expect(within(sheet).getByText("How good should the computers be?")).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "← Back" }));
     expect(within(sheet).getByRole("button", { name: /^Wait for family/ })).toBeTruthy();
+  });
+});
+
+/** Where the app went, and what it carried there. */
+function Where() {
+  const location = useLocation();
+  return <p data-testid="where">{`${location.pathname} ${JSON.stringify(location.state)}`}</p>;
+}
+
+describe("solo play with no server", () => {
+  it("when the server can't be reached, the game starts on this phone instead", async () => {
+    saveName("Asha");
+    saveLocalRoom({ code: "SOLO", old: true });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline");
+      }),
+    );
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/room/:code" element={<Where />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(tile("qwixx"));
+    const sheet = screen.getByRole("dialog", { name: "Play Qwixx" });
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Solo play/ }));
+    await act(async () => {
+      fireEvent.click(within(sheet).getByRole("button", { name: /^Easy/ }));
+    });
+    expect(screen.getByTestId("where").textContent).toBe(
+      '/room/SOLO {"gameId":"qwixx","solo":true,"level":"easy"}',
+    );
+    // A new game, not last time's.
+    expect(savedLocalRoom()).toBeNull();
+  });
+});
+
+describe("home with no network", () => {
+  it("offers only solo play, keeps the sign-in, and comes back when the network does", async () => {
+    let online = false;
+    vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+    saveSignIn("s1", { id: "r1", name: "Ravi" });
+    saveLastRoom("KQRT", "qwixx");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline");
+      }),
+    );
+    await act(async () => {
+      showHome();
+    });
+    expect(screen.getByRole("status").textContent).toMatch(/offline/);
+    // Offline isn't signed out: only the server refusing the session is.
+    expect(document.querySelector("[data-signed-in]")?.textContent).toBe("Ravi");
+    expect(screen.queryByRole("button", { name: "Not you?" })).toBeNull();
+    for (const gone of ["Create a room", "Join"]) {
+      expect(screen.queryByRole("button", { name: gone })).toBeNull();
+    }
+    expect(screen.queryByRole("link", { name: /Family scores|Back to/ })).toBeNull();
+    fireEvent.click(tile("qwixx"));
+    const sheet = screen.getByRole("dialog", { name: "Play Qwixx" });
+    expect(within(sheet).getByRole("button", { name: /^Solo play/ })).toBeTruthy();
+    expect(within(sheet).queryByRole("button", { name: /^Wait for family/ })).toBeNull();
+
+    online = true;
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(within(sheet).getByRole("button", { name: /^Wait for family/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Create a room" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Back to Qwixx/ })).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+});
+
+describe("home with no network, a solo game kept", () => {
+  it("goes back to the game on this phone, even after visiting a family room", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    saveLocalRoom({ code: "SOLO", game: { id: "qwixx" } });
+    saveLastRoom("KQRT", "badamsaat");
+    showHome();
+    const back = screen.getByRole("link", { name: /Back to Qwixx/ });
+    expect(back.getAttribute("href")).toBe("/room/SOLO");
+    vi.restoreAllMocks();
   });
 });
 
