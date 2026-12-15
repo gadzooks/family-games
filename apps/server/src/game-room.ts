@@ -24,7 +24,7 @@ import {
   setConnected,
   stateFor,
 } from "@fg/room";
-import { profileForSession, recordGame } from "./accounts";
+import { claimGuestGames, profileForSession, recordGame } from "./accounts";
 import { newIdentity, serverCtx } from "./ids";
 
 /** A room with nobody connected for this long is deleted (and its code can be reused). */
@@ -146,6 +146,10 @@ export class GameRoom extends DurableObject<RoomEnv> {
       // back other events: another message may have changed the room meanwhile. Re-read it.
       const current = this.room;
       if (!current) return;
+      // A guest seat signing in ("Save my scores" mid-game) then claims its own guest games.
+      const wasGuest = [...current.players, ...current.spectators].some(
+        (p) => p.token === msg.token && !p.profileId,
+      );
       const out = join(
         current,
         profile?.name ?? msg.name,
@@ -173,6 +177,13 @@ export class GameRoom extends DurableObject<RoomEnv> {
       }
       // Catch the (re)joining player up on recent chat.
       for (const entry of out.room.chat) send(ws, entry);
+      if (profile && wasGuest && out.player.profileId === profile.id) {
+        // Saved already, so this mustn't throw. It also catches a game that ended after
+        // the profile was made but before this phone reconnected as it.
+        await claimGuestGames(this.env.DB, profile.id, [out.player.token]).catch((e) => {
+          console.error("Couldn't claim a seat's guest games", e);
+        });
+      }
       return;
     }
 

@@ -11,10 +11,15 @@ import { MAX_NAME_LENGTH } from "./messages";
 /** Exactly four digits. */
 export const pinSchema = z.string().regex(/^\d{4}$/, "A PIN is 4 digits");
 
-/** POST /api/profiles: add yourself to the family. */
+/**
+ * POST /api/profiles: add yourself to the family. `guestTokens`: the seat tokens this phone
+ * holds, so the games it played as a guest join the new profile's record. A bonus: a list
+ * that doesn't fit is ignored, never a reason to refuse the profile.
+ */
 export const createProfileSchema = z.object({
   name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
   pin: pinSchema,
+  guestTokens: z.array(z.string().min(8).max(64)).max(200).optional().catch(undefined),
 });
 
 /**

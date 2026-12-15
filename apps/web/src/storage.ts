@@ -159,6 +159,23 @@ export function savedToken(code: string, now = Date.now()): string | undefined {
   const saved = KEYS.token(code).get();
   return saved && !expired(saved, now) ? saved.token : undefined;
 }
+/**
+ * The seat tokens this device still holds, newest first (at most 200, as the server takes):
+ * sent when making a profile, so the games played as a guest in those seats join it.
+ */
+export function savedSeatTokens(now = Date.now()): string[] {
+  return allKeys()
+    .flatMap((key) => {
+      if (!key.startsWith(TOKEN_PREFIX)) return [];
+      const saved = KEYS.token(key.slice(TOKEN_PREFIX.length)).get();
+      const ok = saved && !expired(saved, now) && saved.token.length >= 8;
+      return ok && saved.token.length <= 64 ? [saved] : [];
+    })
+    .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+    .slice(0, 200)
+    .map((t) => t.token);
+}
+
 /** Remembers a room's seat token, and drops expired or unreadable ones. */
 export function saveToken(code: string, token: string, now = Date.now()): void {
   KEYS.token(code).set({ token, at: now });
@@ -180,20 +197,39 @@ export const saveLocalRoom = (room: unknown) => KEYS.localRoom.set(room);
 /** Start the next solo game on this phone afresh. */
 export const forgetLocalRoom = () => KEYS.localRoom.remove();
 /**
- * A solo game a signed-in person finished on this phone (net/local-room.ts), not yet on the
- * leaderboard. Sent only while that same profile is signed in here (net/accounts.ts).
+ * A solo game finished on this phone (net/local-room.ts), not yet on the leaderboard. Sent
+ * only while that same profile is signed in here (net/accounts.ts). A guest's (`profileId`
+ * null) waits for them to make a profile on this phone.
  */
 export interface PendingResult extends OfflineResult {
-  profileId: string;
+  profileId: string | null;
 }
-/** At most this many wait: a phone offline for months keeps its latest games. */
+/**
+ * At most this many wait: a phone offline for months keeps its latest games. Guests' games
+ * have their own, smaller limit, so they never push out a signed-in person's.
+ */
 const MAX_PENDING = 50;
+const MAX_PENDING_GUEST = 20;
 export const savedPendingResults = (): PendingResult[] => {
   const list = KEYS.pendingResults.get();
   return Array.isArray(list) ? list : [];
 };
-export const addPendingResult = (r: PendingResult) =>
-  KEYS.pendingResults.set([...savedPendingResults(), r].slice(-MAX_PENDING));
+export function addPendingResult(r: PendingResult): void {
+  const all = [...savedPendingResults(), r];
+  const mine = all.filter((p) => p.profileId !== null).slice(-MAX_PENDING);
+  const guests = all.filter((p) => p.profileId === null).slice(-MAX_PENDING_GUEST);
+  KEYS.pendingResults.set(all.filter((p) => mine.includes(p) || guests.includes(p)));
+}
+/** Whether this phone has guest play a new profile could take over (the sign-up box). */
+export const hasGuestHistory = () =>
+  savedSeatTokens().length > 0 || savedPendingResults().some((r) => r.profileId === null);
+/** A new profile takes over the guest games played on this phone. */
+export function adoptPendingResults(profileId: string): void {
+  const list = savedPendingResults();
+  if (list.some((r) => r.profileId === null)) {
+    KEYS.pendingResults.set(list.map((r) => (r.profileId === null ? { ...r, profileId } : r)));
+  }
+}
 export function dropPendingResult(clientId: string): void {
   const rest = savedPendingResults().filter((r) => r.clientId !== clientId);
   if (rest.length > 0) KEYS.pendingResults.set(rest);

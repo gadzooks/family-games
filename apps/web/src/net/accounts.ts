@@ -1,10 +1,12 @@
 // Family profiles and the leaderboard over HTTP (see apps/server/src/app.ts).
 import type { LeaderboardResponse, Me, ProfileSummary, SignInResponse } from "@fg/protocol";
 import {
+  adoptPendingResults,
   dropPendingResult,
   forgetSignIn,
   savedMe,
   savedPendingResults,
+  savedSeatTokens,
   savedSession,
   saveSignIn,
 } from "../storage";
@@ -40,9 +42,20 @@ const json = (method: string, body: unknown): RequestInit => ({
 export const listProfiles = () => call<ProfileSummary[]>("/api/profiles");
 
 /** Add yourself to the family and sign this device in. */
-export async function createProfile(name: string, pin: string): Promise<Me> {
-  const out = await call<SignInResponse>("/api/profiles", json("POST", { name, pin }));
+/**
+ * Add yourself to the family. With `withGuestGames`, the games this phone played as a guest
+ * come along: the server moves those of the seats it still holds tokens for, and the solo
+ * games played offline are sent as the new profile's. (Off when the phone is shared and
+ * those games were someone else's.)
+ */
+export async function createProfile(name: string, pin: string, withGuestGames = true): Promise<Me> {
+  const guestTokens = withGuestGames ? savedSeatTokens() : [];
+  const out = await call<SignInResponse>("/api/profiles", json("POST", { name, pin, guestTokens }));
   saveSignIn(out.session, out.me);
+  if (withGuestGames) {
+    adoptPendingResults(out.me.id);
+    void uploadResults();
+  }
   return out.me;
 }
 

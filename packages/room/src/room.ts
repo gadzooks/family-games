@@ -605,7 +605,16 @@ export function handle(room: RoomState, by: PlayerId, msg: RoomMessage, deps: Ro
   }
 }
 
-/** A finished game, as the leaderboard records it: one entry per signed-in person seated. */
+/** How one person did in a finished game. */
+interface Placing {
+  won: boolean;
+  score: number | null;
+}
+
+/**
+ * A finished game, as the leaderboard records it: one entry per signed-in person seated,
+ * and one per guest, kept by seat token until they make a profile and claim it.
+ */
 export interface GameRecord {
   gameId: string;
   roomCode: string;
@@ -614,12 +623,14 @@ export interface GameRecord {
   bots: number;
   /** The computers' difficulty, or null when there were none. */
   botLevel: BotLevel | null;
-  players: { profileId: string; won: boolean; score: number | null }[];
+  players: (Placing & { profileId: string })[];
+  /** Seat tokens are secret: the server stores them only hashed, and never sends them. */
+  guests: (Placing & { token: string })[];
 }
 
 /**
- * The record to save when `prev → next` ends a game (playing → over), or null. Restarts,
- * abandoned games and guests (no profile) leave no record; computers are counted, not recorded.
+ * The record to save when `prev → next` ends a game (playing → over), or null. Restarts and
+ * abandoned games leave no record; computers are counted, not recorded.
  */
 export function finishedGame(prev: RoomState | null, next: RoomState): GameRecord | null {
   const game = next.game;
@@ -629,18 +640,16 @@ export function finishedGame(prev: RoomState | null, next: RoomState): GameRecor
     .map((id) => next.players.find((p) => p.id === id))
     .filter((p): p is Player => p !== undefined);
   const result = def.result(game.state);
-  const players = seated.flatMap((p) =>
-    p.profileId && !p.bot
-      ? [
-          {
-            profileId: p.profileId,
-            won: result.winners?.includes(p.id) ?? false,
-            score: result.scores?.[p.id] ?? null,
-          },
-        ]
-      : [],
+  const placing = (p: Player): Placing => ({
+    won: result.winners?.includes(p.id) ?? false,
+    score: result.scores?.[p.id] ?? null,
+  });
+  const people = seated.filter((p) => !p.bot);
+  const players = people.flatMap((p) =>
+    p.profileId ? [{ profileId: p.profileId, ...placing(p) }] : [],
   );
-  if (players.length === 0) return null;
+  const guests = people.flatMap((p) => (p.profileId ? [] : [{ token: p.token, ...placing(p) }]));
+  if (people.length === 0) return null;
   const bots = seated.filter((p) => p.bot).length;
   return {
     gameId: game.id,
@@ -649,6 +658,7 @@ export function finishedGame(prev: RoomState | null, next: RoomState): GameRecor
     bots,
     botLevel: bots > 0 ? next.botLevel : null,
     players,
+    guests,
   };
 }
 

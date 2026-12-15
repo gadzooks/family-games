@@ -2,6 +2,7 @@ import type { Me, ProfileSummary } from "@fg/protocol";
 import { type FormEvent, useEffect, useState } from "react";
 import { useModal } from "../hooks/use-modal";
 import { ApiError, createProfile, listProfiles, signIn } from "../net/accounts";
+import { hasGuestHistory } from "../storage";
 import { Button, inputClass } from "./ui";
 
 /**
@@ -49,6 +50,9 @@ export function WhoIsPlaying({
   const [step, setStep] = useState<Step>(adding ? { kind: "add" } : { kind: "list" });
   const [name, setName] = useState(guestName.trim());
   const [pin, setPin] = useState("");
+  /** Making a profile: bring along the games this phone played as a guest. */
+  const [guestGames, setGuestGames] = useState(true);
+  const [guestHistory] = useState(hasGuestHistory);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -101,7 +105,9 @@ export function WhoIsPlaying({
     try {
       // After an admin reset, signing in with the new PIN is what sets it on the server.
       const who = step.kind === "pin" ? step.profile : step.kind === "confirm" && step.profile;
-      const me = who ? await signIn(who.id, pin) : await createProfile(name.trim(), pin);
+      const me = who
+        ? await signIn(who.id, pin)
+        : await createProfile(name.trim(), pin, guestGames);
       onDone(me);
     } catch (err) {
       setBusy(false);
@@ -219,6 +225,18 @@ export function WhoIsPlaying({
                 }
                 autoFocus
               />
+            )}
+            {step.kind === "confirm" && !step.profile && guestHistory && (
+              // A shared phone's guest games may be someone else's: ask, yes by default.
+              <label className="flex items-center gap-2 text-sm text-ink/70">
+                <input
+                  type="checkbox"
+                  checked={guestGames}
+                  onChange={(e) => setGuestGames(e.target.checked)}
+                  className="size-5 accent-ink"
+                />
+                Add the games I played on this phone as a guest
+              </label>
             )}
             <Button
               type="submit"

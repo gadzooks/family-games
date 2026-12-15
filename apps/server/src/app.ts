@@ -16,6 +16,7 @@ import {
 } from "@fg/protocol";
 import { type Context, Hono } from "hono";
 import {
+  claimGuestGames,
   createProfile,
   leaderboard,
   listProfiles,
@@ -98,6 +99,10 @@ app.post("/api/profiles", async (c) => {
   if (!req) return c.json({ error: "Pick a name and a 4-digit PIN" }, 400);
   const out = await createProfile(c.env.DB, req.name, req.pin);
   if (!out) return c.json({ error: `There's already a ${req.name}` }, 409);
+  // The profile is made: its guest games are a bonus, so failing to move them isn't fatal.
+  await claimGuestGames(c.env.DB, out.me.id, req.guestTokens ?? []).catch((e) => {
+    console.error("Couldn't claim guest games", e);
+  });
   return c.json<SignInResponse>(out, 201);
 });
 

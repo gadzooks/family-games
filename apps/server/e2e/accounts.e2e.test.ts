@@ -33,6 +33,12 @@ async function addProfile(name: string, pin: string): Promise<SignInResponse> {
   return (await res.json()) as SignInResponse;
 }
 
+async function addProfileWith(name: string, pin: string, guestTokens: string[]) {
+  const res = await post("/api/profiles", { name, pin, guestTokens });
+  expect(res.status).toBe(201);
+  return (await res.json()) as SignInResponse;
+}
+
 async function board(session?: string, query = "?game=tictactoe"): Promise<LeaderboardResponse> {
   const res = await api(`/api/leaderboard${query}`, session ? { session } : {});
   expect(res.status).toBe(200);
@@ -205,6 +211,78 @@ describe("family profiles", () => {
     const fast = { ...result, clientId: "phone-game-0003", finishedAt: Date.now() + 3_600_000 };
     expect((await post("/api/results", fast, admin.session)).status).toBe(204);
     expect((await board(admin.session, vsComputers)).rows[0]?.played).toBe(2);
+  });
+
+  it("games played as a guest join the profile made later on that phone", async () => {
+    const code = await createRoom(base);
+    const x = await Client.join(base, code, "Amma", { session: admin.session });
+    const o = await Client.join(base, code, "Kiran"); // a guest, who wins
+    await x.client.state((s) => s.room.players.length === 2);
+    x.client.send({ type: "start", gameId: "tictactoe" });
+    const X = x.welcome.playerId;
+    const O = o.welcome.playerId;
+    for (const [c, cell] of [
+      [x, 0],
+      [o, 3],
+      [x, 1],
+      [o, 4],
+      [x, 8],
+      [o, 5],
+    ] as const) {
+      const me = c === x ? X : O;
+      await c.client.state((s) => s.activePlayers?.includes(me) ?? false);
+      c.client.send({ type: "action", action: { type: "place", cell } });
+    }
+    await x.client.state((s) => s.result?.over === true);
+    // Amma's row and Kiran's guest row are saved together: once hers shows, his is kept.
+    await boardUntil((b) => b.rows.some((r) => r.profileId === admin.me.id && r.played === 2));
+    expect((await board()).rows.map((r) => r.name)).not.toContain("Kiran");
+
+    const kiran = await addProfileWith("Kiran", "2468", [o.welcome.token, "someone-elses-token"]);
+    expect((await board()).rows.find((r) => r.profileId === kiran.me.id)).toEqual({
+      profileId: kiran.me.id,
+      name: "Kiran",
+      played: 1,
+      wins: 1,
+    });
+    // Claimed once: the same token on another new profile brings nothing.
+    const again = await addProfileWith("Kiran Two", "1357", [o.welcome.token]);
+    expect((await board()).rows.some((r) => r.profileId === again.me.id)).toBe(false);
+    await x.client.close();
+    await o.client.close();
+  });
+
+  it("a guest seat that signs in afterwards claims its own guest games", async () => {
+    const code = await createRoom(base);
+    const x = await Client.join(base, code, "Gita"); // a guest, who wins
+    const o = await Client.join(base, code, "Guest two");
+    await x.client.state((s) => s.room.players.length === 2);
+    x.client.send({ type: "start", gameId: "tictactoe" });
+    for (const [c, cell] of [
+      [x, 0],
+      [o, 3],
+      [x, 1],
+      [o, 4],
+      [x, 2],
+    ] as const) {
+      const me = c.welcome.playerId;
+      await c.client.state((s) => s.activePlayers?.includes(me) ?? false);
+      c.client.send({ type: "action", action: { type: "place", cell } });
+    }
+    await x.client.state((s) => s.result?.over === true);
+    // A profile made without the phone's tokens (the box unticked) takes nothing...
+    const gita = await addProfileWith("Gita", "8642", []);
+    expect((await board()).rows.some((r) => r.profileId === gita.me.id)).toBe(false);
+    // ...but signing in from that very seat takes that seat's games.
+    await x.client.close();
+    const again = await Client.join(base, code, "Gita", {
+      token: x.welcome.token,
+      session: gita.session,
+    });
+    const b = await boardUntil((b) => b.rows.some((r) => r.profileId === gita.me.id));
+    expect(b.rows.find((r) => r.profileId === gita.me.id)).toMatchObject({ played: 1, wins: 1 });
+    await again.client.close();
+    await o.client.close();
   });
 
   it("signing out ends the session", async () => {

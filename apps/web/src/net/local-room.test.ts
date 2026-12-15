@@ -131,7 +131,7 @@ describe("local room", () => {
     expect(second.latest().room.players).toHaveLength(1);
   });
 
-  it("a signed-in player's finished game is queued for the leaderboard; a guest's isn't", async () => {
+  it("a finished game is queued for the leaderboard; a guest's waits for a profile", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -141,7 +141,10 @@ describe("local room", () => {
     const guest = open();
     await settle();
     await qwixxToTheEnd(guest);
-    expect(savedPendingResults()).toEqual([]);
+    expect(savedPendingResults()).toEqual([
+      expect.objectContaining({ profileId: null, gameId: "qwixx", bots: 2 }),
+    ]);
+    expect(fetch).not.toHaveBeenCalled(); // nobody to send it as
     guest.room.close();
 
     localStorage.clear();

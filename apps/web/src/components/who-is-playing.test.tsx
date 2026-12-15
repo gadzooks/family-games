@@ -4,7 +4,7 @@
 import type { ProfileSummary, SignInResponse } from "@fg/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { savedMe, savedName, savedSession } from "../storage";
+import { savedMe, savedName, savedSession, saveToken } from "../storage";
 import { WhoIsPlaying } from "./who-is-playing";
 
 afterEach(() => {
@@ -90,7 +90,7 @@ describe("who's playing", () => {
     fireEvent.change(screen.getByLabelText("Type your PIN again"), { target: { value: "1234" } });
     fireEvent.click(screen.getByRole("button", { name: "Add me" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(calls).toContain('POST /api/profiles {"name":"Amma","pin":"1234"}');
+    expect(calls).toContain('POST /api/profiles {"name":"Amma","pin":"1234","guestTokens":[]}');
   });
 
   it("PINs that don't match go back to choosing one, and nothing is saved", async () => {
@@ -109,6 +109,8 @@ describe("who's playing", () => {
   });
 
   it("a guest's name is filled in, and opening on 'add' still reaches the list", async () => {
+    // Asha has a guest seat in a room: its games come along to her new profile.
+    saveToken("KQRT", "asha-seat-token");
     const calls = server([{ id: "x1", name: "Ravi", needsPin: false }]);
     const onDone = vi.fn();
     render(<WhoIsPlaying name=" Asha " adding onDone={onDone} onClose={() => {}} />);
@@ -121,7 +123,31 @@ describe("who's playing", () => {
     fireEvent.change(screen.getByLabelText("Type your PIN again"), { target: { value: "1234" } });
     fireEvent.click(screen.getByRole("button", { name: "Add me" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(calls).toContain('POST /api/profiles {"name":"Asha","pin":"1234"}');
+    expect(calls).toContain(
+      'POST /api/profiles {"name":"Asha","pin":"1234","guestTokens":["asha-seat-token"]}',
+    );
+  });
+
+  it("on a shared phone, the guest games can be left behind", async () => {
+    saveToken("KQRT", "someone-elses-seat");
+    const calls = server([]);
+    const onDone = vi.fn();
+    render(<WhoIsPlaying name="Dadi" adding onDone={onDone} onClose={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next" }).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("New 4-digit PIN"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByLabelText("Type your PIN again"), { target: { value: "1234" } });
+    const box = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Add the games I played on this phone as a guest",
+    });
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Add me" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(calls).toContain('POST /api/profiles {"name":"Dadi","pin":"1234","guestTokens":[]}');
   });
 
   it("a taken name offers to sign in as that person, or to change it", async () => {

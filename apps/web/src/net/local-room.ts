@@ -69,14 +69,15 @@ interface Ready {
 
 /**
  * Queue a finished game for the leaderboard (`fg:pending-results`) and try to send it now.
- * `finishedGame` leaves guests out, so this is only ever a signed-in person's game.
+ * A guest's waits for them to make a profile on this phone.
  */
 function queueResult(game: GameRecord): void {
-  const [me] = game.players; // one person plays here
+  // One person plays here, signed in or a guest.
+  const me = game.players[0] ?? game.guests[0];
   if (!me || !game.botLevel) return;
   addPendingResult({
     clientId: randomId(24),
-    profileId: me.profileId,
+    profileId: game.players[0]?.profileId ?? null,
     gameId: game.gameId,
     finishedAt: Date.now(),
     bots: game.bots,

@@ -15,12 +15,20 @@
 import type { LeaderboardRow, Me, OfflineResult, ProfileSummary } from "@fg/protocol";
 import type { GameRecord } from "@fg/room";
 
-/** A PIN is only ever stored hashed (SHA-256 of profile id + PIN, via Web Crypto). */
-async function hashPin(profileId: string, pin: string): Promise<string> {
-  const bytes = new TextEncoder().encode(`${profileId}:${pin}`);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+/** SHA-256 as hex, via Web Crypto. */
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+/** A PIN is only ever stored hashed (SHA-256 of profile id + PIN). */
+const hashPin = (profileId: string, pin: string) => sha256(`${profileId}:${pin}`);
+
+/** A guest's seat token is a credential too: only its hash is stored (guest_results). */
+const hashToken = (token: string) => sha256(`seat:${token}`);
+
+/** Guests' games wait this long to be claimed: a little past the phone keeping its tokens. */
+const GUEST_KEEP_MS = 31 * 24 * 60 * 60 * 1000;
 
 interface ProfileRow {
   id: string;
@@ -136,29 +144,90 @@ export async function resetPin(d: D1Database, profileId: string): Promise<boolea
   return (update?.meta.changes ?? 0) > 0;
 }
 
-/** Save a finished game: one row per signed-in person who played. */
+/**
+ * Save a finished game: one row per signed-in person who played, in `results`, and one per
+ * guest in `guest_results`, under their seat token's hash, until they make a profile. The
+ * guests go in a second batch: a deploy runs before its migrations, and a missing
+ * `guest_results` mustn't cost the signed-in players their rows.
+ */
 export async function recordGame(d: D1Database, game: GameRecord, at: number): Promise<void> {
   const insert = d.prepare(
     `INSERT INTO results
        (game_id, room_code, finished_at, profile_id, won, score, seats, bots, bot_level)
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM profiles WHERE id = ?)`,
   );
-  await d.batch(
-    game.players.map((p) =>
-      insert.bind(
+  const insertGuest = d.prepare(
+    `INSERT INTO guest_results
+       (token_hash, game_id, room_code, finished_at, won, score, seats, bots, bot_level)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const guests = await Promise.all(
+    game.guests.map(async (g) =>
+      insertGuest.bind(
+        await hashToken(g.token),
         game.gameId,
         game.roomCode,
         at,
-        p.profileId,
-        p.won ? 1 : 0,
-        p.score,
+        g.won ? 1 : 0,
+        g.score,
         game.seats,
         game.bots,
         game.botLevel,
-        p.profileId,
       ),
     ),
   );
+  if (game.players.length > 0) {
+    await d.batch(
+      game.players.map((p) =>
+        insert.bind(
+          game.gameId,
+          game.roomCode,
+          at,
+          p.profileId,
+          p.won ? 1 : 0,
+          p.score,
+          game.seats,
+          game.bots,
+          game.botLevel,
+          p.profileId,
+        ),
+      ),
+    );
+  }
+  await d.batch([
+    ...guests,
+    // Tidy up guests' games nobody came back for.
+    d.prepare("DELETE FROM guest_results WHERE finished_at < ?").bind(at - GUEST_KEEP_MS),
+  ]);
+}
+
+/**
+ * A new profile takes over the games its phone played as a guest: every guest game whose
+ * seat token the phone still holds moves from `guest_results` into `results`, all at once.
+ * Returns how many moved. (json_each turns the one JSON parameter into a list, so any
+ * number of tokens is one bound value.)
+ */
+export async function claimGuestGames(
+  d: D1Database,
+  profileId: string,
+  tokens: string[],
+): Promise<number> {
+  if (tokens.length === 0) return 0;
+  const hashes = JSON.stringify(await Promise.all(tokens.map(hashToken)));
+  const [moved] = await d.batch([
+    d
+      .prepare(
+        `INSERT INTO results
+           (game_id, room_code, finished_at, profile_id, won, score, seats, bots, bot_level)
+         SELECT game_id, room_code, finished_at, ?1, won, score, seats, bots, bot_level
+           FROM guest_results WHERE token_hash IN (SELECT value FROM json_each(?2))`,
+      )
+      .bind(profileId, hashes),
+    d
+      .prepare("DELETE FROM guest_results WHERE token_hash IN (SELECT value FROM json_each(?1))")
+      .bind(hashes),
+  ]);
+  return moved?.meta.changes ?? 0;
 }
 
 /**

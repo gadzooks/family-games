@@ -805,10 +805,13 @@ describe("signed-in profiles and finished-game records", () => {
     expect(up.room.players.map((p) => p.name)).toEqual(["Asha", "Ravi K"]);
     const prev = playUpToLast(up.room, a.id, b.id);
     const over = ok(act(prev, a.id, { type: "place", cell: 2 }, ctx));
-    expect(finishedGame(prev, over)?.players).toEqual([
-      { profileId: "pa", won: true, score: null },
-      { profileId: "pr", won: false, score: null },
-    ]);
+    expect(finishedGame(prev, over)).toMatchObject({
+      players: [
+        { profileId: "pa", won: true, score: null },
+        { profileId: "pr", won: false, score: null },
+      ],
+      guests: [],
+    });
   });
 
   it("signing in as someone already in the room keeps this seat a guest (no double record)", () => {
@@ -826,7 +829,7 @@ describe("signed-in profiles and finished-game records", () => {
     expect(out.player.profileId).toBeUndefined();
   });
 
-  it("a win records signed-in players only, once, when the game ends", () => {
+  it("a win records everyone seated, once, when the game ends; guests by seat token", () => {
     const { r, a, b } = profileGame();
     expect(finishedGame(null, r)).toBeNull();
     // Asha is X (first seat). Moves before the win aren't records; the winning one is.
@@ -841,18 +844,26 @@ describe("signed-in profiles and finished-game records", () => {
       bots: 0,
       botLevel: null,
       players: [{ profileId: "pa", won: true, score: null }],
+      guests: [{ token: b.token, won: false, score: null }],
     });
     // Anything after (a rematch from "over") isn't another record.
     expect(finishedGame(lastMove, ok(rematch(lastMove, a.id, ctx)))).toBeNull();
   });
 
-  it("guests-only games leave no record", () => {
+  it("a guests-only game is kept for the guests, so a profile made later can claim it", () => {
     const { room, ids } = roomWith(["Asha", "Ravi"]);
     const r = ok(start(room, ids[0] as string, "tictactoe", ctx));
     const prev = playUpToLast(r, ids[0] as string, ids[1] as string);
     const over = ok(act(prev, ids[0] as string, { type: "place", cell: 2 }, ctx));
     expect(over.status).toBe("over");
-    expect(finishedGame(prev, over)).toBeNull();
+    const tokens = over.players.map((p) => p.token);
+    expect(finishedGame(prev, over)).toMatchObject({
+      players: [],
+      guests: [
+        { token: tokens[0], won: true },
+        { token: tokens[1], won: false },
+      ],
+    });
   });
 
   it("counts computers at the table and their level, without recording them", () => {

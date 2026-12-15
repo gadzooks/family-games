@@ -3,14 +3,14 @@
 // dropped. (The server's side is in apps/server/e2e/accounts.e2e.test.ts.)
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { addPendingResult, type PendingResult, savedPendingResults, saveSignIn } from "../storage";
-import { uploadResults } from "./accounts";
+import { createProfile, uploadResults } from "./accounts";
 
 afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
 });
 
-const game = (clientId: string, profileId = "p-asha"): PendingResult => ({
+const game = (clientId: string, profileId: string | null = "p-asha"): PendingResult => ({
   clientId,
   profileId,
   gameId: "qwixx",
@@ -72,6 +72,33 @@ describe("uploading offline results", () => {
     await uploadResults();
     expect(fetch).not.toHaveBeenCalled();
     expect(ids()).toEqual(["ravi's"]);
+  });
+
+  it("a new profile takes the guest games played on this phone, and sends them as its own", async () => {
+    addPendingResult(game("guest-game", null));
+    addPendingResult(game("ravi's", "p-ravi"));
+    const fetch = vi.fn(async (path: string, _init?: RequestInit) =>
+      path === "/api/profiles"
+        ? Response.json(
+            { session: "s9", me: { id: "p-new", name: "Kiran", hidden: false, isAdmin: false } },
+            { status: 201 },
+          )
+        : new Response(null, { status: 204 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await createProfile("Kiran", "2468");
+    await uploadResults();
+    const sent = fetch.mock.calls.filter(([path]) => path === "/api/results");
+    expect(sent.map(([, init]) => JSON.parse(String(init?.body)).clientId)).toEqual(["guest-game"]);
+    expect(ids()).toEqual(["ravi's"]);
+  });
+
+  it("guests' games have their own limit, so they never push out a signed-in person's", () => {
+    addPendingResult(game("asha's"));
+    for (let i = 0; i < 60; i++) addPendingResult(game(`guest-${i}`, null));
+    expect(ids()).toHaveLength(21);
+    expect(ids()[0]).toBe("asha's");
+    expect(ids().at(-1)).toBe("guest-59");
   });
 
   it("a call while one is sending goes round again, so a game queued meanwhile goes too", async () => {
