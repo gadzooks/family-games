@@ -1,5 +1,4 @@
 import { DurableObject } from "cloudflare:workers";
-import { getGame } from "@fg/games";
 import {
   clientMessageSchema,
   MAX_MESSAGE_BYTES,
@@ -7,15 +6,13 @@ import {
   PONG,
   type ServerMessage,
 } from "@fg/protocol";
-import { profileForSession, recordGame } from "./accounts";
-import { newIdentity, serverCtx } from "./ids";
 import {
   botStep,
+  botWaitMs,
   canHurry,
   chat,
   createRoom,
-  dueBots,
-  fastPace,
+  FAST_PACE,
   finishedGame,
   handle,
   isError,
@@ -26,14 +23,12 @@ import {
   type SavedRoom,
   setConnected,
   stateFor,
-} from "./room";
+} from "@fg/room";
+import { profileForSession, recordGame } from "./accounts";
+import { newIdentity, serverCtx } from "./ids";
 
 /** A room with nobody connected for this long is deleted (and its code can be reused). */
 const ROOM_IDLE_MS = 24 * 60 * 60 * 1000;
-/** How long a computer player "thinks" before moving, so humans can follow along. */
-const BOT_THINK_MS = { min: 900, max: 1800 };
-/** With "fast computers" on for everyone seated, bots wait this fraction of the usual time. */
-const FAST_PACE = 0.25;
 /**
  * Optional override for FAST_PACE, read from the Worker's environment (`env.BOT_PACE`).
  * Worker "vars" are plain strings handed to the Worker at startup; the dev script sets
@@ -272,7 +267,7 @@ export class GameRoom extends DurableObject<RoomEnv> {
       try {
         const out = botStep(this.room, serverCtx());
         if (out && !isError(out)) await this.commit(out.room);
-        else await this.scheduleBots(this.botWaitMs(this.room));
+        else await this.scheduleBots(botWaitMs(this.room, null, Math.random, fastScale(this.env)));
         // No computer is due after all (e.g. the room was sent back to the lobby on load):
         // the alarm that just fired was the only one, so set the idle cleanup again.
         if (this.botDueAt === null) await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS);
@@ -313,7 +308,7 @@ export class GameRoom extends DurableObject<RoomEnv> {
       const { playerId } = ws.deserializeAttachment() as Attachment;
       return playerId ? [{ ws, msg: stateFor(room, playerId) }] : [];
     });
-    const botWait = this.botWaitMs(room, prev);
+    const botWait = botWaitMs(room, prev, Math.random, fastScale(this.env));
     const record = finishedGame(prev, room);
 
     await this.save(room);
@@ -372,20 +367,6 @@ export class GameRoom extends DurableObject<RoomEnv> {
     await this.ctx.storage.setAlarm(due);
   }
 
-  /**
-   * How long until the next computer should move after `prev → room`, or null if no
-   * computer is due. Runs game code (activePlayers, botPauseMs), so commit() calls it
-   * before saving.
-   */
-  private botWaitMs(room: RoomState, prev?: RoomState | null): number | null {
-    if (dueBots(room).length === 0) return null;
-    const think = BOT_THINK_MS.min + Math.random() * (BOT_THINK_MS.max - BOT_THINK_MS.min);
-    const pause = gamePause(prev, room);
-    // Everyone at the table asked for fast computers: a fraction of the usual wait.
-    const scale = fastPace(room) ? fastScale(this.env) : 1;
-    return (think + pause) * scale;
-  }
-
   private async setBotDue(at: number | null): Promise<void> {
     this.botDueAt = at;
     if (at === null) await this.ctx.storage.delete("botDueAt");
@@ -405,14 +386,6 @@ export class GameRoom extends DurableObject<RoomEnv> {
     // While a bot move is pending the alarm belongs to it; the idle alarm is set again after.
     if (this.botDueAt === null) await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_MS);
   }
-}
-
-/** The game's own pacing hint (GameDefinition.botPauseMs) for the change prev → next. */
-function gamePause(prev: RoomState | null | undefined, next: RoomState): number {
-  const a = prev?.game;
-  const b = next.game;
-  if (!a || !b || a.id !== b.id) return 0;
-  return getGame(b.id)?.botPauseMs?.(a.state, b.state) ?? 0;
 }
 
 function send(ws: WebSocket, msg: ServerMessage): void {

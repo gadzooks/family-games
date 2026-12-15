@@ -32,8 +32,8 @@ Test strategy (what each kind of test owns, browser-test rules): **`docs/TESTING
 ## Architecture rules (important)
 
 1. **Game rules are pure.** `packages/games/*` must not import anything from Cloudflare, React, the DOM, or Node. No `Math.random`, no `Date.now` — randomness and time come in via the `ctx` argument.
-2. **Server is authoritative.** Clients send *intents* (actions); the server validates with the game definition and broadcasts the resulting state. Clients never compute dice or decide legality on their own (they may use `validate()` only to grey out UI).
-3. **The room layer is game-agnostic.** `apps/server` must not import a specific game except through the game registry (`packages/games/registry.ts`).
+2. **Server is authoritative.** Clients send *intents* (actions); the server validates with the game definition and broadcasts the resulting state. Clients never compute dice or decide legality on their own (they may use `validate()` only to grey out UI). The one exception is solo play with no network, where the phone runs `@fg/room` itself (`apps/web/src/net/local-room.ts`): in a game against computers only the player could be cheated.
+3. **The room layer is game-agnostic.** `packages/room` (the pure room logic) and `apps/server` must not import a specific game except through the game registry (`packages/games/registry.ts`).
 4. **Full-state sync.** Server sends the full per-player view plus a monotonically increasing `seq` on every change. No diffs. The client keeps only snapshots newer than the one it holds.
 5. All inbound messages are parsed with the Zod schemas in `packages/protocol`. Reject anything that fails.
 

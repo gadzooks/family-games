@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHEET_PLAY_MS } from "../components/play-sheet";
 import { shownGames } from "../games/registry";
-import { markRulesSeen, saveName, saveSignIn } from "../storage";
+import { markRulesSeen, saveName } from "../storage";
 import { useRoom } from "../store/room";
 import { Table } from "../test/render-game";
 import Room from "./room";
@@ -46,7 +46,10 @@ function roomState(players: PublicPlayer[], extra: Partial<StateMessage> = {}): 
 }
 
 /** Show the room as `me` sees `state`; `intent` is what the home page passed along. */
-async function showRoom(state: StateMessage, opts: { me?: string; intent?: unknown } = {}) {
+async function showRoom(
+  state: StateMessage,
+  opts: { me?: string; intent?: unknown; code?: string } = {},
+) {
   useRoom.setState({ state, me: opts.me ?? "p1" });
   // The room first checks that it exists (a fetch), then shows itself. Let that fetch settle
   // inside act(): resolved outside it, React commits the DOM but runs the effects (store
@@ -54,7 +57,9 @@ async function showRoom(state: StateMessage, opts: { me?: string; intent?: unkno
   await act(async () => {
     render(
       <StrictMode>
-        <MemoryRouter initialEntries={[{ pathname: "/room/ABCD", state: opts.intent }]}>
+        <MemoryRouter
+          initialEntries={[{ pathname: `/room/${opts.code ?? "ABCD"}`, state: opts.intent }]}
+        >
           <Routes>
             <Route path="/room/:code" element={<Room />} />
           </Routes>
@@ -203,7 +208,7 @@ describe("save my scores", () => {
       }),
     );
     await showRoom(
-      roomState([you, bot(1)], { room: { ...roomState([]).room, status: "playing" } }),
+      roomState([you, bot(1)], { room: { ...roomState([you, bot(1)]).room, status: "playing" } }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Save my scores" }));
     const sheet = screen.getByRole("dialog", { name: "Who's playing?" });
@@ -226,32 +231,34 @@ describe("save my scores", () => {
       fireEvent.click(within(sheet).getByRole("button", { name: "Add me" }));
     });
     expect(rejoin).toHaveBeenCalledOnce();
+    // Once the server's snapshot says this seat is signed in, the offer goes.
+    await setRoom(
+      roomState([], {
+        room: { ...roomState([{ ...you, signedIn: true }, bot(1)]).room, status: "playing" },
+      }),
+    );
     expect(screen.queryByRole("button", { name: "Save my scores" })).toBeNull();
   });
 
-  it("isn't offered to someone signed in, unless the server has forgotten them", async () => {
-    saveSignIn("s1", { id: "x1", name: "Asha" });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (path: string) =>
-        path === "/api/me"
-          ? Response.json({ id: "x1", name: "Asha", hidden: false, isAdmin: false })
-          : { ok: true },
-      ),
-    );
-    await showRoom(roomState([you]));
+  it("isn't offered when the server says this seat is signed in, or in the phone's own room", async () => {
+    await showRoom(roomState([{ ...you, signedIn: true }]));
     expect(screen.queryByRole("button", { name: "Save my scores" })).toBeNull();
     cleanup();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (path: string) =>
-        path === "/api/me"
-          ? Response.json({ error: "Not signed in" }, { status: 401 })
-          : { ok: true },
-      ),
-    );
-    await showRoom(roomState([you]));
-    expect(await screen.findByRole("button", { name: "Save my scores" })).toBeTruthy();
+    await showRoom(roomState([you]), { code: "SOLO" });
+    expect(screen.queryByRole("button", { name: "Save my scores" })).toBeNull();
+  });
+});
+
+describe("the solo room on this phone", () => {
+  it("has no code to share and no chat, and doesn't ask the server if it exists", async () => {
+    const connect = vi.fn();
+    useRoom.setState({ connect });
+    await showRoom(roomState([you, bot(1)]), { code: "SOLO" });
+    expect(connect).toHaveBeenCalledWith("SOLO", "Asha", false);
+    expect(screen.getByText("On this phone")).toBeTruthy();
+    expect(screen.queryByText("Share")).toBeNull();
+    expect(screen.queryByRole("button", { name: /chat/i })).toBeNull();
+    expect(vi.mocked(fetch)).not.toHaveBeenCalledWith("/api/rooms/SOLO");
   });
 });
 

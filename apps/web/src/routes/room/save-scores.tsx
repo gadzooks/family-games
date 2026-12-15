@@ -2,21 +2,18 @@
 // even mid-game. The phone then reconnects, and the server turns the same seat into the
 // signed-in player, so the game being played counts too.
 
-import { useEffect, useState } from "react";
+import type { StateMessage } from "@fg/protocol";
+import { useState } from "react";
 import { WhoIsPlaying } from "../../components/who-is-playing";
-import { fetchMe } from "../../net/accounts";
-import { savedMe } from "../../storage";
 import { useRoom } from "../../store/room";
 
-export function SaveScores({ name }: { name: string }) {
+export function SaveScores({ state, me, name }: { state: StateMessage; me: string; name: string }) {
   const rejoin = useRoom((s) => s.rejoin);
-  const [signedIn, setSignedIn] = useState(() => savedMe() !== null);
   const [open, setOpen] = useState(false);
-  // The sign-in kept on this phone may be gone on the server (an admin PIN reset): check.
-  useEffect(() => {
-    if (savedMe()) fetchMe().then((me) => setSignedIn(me !== null));
-  }, []);
-  if (signedIn) return null;
+  // The server says whether this seat counts (`signedIn`), not the phone's own record of a
+  // sign-in, which can be stale (an admin PIN reset) or not take (already seated elsewhere).
+  const mine = [...state.room.players, ...state.room.spectators].find((p) => p.id === me);
+  if (!mine || mine.signedIn) return null;
   return (
     <div className="-mt-4 text-sm text-ink/50">
       Playing as a guest.{" "}
@@ -34,7 +31,6 @@ export function SaveScores({ name }: { name: string }) {
           onClose={() => setOpen(false)}
           onDone={() => {
             setOpen(false);
-            setSignedIn(true);
             rejoin();
           }}
         />

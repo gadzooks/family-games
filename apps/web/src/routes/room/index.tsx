@@ -17,6 +17,7 @@ import { Button, inputClass } from "../../components/ui";
 import { gameUi, startOptions } from "../../games/registry";
 import { ignoreKey } from "../../hooks/use-game-keys";
 import { useTurnCue } from "../../hooks/use-turn-cue";
+import { LOCAL_ROOM } from "../../net/local-room";
 import { readPlayIntent, soloSeats } from "../../play-intent";
 import { hasSeenRules, markRulesSeen, savedName, saveLastRoom, saveName } from "../../storage";
 import { useRoom } from "../../store/room";
@@ -30,7 +31,10 @@ import { Centered } from "./shared";
 type Exists = "checking" | "yes" | "no";
 
 export default function Room() {
-  const code = parseRoomCode(useParams().code ?? "");
+  const raw = useParams().code ?? "";
+  // The solo room kept on this phone (no server) has a code no server room can have.
+  const local = raw === LOCAL_ROOM;
+  const code = local ? LOCAL_ROOM : parseRoomCode(raw);
   const [name, setName] = useState(savedName);
   // `/room/CODE?watch` (or "Just watch" on the name screen) joins as a spectator.
   const [params] = useSearchParams();
@@ -39,10 +43,11 @@ export default function Room() {
 
   useEffect(() => {
     if (!code) return;
+    if (local) return setExists("yes");
     fetch(`/api/rooms/${code}`)
       .then((r) => setExists(r.ok ? "yes" : "no"))
       .catch(() => setExists("yes")); // offline? let the socket keep retrying
-  }, [code]);
+  }, [code, local]);
 
   if (!code || exists === "no") return <NotFound />;
   if (!name) {
@@ -159,7 +164,8 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
         onShortcuts={() => setShortcuts(true)}
         solo={state && me ? <SoloMenu state={state} me={me} /> : null}
       />
-      {me && <SaveScores name={name} />}
+      {/* The room on this phone keeps no scores (yet), so it doesn't offer to save them. */}
+      {state && me && code !== LOCAL_ROOM && <SaveScores state={state} me={me} name={name} />}
       {!state || !me ? (
         <Centered>Joining…</Centered>
       ) : (
@@ -175,7 +181,7 @@ function Connected({ code, name, spectate }: { code: string; name: string; spect
           )}
         </>
       )}
-      {state && me && (
+      {state && me && code !== LOCAL_ROOM && (
         <ChatPanel players={[...state.room.players, ...state.room.spectators]} me={me} />
       )}
       {state && me && (

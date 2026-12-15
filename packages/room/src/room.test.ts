@@ -781,6 +781,8 @@ describe("signed-in profiles and finished-game records", () => {
     const { r, a } = profileGame();
     expect(r.players.find((p) => p.id === a.id)?.profileId).toBe("pa");
     expect(JSON.stringify(stateFor(r, a.id))).not.toContain("pa");
+    // Only that they're signed in, so a guest's screen can offer "Save my scores".
+    expect(stateFor(r, a.id).room.players.map((p) => p.signedIn)).toEqual([true, undefined]);
   });
 
   it("the same profile on another phone takes back its own seat, even mid-game", () => {

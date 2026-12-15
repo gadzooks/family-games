@@ -110,6 +110,8 @@ const KEYS = {
   showScale: entry("fg:show-scale", num),
   quickPlay: entry("fg:quick-play", flag),
   options: (gameId: string) => entry(`fg:options:${gameId}`, json<Record<string, boolean>>()),
+  /** The solo room played on this phone (net/local-room.ts): a whole saved RoomState. */
+  localRoom: entry("fg:local-room", json<unknown>()),
 } as const;
 
 /** Under automated browsers (tests) some waits default to near zero. */
@@ -168,6 +170,11 @@ export function saveToken(code: string, token: string, now = Date.now()): void {
 
 /** The room this device was last in, so home can offer a way back (seat token kept). */
 export const savedLastRoom = () => KEYS.lastRoom.get();
+/** The solo game kept on this phone (played without the server), as last saved. */
+export const savedLocalRoom = () => KEYS.localRoom.get();
+export const saveLocalRoom = (room: unknown) => KEYS.localRoom.set(room);
+/** Start the next solo game on this phone afresh. */
+export const forgetLocalRoom = () => KEYS.localRoom.remove();
 /** The game that room was on, so the way back can say "Back to Qwixx". */
 export const savedLastGame = () => KEYS.lastGame.get();
 export function saveLastRoom(code: string, gameId?: string): void {
@@ -178,7 +185,8 @@ export function saveLastRoom(code: string, gameId?: string): void {
 
 /** "Reset" on the home page: sign out, forget the name, the last room and every seat token. */
 export function forgetEverything(): void {
-  for (const e of [KEYS.name, KEYS.session, KEYS.me, KEYS.lastRoom, KEYS.lastGame]) e.remove();
+  for (const e of [KEYS.name, KEYS.session, KEYS.me, KEYS.lastRoom, KEYS.lastGame, KEYS.localRoom])
+    e.remove();
   for (const key of allKeys()) {
     if (key.startsWith(TOKEN_PREFIX)) KEYS.token(key.slice(TOKEN_PREFIX.length)).remove();
   }

@@ -44,6 +44,8 @@ export function WhoIsPlaying({
 }) {
   const ref = useModal();
   const [profiles, setProfiles] = useState<ProfileSummary[] | null>(null);
+  /** The list couldn't be loaded: adding yourself still works (the server checks names). */
+  const [listFailed, setListFailed] = useState(false);
   const [step, setStep] = useState<Step>(adding ? { kind: "add" } : { kind: "list" });
   const [name, setName] = useState(guestName.trim());
   const [pin, setPin] = useState("");
@@ -57,7 +59,10 @@ export function WhoIsPlaying({
         // Nobody yet: go straight to adding the first person.
         if (list.length === 0) setStep({ kind: "add" });
       })
-      .catch(() => setError("Couldn't load the family. Check your connection."));
+      .catch(() => {
+        setListFailed(true);
+        setError("Couldn't load the family. Check your connection.");
+      });
   }, []);
 
   /** The profile in `list` that already has the typed name, if any. */
@@ -218,7 +223,10 @@ export function WhoIsPlaying({
             <Button
               type="submit"
               // On the name step, wait for the family list: a taken name is caught there.
-              disabled={busy || (step.kind === "add" && (!!step.taken || profiles === null))}
+              disabled={
+                busy ||
+                (step.kind === "add" && (!!step.taken || (profiles === null && !listFailed)))
+              }
             >
               {busy
                 ? "…"

@@ -13,7 +13,7 @@
 // each other by accident, nothing more.
 
 import type { LeaderboardRow, Me, ProfileSummary } from "@fg/protocol";
-import type { GameRecord } from "./room";
+import type { GameRecord } from "@fg/room";
 
 /** A PIN is only ever stored hashed (SHA-256 of profile id + PIN, via Web Crypto). */
 async function hashPin(profileId: string, pin: string): Promise<string> {

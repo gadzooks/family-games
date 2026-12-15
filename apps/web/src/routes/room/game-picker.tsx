@@ -9,6 +9,7 @@ import { Choice, LevelPicker, PlaySheet } from "../../components/play-sheet";
 import { Button } from "../../components/ui";
 import { GameArt, useLivelyArt } from "../../games/art";
 import { gameUi, shownGames, startOptions } from "../../games/registry";
+import { LOCAL_ROOM } from "../../net/local-room";
 import { playNowSeats, readPlayIntent } from "../../play-intent";
 import { countFits, countLabel } from "../../player-counts";
 import { saveBotLevel, savedBotLevel, saveOptions } from "../../storage";
@@ -250,13 +251,15 @@ function RoomSheet({
             disabled={!online || seats === null}
             onClick={() => (computers > 0 ? setAskLevel(true) : onPlayNow())}
           />
-          <Choice
-            title="Wait for family"
-            note={`Share the code ${state.room.code}; start when they're here`}
-            seats={[...table, ...Array<string>(waiting).fill("")]}
-            disabled={false}
-            onClick={onClose}
-          />
+          {state.room.code !== LOCAL_ROOM && (
+            <Choice
+              title="Wait for family"
+              note={`Share the code ${state.room.code}; start when they're here`}
+              seats={[...table, ...Array<string>(waiting).fill("")]}
+              disabled={false}
+              onClick={onClose}
+            />
+          )}
         </>
       )}
       {seats === null && why && !askLevel && <p className="text-sm text-ink/60">{why}</p>}
@@ -360,10 +363,14 @@ export function Lobby({
 }) {
   return (
     <section className="flex flex-col gap-6">
-      <p className="text-center text-ink/60">
-        Share the code <strong className="font-mono text-ink">{state.room.code}</strong> so others
-        can join.
-      </p>
+      {state.room.code === LOCAL_ROOM ? (
+        <p className="text-center text-ink/60">Playing on this phone, with computers.</p>
+      ) : (
+        <p className="text-center text-ink/60">
+          Share the code <strong className="font-mono text-ink">{state.room.code}</strong> so others
+          can join.
+        </p>
+      )}
       <GamePicker state={state} me={me} label="Start game" />
       <div className="flex flex-col items-center gap-2">
         <span className="text-sm font-semibold uppercase tracking-wide text-ink/50">

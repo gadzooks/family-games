@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { SettingsDialog } from "../../components/settings-dialog";
+import { LOCAL_ROOM } from "../../net/local-room";
 import { useRoom } from "../../store/room";
 
 export function RoomHeader({
@@ -89,19 +90,28 @@ export function RoomHeader({
             ?
           </button>
         )}
-        <button
-          type="button"
-          onClick={share}
-          className="flex items-center gap-2 rounded-full bg-white px-4 py-1.5 ring-2 ring-ink/10"
-          title="Share room link"
-        >
-          <span
-            className={`size-2.5 rounded-full ${conn === "open" ? "bg-leaf" : "animate-pulse bg-sun"}`}
-            title={conn}
-          />
-          <span className="font-mono text-lg font-bold tracking-[0.25em]">{code}</span>
-          <span className="text-xs font-semibold text-ink/50">{copied ? "Copied!" : "Share"}</span>
-        </button>
+        {code === LOCAL_ROOM ? (
+          // Played on this phone only: no code to share.
+          <span className="rounded-full bg-white px-4 py-1.5 text-sm font-semibold text-ink/60 ring-2 ring-ink/10">
+            On this phone
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={share}
+            className="flex items-center gap-2 rounded-full bg-white px-4 py-1.5 ring-2 ring-ink/10"
+            title="Share room link"
+          >
+            <span
+              className={`size-2.5 rounded-full ${conn === "open" ? "bg-leaf" : "animate-pulse bg-sun"}`}
+              title={conn}
+            />
+            <span className="font-mono text-lg font-bold tracking-[0.25em]">{code}</span>
+            <span className="text-xs font-semibold text-ink/50">
+              {copied ? "Copied!" : "Share"}
+            </span>
+          </button>
+        )}
       </div>
     </header>
   );

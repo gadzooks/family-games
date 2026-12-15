@@ -9,10 +9,12 @@ import { WhoIsPlaying } from "../components/who-is-playing";
 import { GameArt, useLivelyArt } from "../games/art";
 import { shownGames } from "../games/registry";
 import { fetchMe, signOut } from "../net/accounts";
+import { LOCAL_ROOM } from "../net/local-room";
 import { type PlayIntent, soloSeats } from "../play-intent";
 import { countLabel } from "../player-counts";
 import {
   forgetEverything,
+  forgetLocalRoom,
   saveBotLevel,
   savedBotLevel,
   savedLastGame,
@@ -57,8 +59,16 @@ export default function Home() {
     });
   }, []);
 
+  /** Solo play with no network: the room runs on this phone (net/local-room.ts). */
+  function playHere(intent: PlayIntent) {
+    saveName(trimmed);
+    forgetLocalRoom(); // a new game, not the one kept from last time
+    navigate(`/room/${LOCAL_ROOM}`, { state: intent });
+  }
+
   async function create(intent?: PlayIntent) {
     if (!trimmed) return setError("Enter your name first");
+    if (intent?.solo && !navigator.onLine) return playHere(intent);
     setBusy(true);
     setError(null);
     try {
@@ -68,8 +78,10 @@ export default function Home() {
       saveName(trimmed);
       navigate(`/room/${code}`, { state: intent });
     } catch {
-      setError("Couldn't create a room. Check your connection and try again.");
       setBusy(false);
+      // The server can't be reached: computers can still play on this phone.
+      if (intent?.solo) return playHere(intent);
+      setError("Couldn't create a room. Check your connection and try again.");
     }
   }
 

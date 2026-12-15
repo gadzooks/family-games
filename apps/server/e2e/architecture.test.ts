@@ -4,7 +4,7 @@
 //
 // 1. packages/* are pure: no Cloudflare, React, Node or HTTP imports, and no ambient
 //    randomness or time (they come in through `ctx`).
-// 2. The room layer reaches games only through the registry (@fg/games).
+// 2. The room layer (apps/server, @fg/room) reaches games only through the registry (@fg/games).
 // 3. The registry, @fg/games' dependencies and the folders under packages/games agree.
 // 4. Habits from the M36–M41 review: no source file grows past a size limit, only
 //    storage.ts touches localStorage, and boards get quick play from their props.
@@ -53,6 +53,7 @@ const pureFiles = [
   ...sourceFiles(join(ROOT, "packages/engine/src")),
   ...sourceFiles(join(ROOT, "packages/cards/src")),
   ...sourceFiles(join(ROOT, "packages/protocol/src")),
+  ...sourceFiles(join(ROOT, "packages/room/src")),
   join(GAMES_DIR, "registry.ts"),
   ...gameDirs.flatMap((dir) => sourceFiles(join(GAMES_DIR, dir, "src"))),
 ];
@@ -82,8 +83,11 @@ describe("packages/* stay pure (CLAUDE.md rule 1)", () => {
 });
 
 describe("the room layer is game-agnostic (CLAUDE.md rule 3)", () => {
-  it("apps/server imports games only through @fg/games", () => {
-    const serverFiles = sourceFiles(join(ROOT, "apps/server/src"));
+  it("apps/server and @fg/room import games only through @fg/games", () => {
+    const serverFiles = [
+      ...sourceFiles(join(ROOT, "apps/server/src")),
+      ...sourceFiles(join(ROOT, "packages/room/src")),
+    ];
     expect(serverFiles.length).toBeGreaterThan(0);
     expect(violations(serverFiles, /["']@fg\/game-[^"']*["']/)).toEqual([]);
   });

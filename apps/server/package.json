@@ -14,8 +14,8 @@
   },
   "dependencies": {
     "@fg/engine": "workspace:*",
-    "@fg/games": "workspace:*",
     "@fg/protocol": "workspace:*",
+    "@fg/room": "workspace:*",
     "hono": "^4.13.23"
   },
   "devDependencies": {

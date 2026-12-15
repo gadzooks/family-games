@@ -316,10 +316,6 @@ A milestone is a short description and an *Accept:* line, and usually takes one 
 
 ### Open
 
-#### M43 — Solo play on the phone
-The pure room logic moves from `apps/server/src/room.ts` to a new `packages/room` (`@fg/room`), with the computers' pacing shared by the Durable Object and the phone. A local room runs the same functions in the browser (computers on timers, saved in localStorage, resumed after a reload). Solo play uses it when the phone is offline; online solo play is unchanged.
-*Accept:* with the network off, Solo play starts and finishes a game against computers; a reload mid-game resumes it; unit tests for the local room.
-
 #### M44 — The app opens with no internet
 A hand-written service worker caches the app shell and assets (never `/api`). Offline, the home page says so and offers only solo play. The manifest gets PNG icons for "Add to Home Screen".
 *Accept:* after one online visit, the app opens and plays solo in airplane mode; component test for the offline home page.

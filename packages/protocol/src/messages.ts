@@ -149,6 +149,11 @@ export interface PublicPlayer {
   connected: boolean;
   /** A computer player (always connected, never host). */
   bot?: true;
+  /**
+   * Playing as a family profile, so their finished games count. Which profile is never
+   * sent; this only lets a guest's own screen offer "Save my scores".
+   */
+  signedIn?: true;
 }
 
 export interface PublicRoom {

@@ -146,7 +146,7 @@ describe("who's playing", () => {
     let family: ProfileSummary[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (path: string, init: RequestInit = {}) => {
+      vi.fn(async (_path: string, init: RequestInit = {}) => {
         if (!init.method) return Response.json(family);
         family = [{ id: "x1", name: "Asha", needsPin: false }];
         return Response.json({ error: "There's already a Asha" }, { status: 409 });
