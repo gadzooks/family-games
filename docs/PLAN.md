@@ -316,10 +316,6 @@ A milestone is a short description and an *Accept:* line, and usually takes one 
 
 ### Open
 
-#### M44 — The app opens with no internet
-A hand-written service worker caches the app shell and assets (never `/api`). Offline, the home page says so and offers only solo play. The manifest gets PNG icons for "Add to Home Screen".
-*Accept:* after one online visit, the app opens and plays solo in airplane mode; component test for the offline home page.
-
 #### M45 — Offline results reach the leaderboard
 A signed-in player's finished offline game is queued on the phone and uploaded to `POST /api/results` when back online, once (a client id, unique in D1). The server accepts only one person (the session's own profile) against at least one computer.
 *Accept:* WebSocket-free e2e tests for upload, duplicate upload and refusals; unit test for the queue.
