@@ -167,6 +167,46 @@ describe("family profiles", () => {
     await o.client.close();
   });
 
+  it("a solo game played offline is uploaded once, as the session's own", async () => {
+    const result = {
+      clientId: "phone-game-0001",
+      gameId: "qwixx",
+      finishedAt: Date.now() - 60_000,
+      bots: 2,
+      botLevel: "easy",
+      won: true,
+      score: 41,
+    };
+    const vsComputers = "?game=qwixx&vs=computers";
+    expect((await post("/api/results", result)).status).toBe(401);
+    expect((await post("/api/results", result, admin.session)).status).toBe(204);
+    // Sent again (the phone never heard back): nothing new.
+    expect((await post("/api/results", result, admin.session)).status).toBe(204);
+    expect((await board(admin.session, vsComputers)).rows).toEqual([
+      { profileId: admin.me.id, name: "Amma", played: 1, wins: 1 },
+    ]);
+    for (const refused of [
+      { gameId: "chess" }, // not a game here
+      { gameId: "tictactoe", bots: 1 }, // no computers for it
+      { bots: 5 }, // Qwixx seats at most five
+      { bots: 0 }, // offline means against computers
+      { finishedAt: Date.now() - 400 * 86_400_000 }, // over a year ago
+      { botLevel: "genius" },
+    ]) {
+      const res = await post(
+        "/api/results",
+        { ...result, clientId: "phone-game-0002", ...refused },
+        admin.session,
+      );
+      expect(res.status, JSON.stringify(refused)).toBe(400);
+    }
+    expect((await board(admin.session, vsComputers)).rows[0]?.played).toBe(1);
+    // A phone whose clock runs fast still counts (as ending now).
+    const fast = { ...result, clientId: "phone-game-0003", finishedAt: Date.now() + 3_600_000 };
+    expect((await post("/api/results", fast, admin.session)).status).toBe(204);
+    expect((await board(admin.session, vsComputers)).rows[0]?.played).toBe(2);
+  });
+
   it("signing out ends the session", async () => {
     expect(
       (await api("/api/me/session", { method: "DELETE", session: admin.session })).status,

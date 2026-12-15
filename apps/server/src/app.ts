@@ -1,3 +1,4 @@
+import { getGame } from "@fg/games";
 import {
   type CreateRoomResponse,
   createProfileSchema,
@@ -5,6 +6,8 @@ import {
   type LeaderboardResponse,
   leaderboardQuerySchema,
   type Me,
+  type OfflineResult,
+  offlineResultSchema,
   type ProfileSummary,
   parseRoomCode,
   type SignInResponse,
@@ -17,6 +20,7 @@ import {
   leaderboard,
   listProfiles,
   profileForSession,
+  recordOfflineResult,
   resetPin,
   setHidden,
   signIn,
@@ -133,6 +137,47 @@ app.patch("/api/me", async (c) => {
 app.delete("/api/me/session", async (c) => {
   const token = session(c);
   if (token) await signOut(c.env.DB, token);
+  return c.body(null, 204);
+});
+
+/** An offline game older than this doesn't count (the phone keeps at most 50 anyway). */
+const OFFLINE_MAX_AGE_MS = 365 * 24 * 60 * 60_000;
+
+/**
+ * Why an offline result can't be saved, or null if it can: a game this server runs with
+ * computers, at a table size it allows, that ended within the last year. Anything more is
+ * taken on trust: the phone ran the game itself (docs/DECISIONS.md, M45).
+ */
+function refuseOffline(r: OfflineResult, now: number): string | null {
+  const def = getGame(r.gameId);
+  if (!def?.bot) return "No such game against computers";
+  const seats = r.bots + 1;
+  const sizes = def.playerCounts ?? [];
+  if (
+    seats < def.minPlayers ||
+    seats > def.maxPlayers ||
+    (sizes.length && !sizes.includes(seats))
+  ) {
+    return "That game can't be played with that many";
+  }
+  if (r.finishedAt < now - OFFLINE_MAX_AGE_MS) return "That game is too old to count";
+  return null;
+}
+
+/** A solo game played on a phone with no network, sent once it's back (M45). */
+app.post("/api/results", async (c) => {
+  const who = await me(c);
+  if (!who) return c.json({ error: "Not signed in" }, 401);
+  const req = await body(c, offlineResultSchema);
+  if (!req) return c.json({ error: "Bad request" }, 400);
+  const now = Date.now();
+  const refused = refuseOffline(req, now);
+  if (refused) return c.json({ error: refused }, 400);
+  // A phone's clock can run fast: a game can't have ended after now.
+  await recordOfflineResult(c.env.DB, who.id, {
+    ...req,
+    finishedAt: Math.min(req.finishedAt, now),
+  });
   return c.body(null, 204);
 });
 

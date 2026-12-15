@@ -316,9 +316,7 @@ A milestone is a short description and an *Accept:* line, and usually takes one 
 
 ### Open
 
-#### M45 — Offline results reach the leaderboard
-A signed-in player's finished offline game is queued on the phone and uploaded to `POST /api/results` when back online, once (a client id, unique in D1). The server accepts only one person (the session's own profile) against at least one computer.
-*Accept:* WebSocket-free e2e tests for upload, duplicate upload and refusals; unit test for the queue.
+None.
 
 ### Later
 

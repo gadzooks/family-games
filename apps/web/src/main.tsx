@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
+import { uploadResults } from "./net/accounts";
 import "./index.css";
 
 const root = document.getElementById("root");
@@ -18,3 +19,8 @@ createRoot(root).render(
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
+
+// Solo games finished on this phone with no network go to the leaderboard: now, and
+// whenever the network comes back (net/local-room.ts queues them).
+void uploadResults();
+window.addEventListener("online", () => void uploadResults());

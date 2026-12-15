@@ -10,6 +10,8 @@ import {
   botWaitMs,
   canHurry,
   createRoom,
+  finishedGame,
+  type GameRecord,
   handle,
   isError,
   join,
@@ -19,7 +21,14 @@ import {
   type SavedRoom,
   stateFor,
 } from "@fg/room";
-import { forgetLocalRoom, savedLocalRoom, savedMe, saveLocalRoom } from "../storage";
+import {
+  addPendingResult,
+  forgetLocalRoom,
+  savedLocalRoom,
+  savedMe,
+  saveLocalRoom,
+} from "../storage";
+import { uploadResults } from "./accounts";
 import type { SocketHandlers } from "./socket";
 
 /**
@@ -48,10 +57,34 @@ function load(): RoomState {
   return createRoom(LOCAL_ROOM, Date.now());
 }
 
-/** A room that's safe to keep: its snapshot and the computers' wait, already worked out. */
+/**
+ * A room that's safe to keep: its snapshot, the computers' wait, and the game it just
+ * finished (for the leaderboard), already worked out.
+ */
 interface Ready {
   snapshot: ServerMessage;
   wait: number | null;
+  finished: GameRecord | null;
+}
+
+/**
+ * Queue a finished game for the leaderboard (`fg:pending-results`) and try to send it now.
+ * `finishedGame` leaves guests out, so this is only ever a signed-in person's game.
+ */
+function queueResult(game: GameRecord): void {
+  const [me] = game.players; // one person plays here
+  if (!me || !game.botLevel) return;
+  addPendingResult({
+    clientId: randomId(24),
+    profileId: me.profileId,
+    gameId: game.gameId,
+    finishedAt: Date.now(),
+    bots: game.bots,
+    botLevel: game.botLevel,
+    won: me.won,
+    score: me.score,
+  });
+  void uploadResults();
 }
 
 export class LocalRoom {
@@ -158,16 +191,21 @@ export class LocalRoom {
   /** The game code a commit runs: `me`'s snapshot and the computers' wait. Null if it throws. */
   private prepare(next: RoomState, me: string): Ready | null {
     try {
-      return { snapshot: stateFor(next, me), wait: botWaitMs(next, this.room, Math.random) };
+      return {
+        snapshot: stateFor(next, me),
+        wait: botWaitMs(next, this.room, Math.random),
+        finished: finishedGame(this.room, next),
+      };
     } catch (e) {
       console.error("Solo game failed", e);
       return null;
     }
   }
 
-  private keep(next: RoomState, { snapshot, wait }: Ready) {
+  private keep(next: RoomState, { snapshot, wait, finished }: Ready) {
     this.room = next;
     saveLocalRoom(next);
+    if (finished) queueResult(finished);
     this.emit(snapshot);
     this.scheduleBots(wait);
   }

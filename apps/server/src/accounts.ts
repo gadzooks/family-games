@@ -12,7 +12,7 @@
 // Security is deliberately light (a family app): a 4-digit PIN stops people playing as
 // each other by accident, nothing more.
 
-import type { LeaderboardRow, Me, ProfileSummary } from "@fg/protocol";
+import type { LeaderboardRow, Me, OfflineResult, ProfileSummary } from "@fg/protocol";
 import type { GameRecord } from "@fg/room";
 
 /** A PIN is only ever stored hashed (SHA-256 of profile id + PIN, via Web Crypto). */
@@ -159,6 +159,35 @@ export async function recordGame(d: D1Database, game: GameRecord, at: number): P
       ),
     ),
   );
+}
+
+/**
+ * Save a solo game played on a phone with no network (POST /api/results; the route checks
+ * it). One row, for the signed-in person; the same `clientId` again saves nothing.
+ */
+export async function recordOfflineResult(
+  d: D1Database,
+  profileId: string,
+  r: OfflineResult,
+): Promise<void> {
+  await d
+    .prepare(
+      `INSERT OR IGNORE INTO results
+         (game_id, room_code, finished_at, profile_id, won, score, seats, bots, bot_level, client_id)
+       VALUES (?, 'SOLO', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      r.gameId,
+      r.finishedAt,
+      profileId,
+      r.won ? 1 : 0,
+      r.score,
+      r.bots + 1,
+      r.bots,
+      r.botLevel,
+      r.clientId,
+    )
+    .run();
 }
 
 /**

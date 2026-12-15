@@ -1,3 +1,4 @@
+import { BOT_LEVELS } from "@fg/engine";
 import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./messages";
 
@@ -25,9 +26,26 @@ export const signInSchema = z.object({ pin: pinSchema });
 /** PATCH /api/me: your own settings. */
 export const updateMeSchema = z.object({ hidden: z.boolean() });
 
+/**
+ * POST /api/results: a solo game finished on a phone with no network, sent once it's back.
+ * It's the session's own result: one person against `bots` computers (seats = bots + 1).
+ * `clientId` is the phone's own id for the game, so sending it again saves nothing new.
+ */
+export const offlineResultSchema = z.object({
+  clientId: z.string().min(8).max(64),
+  gameId: z.string().min(1).max(50),
+  /** When the game ended, by the phone's clock (ms since 1970). */
+  finishedAt: z.number().int().positive(),
+  bots: z.number().int().min(1).max(20),
+  botLevel: z.enum(BOT_LEVELS),
+  won: z.boolean(),
+  score: z.number().finite().nullable(),
+});
+
 export type CreateProfileRequest = z.infer<typeof createProfileSchema>;
 export type SignInRequest = z.infer<typeof signInSchema>;
 export type UpdateMeRequest = z.infer<typeof updateMeSchema>;
+export type OfflineResult = z.infer<typeof offlineResultSchema>;
 
 /** One entry of the "Who's playing?" picker (GET /api/profiles). */
 export interface ProfileSummary {

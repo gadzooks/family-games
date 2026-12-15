@@ -45,7 +45,7 @@ web ──► games/registry ──► games/* ──► engine
 ```
 Browser ──HTTP POST /api/rooms──────────► Worker (Hono, app.ts) ──claim()──► GameRoom DO
 Browser ──WS /api/rooms/:code/ws────────► Worker ──forward upgrade────────► GameRoom DO (one per room code)
-Browser ──HTTP /api/profiles, /api/me, /api/leaderboard──► Worker ──► D1 (accounts.ts)
+Browser ──HTTP /api/profiles, /api/me, /api/leaderboard, /api/results──► Worker ──► D1 (accounts.ts)
 GameRoom DO ──hello{session}: who is this? / game over: save result──► D1
 
 client intent {type:"action", action}
@@ -76,6 +76,7 @@ for each socket: stateFor(room, playerId) = { seq, room, view: game.viewFor(stat
 - **`apps/server/src/app.ts`** holds the Hono routes: `/api/health`, `POST /api/rooms`, `GET /api/rooms/:code` (exists check), and `/api/rooms/:code/ws`; and for profiles: `GET/POST /api/profiles`, `POST /api/profiles/:id/sign-in`, `POST /api/profiles/:id/reset-pin` (admin), `GET/PATCH /api/me`, `DELETE /api/me/session`, `GET /api/leaderboard`. A signed-in device sends `Authorization: Bearer <session>`.
 - **`apps/server/src/accounts.ts`** is all the D1 queries over the tables `profiles`, `sessions` and `results`. The schema lives in `apps/server/migrations/*.sql` (wrangler's built-in D1 migrations, recorded in the database's `d1_migrations` table): `pnpm dev` applies them locally, the e2e harness with `harness.getWorker().applyD1Migrations("DB")`, and CI with `wrangler d1 migrations apply DB --remote` right after each deploy. PINs stored as SHA-256 hashes, and the leaderboard query (hidden profiles left out except for the viewer).
 - **Profiles in rooms.** On `hello` with a `session`, the DO looks up the profile in D1 and calls `join(…, profileId)`; the player is seated under the profile's name and `profileId` rides on the `Player` (never broadcast). After every commit, `finishedGame(prev, next)` (pure, in `room.ts`) returns a `GameRecord` only on `playing → over` with at least one signed-in human; the DO then saves it with `recordGame`, after the new state has gone out. D1 lives in one region, so these calls add a round trip for faraway players, but only when joining and after a game ends — never on a move.
+- **Offline results.** The phone's `LocalRoom` runs the same `finishedGame()` and queues a signed-in person's result in `fg:pending-results` with an id it makes up. `uploadResults()` (`net/accounts.ts`) sends the queue to `POST /api/results` on start-up, on the `online` event and as each game ends, only while that same profile is signed in. The server takes the person from the session, checks the game is one with computers at a size it allows and ended within a year (a future time from a fast clock is saved as now), and inserts with `INSERT OR IGNORE` on a unique `client_id`, so a resend saves nothing. `room_code` is `SOLO`, and with `bots ≥ 1` the result only ever lands on the "vs computers" board. Everything else is the phone's word.
 - Everything else is served from **static assets**, the built web app with SPA fallback. That makes it one deploy, with a same-origin WebSocket.
 
 ## Room concepts

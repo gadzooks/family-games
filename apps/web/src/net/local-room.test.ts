@@ -4,7 +4,7 @@
 // tested in @fg/room; this is the glue that replaces the server.)
 import type { ClientMessage, ServerMessage, StateMessage } from "@fg/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { savedLocalRoom, saveLocalRoom, saveSignIn } from "../storage";
+import { savedLocalRoom, savedPendingResults, saveLocalRoom, saveSignIn } from "../storage";
 import { LOCAL_ROOM, LocalRoom } from "./local-room";
 
 type Welcome = Extract<ServerMessage, { type: "welcome" }>;
@@ -50,6 +50,26 @@ async function qwixxRolled() {
   t.room.send({ type: "action", action: { type: "roll" } });
   await settle();
   return t;
+}
+
+/**
+ * Play Qwixx against two computers to the end: Asha passes everything, so her penalties
+ * end it soon if the computers don't. Every message is sent; ones not her turn are refused.
+ */
+async function qwixxToTheEnd(t: ReturnType<typeof open>) {
+  t.room.send({ type: "addBot" });
+  t.room.send({ type: "addBot" });
+  t.room.send({ type: "start", gameId: "qwixx" });
+  await settle();
+  for (let i = 0; i < 400 && t.latest().room.status !== "over"; i++) {
+    for (const type of ["roll", "passWhite", "passColor"]) {
+      t.room.send({ type: "action", action: { type } });
+      await settle();
+    }
+    t.room.send({ type: "hurry" });
+    await settle(5_000);
+  }
+  expect(t.latest().room.status).toBe("over");
 }
 
 describe("local room", () => {
@@ -109,6 +129,39 @@ describe("local room", () => {
     const second = open();
     await settle();
     expect(second.latest().room.players).toHaveLength(1);
+  });
+
+  it("a signed-in player's finished game is queued for the leaderboard; a guest's isn't", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline");
+      }),
+    );
+    const guest = open();
+    await settle();
+    await qwixxToTheEnd(guest);
+    expect(savedPendingResults()).toEqual([]);
+    guest.room.close();
+
+    localStorage.clear();
+    saveSignIn("s1", { id: "p-asha", name: "Asha" });
+    const t = open({ session: "s1" });
+    await settle();
+    await qwixxToTheEnd(t);
+    expect(savedPendingResults()).toEqual([
+      expect.objectContaining({
+        profileId: "p-asha",
+        gameId: "qwixx",
+        bots: 2,
+        botLevel: expect.any(String),
+        won: expect.any(Boolean),
+        score: expect.any(Number),
+      }),
+    ]);
+    // It tried to send it at once (and will again when the network's back).
+    expect(fetch).toHaveBeenCalledWith("/api/results", expect.anything());
+    vi.unstubAllGlobals();
   });
 
   it("a saved game that can't be opened is dropped for a fresh room", async () => {
