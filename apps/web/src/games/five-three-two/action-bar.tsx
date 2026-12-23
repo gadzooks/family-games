@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import { Button } from "../../components/ui";
 import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
 import { cardLabel, SUIT_GLYPH } from "../shared/cards";
-import { pullsLeft, tableTrick } from "./logic";
+import { pullsLeft, tableTrick, trumpHint } from "./logic";
 
 /** The card picked in the hand, and whether it would be played or given back. */
 export type CardPick = { kind: "play" | "give"; card: Card };
@@ -80,7 +80,7 @@ export function ActionBar({
   switch (view.phase) {
     case "trump":
       return maker === me
-        ? line("Choose trumps", "You need 5 tricks — pick your strongest suit")
+        ? line("Choose trumps", `You need 5 tricks · ${trumpHint(view.hand)}`)
         : line(
             <>
               Dealing<span className="motion-safe:animate-pulse">…</span>

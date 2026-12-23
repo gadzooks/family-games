@@ -1,7 +1,7 @@
 import { createTestCtx } from "@fg/engine";
 import { type FiveState, fiveThreeTwo as game, roleOrder } from "@fg/game-five-three-two";
 import { describe, expect, it } from "vitest";
-import { fiveEvents, isCut, lastTrick, seatsAround, signed, tableTrick } from "./logic";
+import { fiveEvents, isCut, lastTrick, seatsAround, signed, tableTrick, trumpHint } from "./logic";
 
 const P = ["asha", "ravi", "kiran"];
 const ctx = createTestCtx(5);
@@ -12,6 +12,11 @@ function playing(): FiveState {
 }
 
 describe("5-3-2 screen helpers", () => {
+  it("says why a suit is suggested as trumps", () => {
+    expect(trumpHint(["SK", "H8", "SA", "H9", "D10"])).toBe("♠ looks best: 2 cards, A K");
+    expect(trumpHint(["H8", "H9", "H10", "S8", "D9"])).toBe("♥ looks best: 3 cards");
+  });
+
   it("calls a trump on a trick led in another suit a cut", () => {
     expect(isCut([{ by: "a", card: "H5" }], 0, "S")).toBe(false); // the lead is never a cut
     expect(

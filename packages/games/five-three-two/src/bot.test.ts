@@ -1,6 +1,6 @@
 import { type BotLevel, createTestCtx, type GameCtx, type PlayerId } from "@fg/engine";
 import { describe, expect, it } from "vitest";
-import { fiveBot } from "./bot";
+import { fiveBot, suggestTrump } from "./bot";
 import { type FiveState, fiveThreeTwo as game } from "./five-three-two";
 
 /** A multiple of 3, so every seat holds each role (5, 3, 2) equally often. */
@@ -45,6 +45,24 @@ function tournament(levels: BotLevel[], matches: number): Record<string, number>
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
   return Object.fromEntries(Object.entries(sums).map(([k, v]) => [k, avg(v)]));
 }
+
+describe("suggestTrump", () => {
+  it("picks the longest suit when the honours are even", () => {
+    expect(suggestTrump(["H8", "H9", "H10", "SJ", "D8"])).toBe("H");
+  });
+
+  it("prefers A K to three small cards", () => {
+    expect(suggestTrump(["SA", "SK", "H8", "H9", "H10"])).toBe("S");
+  });
+
+  it("prefers three small cards to an ace and a small one", () => {
+    expect(suggestTrump(["SA", "S9", "H8", "H9", "H10"])).toBe("H");
+  });
+
+  it("on equal suits, the higher honours win", () => {
+    expect(suggestTrump(["CQ", "C8", "DK", "D8", "H9"])).toBe("D");
+  });
+});
 
 describe("5-3-2 bot", () => {
   it.each([

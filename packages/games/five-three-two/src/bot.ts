@@ -22,7 +22,8 @@ import { lookAhead } from "./look-ahead";
 // Computer players for 5-3-2. They decide from viewFor(state, bot) only — their own hand
 // and what's public — so they can't peek at other hands or the face-down pull order.
 //   easy:   random trumps, random legal cards.
-//   medium: longest suit as trumps; wins a trick as cheaply as it can, else throws its lowest.
+//   medium: its strongest suit as trumps (suggestTrump); wins a trick as cheaply as it can,
+//           else throws its lowest.
 //   hard:   picks trumps and gives back like medium, but plays by looking ahead: it deals
 //           the cards it can't see many ways (each consistent with what it knows), plays
 //           every card it could play out to the end of the hand with medium's rules, and
@@ -37,16 +38,26 @@ const highest = (cards: readonly Card[]): Card =>
   [...cards].sort((a, b) => rankOf(b) - rankOf(a))[0] as Card;
 const ofSuit = (cards: readonly Card[], s: Suit) => cards.filter((c) => suitOf(c) === s);
 
-/** How good `suit` would be as trumps with these cards: length first, then honours. */
+/**
+ * How good `suit` would be as trumps with these cards: 4 a card, plus its honours
+ * (J 1, Q 2, K 3, A 4). So A K (15) beats three small ones (12), but A 9 (12) doesn't.
+ */
 function trumpScore(cards: readonly Card[], suit: Suit): number {
   const mine = ofSuit(cards, suit);
-  const honours = mine.reduce((n, c) => n + Math.max(0, rankOf(c) - 11), 0); // Q=1 K=2 A=3
-  return mine.length * 10 + honours;
+  return mine.reduce((n, c) => n + 4 + Math.max(0, rankOf(c) - 10), 0);
+}
+
+/**
+ * The suit these cards make the best trumps (score above; on a tie the longer suit, then
+ * the first in `SUITS`). The medium and hard bots choose it, and the screen suggests it.
+ */
+export function suggestTrump(cards: readonly Card[]): Suit {
+  const rank = (s: Suit) => trumpScore(cards, s) * 100 + ofSuit(cards, s).length;
+  return [...SUITS].sort((a, b) => rank(b) - rank(a))[0] as Suit;
 }
 
 function chooseTrump(hand: readonly Card[], level: BotLevel, ctx: GameCtx): Suit {
-  if (level === "easy") return pickRandom(SUITS, ctx);
-  return [...SUITS].sort((a, b) => trumpScore(hand, b) - trumpScore(hand, a))[0] as Suit;
+  return level === "easy" ? pickRandom(SUITS, ctx) : suggestTrump(hand);
 }
 
 /** The cheapest card to hand back (possibly the one just taken): off-trump and low. */

@@ -32,6 +32,10 @@ describe("5-3-2 screen", () => {
     const [maker] = table.active() as [string];
     const { container, actions } = renderGame(FiveBoard, table, { me: maker });
 
+    // One suit is tagged as the best, and the action bar says why.
+    expect(container.querySelectorAll("[data-suggested]")).toHaveLength(1);
+    expect(screen.getByText(/looks best: \d cards?/)).toBeTruthy();
+
     fireEvent.click(container.querySelector('[data-trump-choice="S"]') as Element);
     expect(screen.getByText("Make Spades trumps?")).toBeTruthy();
     expect(actions()).toEqual([]);

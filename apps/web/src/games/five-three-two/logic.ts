@@ -5,9 +5,12 @@ import {
   leaders,
   type Play,
   type RoundResult,
+  rankOf,
   type Suit,
+  suggestTrump,
   suitOf,
 } from "@fg/game-five-three-two";
+import { rankLabel, SUIT_GLYPH } from "../shared/cards";
 
 // Pure helpers for the 5-3-2 screen (kept out of the components so they can be tested).
 
@@ -80,3 +83,18 @@ export function fiveEvents(prev: FiveView, next: FiveView): FiveEvent[] {
 
 /** "+2", "0", "−1" — with a real minus sign, which reads better than a hyphen. */
 export const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+
+/**
+ * Why the suggested trump suit (`suggestTrump`) looks best: "♠ looks best: 3 cards, A K".
+ * Honours are the J and up, highest first.
+ */
+export function trumpHint(hand: readonly Card[]): string {
+  const suit = suggestTrump(hand);
+  const mine = hand.filter((c) => suitOf(c) === suit);
+  const honours = mine
+    .filter((c) => rankOf(c) >= 11)
+    .sort((a, b) => rankOf(b) - rankOf(a))
+    .map(rankLabel);
+  const count = `${mine.length} card${mine.length === 1 ? "" : "s"}`;
+  return `${SUIT_GLYPH[suit]} looks best: ${[count, honours.join(" ")].filter(Boolean).join(", ")}`;
+}

@@ -1,4 +1,10 @@
-import { type FiveView, type Suit, suitOf, trumpMaker } from "@fg/game-five-three-two";
+import {
+  type FiveView,
+  type Suit,
+  suggestTrump,
+  suitOf,
+  trumpMaker,
+} from "@fg/game-five-three-two";
 import { type CSSProperties, useEffect, useState } from "react";
 import { CardBack, SuitIcon, seatColor, suitText } from "../shared/cards";
 import { BigCard, FELT_H, FeltNote, TrumpBadge, TrumpPicker } from "../shared/felt";
@@ -278,6 +284,7 @@ function TrumpChoice({
       highlight={cursor}
       picked={trumpPick}
       onPick={onPickTrump}
+      suggested={suggestTrump(view.hand)}
     />
   );
 }

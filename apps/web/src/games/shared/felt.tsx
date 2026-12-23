@@ -78,6 +78,7 @@ export function TrumpPicker({
   highlight = null,
   picked = null,
   onPick,
+  suggested = null,
 }: {
   cards: readonly Card[];
   canAct: boolean;
@@ -91,6 +92,8 @@ export function TrumpPicker({
    */
   picked?: Suit | null;
   onPick?(suit: Suit | null): void;
+  /** The suit the game thinks is strongest, tagged "Best". */
+  suggested?: Suit | null;
 }) {
   if (picked && onPick) {
     const n = cards.filter((c) => suitOf(c) === picked).length;
@@ -141,12 +144,18 @@ export function TrumpPicker({
               key={suit}
               disabled={!canAct}
               onClick={() => (onPick ? onPick(suit) : onTrump(suit))}
-              aria-label={`${SUIT_NAMES[suit]} (${n} in your hand)`}
-              className={`flex items-center justify-center gap-2 rounded-2xl bg-white shadow-md ring-2 ring-white/60 transition active:scale-95 disabled:opacity-50 ${
-                highlight === suit ? "outline-4 outline-offset-2 outline-sun" : ""
-              }`}
+              aria-label={`${SUIT_NAMES[suit]} (${n} in your hand)${suggested === suit ? ", suggested" : ""}`}
+              className={`relative flex items-center justify-center gap-2 rounded-2xl bg-white shadow-md ring-2 transition active:scale-95 disabled:opacity-50 ${
+                suggested === suit ? "ring-sun" : "ring-white/60"
+              } ${highlight === suit ? "outline-4 outline-offset-2 outline-sun" : ""}`}
               data-trump-choice={suit}
+              data-suggested={suggested === suit ? "" : undefined}
             >
+              {suggested === suit && (
+                <span className="absolute -top-2 right-2 rounded-full bg-sun px-2 py-0.5 text-[0.65rem] font-black tracking-wide text-ink uppercase shadow">
+                  Best
+                </span>
+              )}
               <SuitIcon suit={suit} className={`size-[min(2.75rem,60%)] ${suitText(suit)}`} />
               <span className="font-display text-lg font-black text-ink/60 tabular-nums">×{n}</span>
             </button>
