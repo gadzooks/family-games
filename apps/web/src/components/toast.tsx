@@ -22,7 +22,7 @@ export function ErrorToast() {
         type="button"
         onClick={dismiss}
         className={`rounded-2xl px-5 py-3 font-medium text-white shadow-lg ${
-          toast.kind === "hint" ? "bg-ink" : "bg-berry"
+          toast.kind === "hint" ? "bg-night" : "bg-berry"
         }`}
       >
         {toast.message}

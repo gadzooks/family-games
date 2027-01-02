@@ -66,7 +66,7 @@ export function Table(props: TableProps) {
             {removed ? "Out this round" : "1 card out"}
             {removed ? (
               <span
-                className={`flex h-7 w-5 items-center justify-center rounded bg-white text-[10px] font-black motion-safe:animate-card-flip ${suitText(suitOf(removed))}`}
+                className={`flex h-7 w-5 items-center justify-center rounded keep-light bg-white text-[10px] font-black motion-safe:animate-card-flip ${suitText(suitOf(removed))}`}
                 data-removed={removed}
               >
                 {cardLabel(removed)}
@@ -208,7 +208,7 @@ function Stack({
           // biome-ignore lint/suspicious/noArrayIndexKey: identical card edges.
           key={i}
           aria-hidden="true"
-          className="absolute inset-0 rounded-lg bg-white shadow-sm ring-1 ring-ink/15"
+          className="absolute inset-0 rounded-lg keep-light bg-white shadow-sm ring-1 ring-ink/15"
           style={{ transform: `translateX(${toward * EDGE_PX * (edges - i)}px)` }}
         />
       ))}
@@ -368,7 +368,7 @@ function PlayedCard({
       <span className={`size-1.5 rounded-full ${seatColor(view.seats, by)}`} />
     </>
   );
-  const look = `relative flex flex-col items-center bg-white shadow-md ${suitText(suit)} ${
+  const look = `relative flex flex-col items-center keep-light bg-white shadow-md ${suitText(suit)} ${
     big ? `${BIG} justify-center gap-1 rounded-lg` : "h-11 justify-evenly rounded-[5px]"
   } ${fresh ? "motion-safe:animate-card-in" : ""}`;
   return (

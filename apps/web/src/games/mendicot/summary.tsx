@@ -8,9 +8,8 @@ import {
   teamMembers,
   tensNeeded,
 } from "@fg/game-mendicot";
-import { Button } from "../../components/ui";
-import { useModal } from "../../hooks/use-modal";
 import { seatColor } from "../shared/cards";
+import { ScoreCardDialog } from "../shared/score-card-dialog";
 import { handsWon, myTeam, teamName } from "./logic";
 import { TenChip } from "./table";
 
@@ -72,7 +71,7 @@ export function HandSummary({ view, me, nameOf, onScores }: Props & { onScores()
         {order.map((team) => (
           <li
             key={team}
-            className={`flex flex-col gap-1 rounded-2xl bg-white px-3 py-2.5 ring-2 ${
+            className={`flex flex-col gap-1 rounded-2xl bg-card px-3 py-2.5 ring-2 ${
               winners.includes(team) ? "ring-sun" : "ring-ink/10"
             }`}
             data-team-row={team}
@@ -125,7 +124,7 @@ export function HandSummary({ view, me, nameOf, onScores }: Props & { onScores()
       <button
         type="button"
         onClick={onScores}
-        className="self-center rounded-full bg-white px-4 py-1.5 font-bold ring-2 ring-ink/10 active:scale-95"
+        className="self-center rounded-full bg-card px-4 py-1.5 font-bold ring-2 ring-ink/10 active:scale-95"
       >
         📋 Score card
       </button>
@@ -138,72 +137,63 @@ export function HandSummary({ view, me, nameOf, onScores }: Props & { onScores()
  * team's Kots and hands won. A native <dialog> (showModal gives the backdrop, focus trap and Esc).
  */
 export function ScoreCard({ view, me, nameOf, onClose }: Props & { onClose(): void }) {
-  const ref = useModal();
   const mine = myTeam(view, me);
   const order = mine === 0 ? TEAMS : ([1, 0] as Team[]);
   const best = view.results.length ? leadingTeams(view) : [];
   return (
-    <dialog
-      ref={ref}
-      aria-label="Score card"
+    <ScoreCardDialog
+      over={view.phase === "over"}
+      note={
+        <>
+          👑 A Kot is all four tens, or {RUN_FOR_KOT} hands in a row. Most Kots wins, then most
+          hands.
+        </>
+      }
       onClose={onClose}
-      className="m-auto w-[min(28rem,calc(100vw-1.5rem))] rounded-3xl bg-paper p-5 text-ink shadow-2xl backdrop:bg-ink/50"
-      data-score-card=""
     >
-      <div className="flex flex-col gap-4">
-        <h2 className="text-center font-display text-2xl font-black">
-          {view.phase === "over" ? "Final scores" : "Score card"}
-          <span className="block text-sm font-semibold text-ink/60">
-            👑 A Kot is all four tens, or {RUN_FOR_KOT} hands in a row. Most Kots wins, then most
-            hands.
-          </span>
-        </h2>
-        <div className="grid grid-cols-2 gap-2">
-          {order.map((team) => (
-            <div
-              key={team}
-              className={`flex flex-col items-center rounded-2xl bg-white p-2 ring-2 ${
-                best.length === 1 && best[0] === team ? "ring-sun" : "ring-ink/10"
-              }`}
-              data-score-card-team={team}
+      <div className="grid grid-cols-2 gap-2">
+        {order.map((team) => (
+          <div
+            key={team}
+            className={`flex flex-col items-center rounded-2xl bg-card p-2 ring-2 ${
+              best.length === 1 && best[0] === team ? "ring-sun" : "ring-ink/10"
+            }`}
+            data-score-card-team={team}
+          >
+            <span className="font-display text-lg font-black">
+              {teamName(view, me, team, nameOf)}
+            </span>
+            <Members view={view} team={team} nameOf={nameOf} />
+            <span className="mt-1 font-display text-2xl font-black tabular-nums">
+              👑 {view.kots[team]}
+            </span>
+            <span className="text-sm text-ink/60">
+              {handsWon(view.results, team)} hand{handsWon(view.results, team) === 1 ? "" : "s"} won
+            </span>
+          </div>
+        ))}
+      </div>
+      {view.results.length === 0 ? (
+        <p className="text-center text-ink/60">No hands finished yet.</p>
+      ) : (
+        <ol className="flex max-h-[40dvh] flex-col overflow-y-auto">
+          {view.results.map((r) => (
+            <li
+              key={r.hand}
+              className="flex items-center gap-2 border-t border-ink/10 py-1.5 tabular-nums"
             >
-              <span className="font-display text-lg font-black">
-                {teamName(view, me, team, nameOf)}
-              </span>
-              <Members view={view} team={team} nameOf={nameOf} />
-              <span className="mt-1 font-display text-2xl font-black tabular-nums">
-                👑 {view.kots[team]}
+              <span className="w-8 text-sm text-ink/50">#{r.hand}</span>
+              <span className="flex-1 font-display font-bold">
+                {teamName(view, me, r.winner, nameOf)} won
+                {r.kot && <span className="ml-1">👑</span>}
               </span>
               <span className="text-sm text-ink/60">
-                {handsWon(view.results, team)} hand{handsWon(view.results, team) === 1 ? "" : "s"}{" "}
-                won
+                tens {r.tens[order[0] as Team]}–{r.tens[order[1] as Team]}
               </span>
-            </div>
+            </li>
           ))}
-        </div>
-        {view.results.length === 0 ? (
-          <p className="text-center text-ink/60">No hands finished yet.</p>
-        ) : (
-          <ol className="flex max-h-[40dvh] flex-col overflow-y-auto">
-            {view.results.map((r) => (
-              <li
-                key={r.hand}
-                className="flex items-center gap-2 border-t border-ink/10 py-1.5 tabular-nums"
-              >
-                <span className="w-8 text-sm text-ink/50">#{r.hand}</span>
-                <span className="flex-1 font-display font-bold">
-                  {teamName(view, me, r.winner, nameOf)} won
-                  {r.kot && <span className="ml-1">👑</span>}
-                </span>
-                <span className="text-sm text-ink/60">
-                  tens {r.tens[order[0] as Team]}–{r.tens[order[1] as Team]}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
-        <Button onClick={() => ref.current?.close()}>Close</Button>
-      </div>
-    </dialog>
+        </ol>
+      )}
+    </ScoreCardDialog>
   );
 }

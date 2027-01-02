@@ -28,7 +28,7 @@ export function SoloMenu({ state, me }: { state: StateMessage; me: string }) {
         onClick={() => setOpen(true)}
         title={`Solo options (computers on ${level})`}
         aria-label={`Solo options: computers on ${level}`}
-        className="relative flex size-9 items-center justify-center rounded-full bg-white text-lg ring-2 ring-ink/10"
+        className="relative flex size-9 items-center justify-center rounded-full bg-card text-lg ring-2 ring-ink/10"
       >
         🤖{/* The level's initial, so it's visible without opening the sheet. */}
         <span className="-right-1 -bottom-1 absolute flex size-4 items-center justify-center rounded-full bg-ink text-[0.6rem] font-black text-paper">
@@ -58,7 +58,7 @@ function SoloSheet({ state, onClose }: { state: StateMessage; onClose(): void })
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={() => {}}
-      className="mx-auto mt-auto mb-0 w-full max-w-sm bg-transparent p-0 text-ink backdrop:bg-ink/45 motion-safe:animate-sheet-up"
+      className="mx-auto mt-auto mb-0 w-full max-w-sm bg-transparent p-0 text-ink backdrop:bg-night/45 motion-safe:animate-sheet-up"
     >
       <div className="flex flex-col gap-5 rounded-t-[2rem] bg-paper p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl">
         <div className="flex items-center justify-between">

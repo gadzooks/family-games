@@ -46,7 +46,7 @@ export function StreakBurst({ event, onDone }: { event: StreakEvent; onDone(): v
         type="button"
         onClick={onDone}
         aria-label={`${count} wins in a row: ${tier.title}`}
-        className="fixed inset-0 z-40 flex items-center justify-center bg-ink/40 p-6"
+        className="fixed inset-0 z-40 flex items-center justify-center bg-night/40 p-6"
       >
         <div
           role="status"
@@ -62,16 +62,16 @@ export function StreakBurst({ event, onDone }: { event: StreakEvent; onDone(): v
             {tier.emoji}
           </span>
           <span className="font-display text-7xl font-black leading-none drop-shadow">{count}</span>
-          <span className="text-sm font-bold uppercase tracking-[0.2em] text-paper/85">
+          <span className="text-sm font-bold uppercase tracking-[0.2em] text-cream/85">
             wins in a row
           </span>
           <span className="mt-2 font-display text-3xl font-black drop-shadow">{tier.title}</span>
           {count === best && count > 2 && (
-            <span className="mt-1 rounded-full bg-ink/25 px-3 py-0.5 text-xs font-bold">
+            <span className="mt-1 rounded-full bg-night/25 px-3 py-0.5 text-xs font-bold">
               ⭐ Your best ever
             </span>
           )}
-          <span className="mt-3 text-xs text-paper/70">Tap to carry on</span>
+          <span className="mt-3 text-xs text-cream/70">Tap to carry on</span>
         </div>
       </button>
     </>
@@ -86,9 +86,7 @@ export function StreakChip() {
   return (
     <p
       className={`mx-auto mt-3 w-fit rounded-full px-4 py-1.5 text-sm font-bold shadow-sm ${
-        tier
-          ? `bg-gradient-to-r ${tier.glow} text-paper`
-          : "bg-white text-ink/60 ring-1 ring-ink/10"
+        tier ? `bg-gradient-to-r ${tier.glow} text-cream` : "bg-card text-ink/60 ring-1 ring-ink/10"
       }`}
       data-streak-chip={count}
     >

@@ -135,7 +135,7 @@ export function GamePicker({
                 setSheetOpen(true);
               }}
               {...art.liven(g.id)}
-              className={`relative flex flex-col-reverse overflow-hidden rounded-2xl bg-white text-left shadow-sm transition active:scale-[0.97] ${
+              className={`relative flex flex-col-reverse overflow-hidden rounded-2xl bg-card text-left shadow-sm transition active:scale-[0.97] ${
                 chosen ? "-translate-y-0.5 shadow-lg ring-4 ring-ink" : "ring-2 ring-ink/10"
               }`}
               data-game-panel={g.id}
@@ -328,7 +328,7 @@ function HouseRules({ gameId, players }: { gameId: string; players: number }) {
     saveOptions(gameId, next);
   };
   return (
-    <fieldset className="flex flex-col gap-1 rounded-2xl bg-white/70 p-3 ring-2 ring-ink/10">
+    <fieldset className="flex flex-col gap-1 rounded-2xl bg-card/70 p-3 ring-2 ring-ink/10">
       <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-ink/50">
         House rules
       </legend>
@@ -349,7 +349,7 @@ function HouseRules({ gameId, players }: { gameId: string; players: number }) {
             }`}
           >
             <span
-              className={`absolute top-1 left-1 size-5 rounded-full bg-paper shadow transition-transform ${
+              className={`absolute top-1 left-1 size-5 rounded-full bg-white shadow transition-transform ${
                 values[o.key] ? "translate-x-5" : ""
               }`}
             />
@@ -432,7 +432,7 @@ export function Lobby({
                 key={g.id}
                 onClick={() => onRules(g.id)}
                 aria-label={`How to play ${g.name}`}
-                className="rounded-full bg-white px-3 py-1.5 text-sm font-bold ring-2 ring-ink/10 active:scale-95"
+                className="rounded-full bg-card px-3 py-1.5 text-sm font-bold ring-2 ring-ink/10 active:scale-95"
               >
                 {g.name} ?
               </button>

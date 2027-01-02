@@ -53,7 +53,7 @@ export function RoomHeader({
         <button
           type="button"
           onClick={() => setSettings(true)}
-          className="flex size-9 items-center justify-center rounded-full bg-white text-lg ring-2 ring-ink/10"
+          className="flex size-9 items-center justify-center rounded-full bg-card text-lg ring-2 ring-ink/10"
           title="Settings"
           aria-label="Settings"
         >
@@ -72,7 +72,7 @@ export function RoomHeader({
           <button
             type="button"
             onClick={onShortcuts}
-            className="flex size-9 items-center justify-center rounded-full bg-white text-lg ring-2 ring-ink/10"
+            className="flex size-9 items-center justify-center rounded-full bg-card text-lg ring-2 ring-ink/10"
             title="Keyboard shortcuts (H)"
             aria-label="Keyboard shortcuts"
           >
@@ -83,7 +83,7 @@ export function RoomHeader({
           <button
             type="button"
             onClick={onHelp}
-            className="flex size-9 items-center justify-center rounded-full bg-white font-display text-lg font-black ring-2 ring-ink/10"
+            className="flex size-9 items-center justify-center rounded-full bg-card font-display text-lg font-black ring-2 ring-ink/10"
             title="How to play"
             aria-label="How to play"
           >
@@ -92,14 +92,14 @@ export function RoomHeader({
         )}
         {code === LOCAL_ROOM ? (
           // Played on this phone only: no code to share.
-          <span className="rounded-full bg-white px-4 py-1.5 text-sm font-semibold text-ink/60 ring-2 ring-ink/10">
+          <span className="rounded-full bg-card px-4 py-1.5 text-sm font-semibold text-ink/60 ring-2 ring-ink/10">
             On this phone
           </span>
         ) : (
           <button
             type="button"
             onClick={share}
-            className="flex items-center gap-2 rounded-full bg-white px-4 py-1.5 ring-2 ring-ink/10"
+            className="flex items-center gap-2 rounded-full bg-card px-4 py-1.5 ring-2 ring-ink/10"
             title="Share room link"
           >
             <span

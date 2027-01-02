@@ -56,7 +56,7 @@ export function CelebrationOverlay({
               e.type === "lock"
                 ? ROW[e.color].bg
                 : e.type === "win"
-                  ? "bg-ink text-2xl"
+                  ? "bg-night text-2xl"
                   : "bg-berry"
             }`}
           >

@@ -21,4 +21,4 @@ export function Button({
 }
 
 export const inputClass =
-  "w-full rounded-2xl bg-white px-4 py-3 text-lg ring-2 ring-ink/10 outline-none placeholder:text-ink/30 focus:ring-ink/40";
+  "w-full rounded-2xl bg-card px-4 py-3 text-lg ring-2 ring-ink/10 outline-none placeholder:text-ink/30 focus:ring-ink/40";

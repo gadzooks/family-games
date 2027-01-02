@@ -50,7 +50,7 @@ export function ScoreSheet({
         return (
           <div
             key={color}
-            className={`grid grid-cols-12 gap-0.5 p-0.5 ${compact ? "rounded-md" : "rounded-lg"} ${ROW[color].bg} ${
+            className={`keep-light grid grid-cols-12 gap-0.5 p-0.5 ${compact ? "rounded-md" : "rounded-lg"} ${ROW[color].bg} ${
               rowClosed && !sheet.locks[color] ? "opacity-45" : ""
             }`}
           >
@@ -85,7 +85,7 @@ export function ScoreSheet({
             })}
             <div
               className={`flex items-center justify-center ${size} ${
-                sheet.locks[color] ? "bg-ink text-white" : "bg-white/40 text-white"
+                sheet.locks[color] ? "bg-night text-white" : "bg-white/40 text-white"
               }`}
               title={
                 sheet.locks[color]

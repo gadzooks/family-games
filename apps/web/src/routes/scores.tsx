@@ -47,7 +47,7 @@ export default function Scores() {
 
   const tab = (active: boolean) =>
     `shrink-0 rounded-full px-3 py-1.5 text-sm font-bold transition ${
-      active ? "bg-ink text-paper" : "bg-white text-ink/70 ring-1 ring-ink/10"
+      active ? "bg-ink text-paper" : "bg-card text-ink/70 ring-1 ring-ink/10"
     }`;
 
   return (
@@ -125,7 +125,7 @@ export default function Scores() {
                   {r.name}
                   {r.streak >= 2 && (
                     <span
-                      className="ml-1.5 rounded-full bg-gradient-to-r from-sun to-q-red px-1.5 py-0.5 text-xs font-bold text-paper"
+                      className="ml-1.5 rounded-full bg-gradient-to-r from-sun to-q-red px-1.5 py-0.5 text-xs font-bold text-cream"
                       title={`${r.streak} wins in a row (best ${r.best})`}
                     >
                       🔥{r.streak}
@@ -145,7 +145,7 @@ export default function Scores() {
       )}
 
       {me && (
-        <section className="flex flex-col gap-3 rounded-2xl bg-white p-4 ring-1 ring-ink/10">
+        <section className="flex flex-col gap-3 rounded-2xl bg-card p-4 ring-1 ring-ink/10">
           <h2 className="font-display text-lg font-black">{me.name}</h2>
           <label className="flex items-center justify-between gap-3">
             <span>
@@ -198,7 +198,7 @@ function AdminPins({ me }: { me: Me }) {
   }
 
   return (
-    <section className="flex flex-col gap-2 rounded-2xl bg-white p-4 ring-1 ring-ink/10">
+    <section className="flex flex-col gap-2 rounded-2xl bg-card p-4 ring-1 ring-ink/10">
       <h2 className="font-display text-lg font-black">Family (admin)</h2>
       {people
         .filter((p) => p.id !== me.id)

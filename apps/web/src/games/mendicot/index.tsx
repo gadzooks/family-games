@@ -210,7 +210,7 @@ function Dock({ view, me, nameOf }: { view: MendiView; me: string; nameOf(id: st
   return (
     <nav
       aria-label="Teams"
-      className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-md rounded-t-3xl bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(0_0_0/0.08)] ring-1 ring-ink/10 backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-md rounded-t-3xl bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(0_0_0/0.08)] ring-1 ring-ink/10 backdrop-blur"
       data-dock=""
     >
       <ul className="flex h-[4.5rem] items-stretch gap-1.5 px-[4.75rem] py-1.5">
@@ -366,7 +366,7 @@ function ActionBar({
   }
 }
 
-const CONFETTI = ["bg-q-red", "bg-sun", "bg-leaf", "bg-lake", "bg-paper"];
+const CONFETTI = ["bg-q-red", "bg-sun", "bg-leaf", "bg-lake", "bg-cream"];
 
 /** Big moments only: a pile with tens taken, a Kot, and the winner. */
 function Banners({
@@ -406,7 +406,7 @@ function Banners({
               {
                 key: "kot",
                 body: `👑 Kot for ${teamName(view, me, e.result.winner, nameOf)}!`,
-                tone: "bg-ink text-2xl",
+                tone: "bg-night text-2xl",
               },
             ]
           : [];
@@ -418,7 +418,7 @@ function Banners({
               e.teams.length === 2
                 ? "It's a tie!"
                 : `🏆 ${teamName(view, me, e.teams[0] as Team, nameOf)} win!`,
-            tone: "bg-ink text-2xl",
+            tone: "bg-night text-2xl",
           },
         ];
       default:

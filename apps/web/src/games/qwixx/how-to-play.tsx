@@ -33,7 +33,7 @@ function MiniRow({
 }) {
   return (
     <div
-      className={`grid grid-cols-12 gap-0.5 rounded-md p-0.5 transition-opacity ${ROW[color].bg} ${
+      className={`keep-light grid grid-cols-12 gap-0.5 rounded-md p-0.5 transition-opacity ${ROW[color].bg} ${
         faded ? "opacity-40" : ""
       }`}
     >
@@ -57,7 +57,7 @@ function MiniRow({
       })}
       <span
         className={`flex h-6 items-center justify-center rounded ${
-          locked ? "animate-banner-pop bg-ink text-white" : "bg-white/40 text-white"
+          locked ? "animate-banner-pop bg-night text-white" : "bg-white/40 text-white"
         }`}
       >
         <LockIcon compact />
@@ -322,7 +322,7 @@ function Point({ icon, label, children }: { icon: string; label: string; childre
 
 const SUMMARY = (
   <>
-    <ul className="mt-2 flex flex-col gap-2.5 rounded-2xl bg-white p-3 ring-2 ring-ink/5">
+    <ul className="mt-2 flex flex-col gap-2.5 rounded-2xl bg-card p-3 ring-2 ring-ink/5">
       <Point icon="🎯" label="Goal:">
         cross off as many numbers as you can. Most points wins.
       </Point>

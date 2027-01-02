@@ -8,7 +8,7 @@ export function ConnectionBanner() {
   return (
     <div
       role="status"
-      className="sticky top-0 z-30 -mx-4 bg-sun px-4 py-2 text-center text-sm font-semibold"
+      className="sticky top-0 z-30 -mx-4 bg-sun px-4 py-2 text-center text-sm font-semibold text-night"
     >
       Connection lost — reconnecting…
     </div>

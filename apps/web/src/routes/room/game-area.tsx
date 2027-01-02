@@ -68,7 +68,7 @@ function NextGameBar({ state, me }: { state: StateMessage; me: string }) {
   if (state.room.hostId !== me) {
     const host = state.room.players.find((p) => p.id === state.room.hostId)?.name ?? "the host";
     return (
-      <p className="rounded-2xl bg-white/70 px-4 py-3 text-center text-ink/60 ring-2 ring-ink/10">
+      <p className="rounded-2xl bg-card/70 px-4 py-3 text-center text-ink/60 ring-2 ring-ink/10">
         Waiting for {host} to start the next game…
       </p>
     );

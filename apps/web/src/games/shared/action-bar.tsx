@@ -53,7 +53,7 @@ export function Line({
   return (
     <div
       className={`relative flex h-16 shrink-0 items-center gap-2 rounded-2xl px-3 ring-2 transition ${
-        lit ? "bg-sun/15 ring-sun" : "bg-white ring-ink/10"
+        lit ? "bg-sun/15 ring-sun" : "bg-card ring-ink/10"
       }`}
       data-action-bar=""
     >
@@ -80,7 +80,7 @@ export function Box({
   return (
     <div
       className={`relative flex flex-col items-center justify-center gap-3 rounded-2xl p-4 text-center ring-2 transition ${
-        lit ? "bg-sun/15 ring-sun" : "bg-white ring-ink/10"
+        lit ? "bg-sun/15 ring-sun" : "bg-card ring-ink/10"
       }`}
       data-action-bar=""
     >
@@ -145,7 +145,7 @@ export function GameOver() {
 
 function YourMove() {
   return (
-    <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-sun px-3 py-0.5 font-display text-[11px] font-black tracking-wide uppercase">
+    <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-sun px-3 py-0.5 font-display text-[11px] font-black tracking-wide text-night uppercase">
       Your move
     </span>
   );
@@ -160,7 +160,7 @@ export function SmallButton({
     <button
       type="button"
       className={`rounded-xl px-3.5 py-2.5 font-display text-base font-bold transition active:scale-[0.97] disabled:opacity-40 ${
-        primary ? "bg-ink text-paper" : "bg-white ring-2 ring-ink/15"
+        primary ? "bg-ink text-paper" : "bg-card ring-2 ring-ink/15"
       } ${className}`}
       {...rest}
     />

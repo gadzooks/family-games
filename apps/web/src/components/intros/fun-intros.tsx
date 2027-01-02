@@ -5,7 +5,7 @@ import { seeded } from "./pick";
 
 // Start-of-game shows that suit any game, tic-tac-toe included.
 
-const PARTY = ["bg-q-red", "bg-sun", "bg-leaf", "bg-lake", "bg-paper"];
+const PARTY = ["bg-q-red", "bg-sun", "bg-leaf", "bg-lake", "bg-cream"];
 
 /** 3… 2… 1… and a rocket blasts off in a cloud of smoke. */
 export function Rocket({ seed }: IntroProps) {
@@ -35,7 +35,7 @@ export function Rocket({ seed }: IntroProps) {
       {puffs.map((p) => (
         <span
           key={p.i}
-          className="absolute bottom-2 left-[calc(50%-1rem)] size-8 rounded-full bg-paper/80"
+          className="absolute bottom-2 left-[calc(50%-1rem)] size-8 rounded-full bg-cream/80"
           style={p.style}
         />
       ))}
@@ -70,7 +70,7 @@ export function Slots({ seed }: IntroProps) {
     <div className="absolute inset-0 flex items-center justify-center">
       <div className="flex gap-2 rounded-3xl bg-berry p-3 shadow-2xl ring-4 ring-sun">
         {reels.map((r) => (
-          <div key={r.i} className="h-16 w-16 overflow-hidden rounded-xl bg-paper shadow-inner">
+          <div key={r.i} className="h-16 w-16 overflow-hidden rounded-xl bg-cream shadow-inner">
             <div
               style={vars({
                 "--n": r.symbols.length - 1,
@@ -126,7 +126,7 @@ export function Spotlight(_: IntroProps) {
         >
           🥁
         </span>
-        <span className="font-display text-xl font-bold text-paper/80 italic">drrrrrrr…</span>
+        <span className="font-display text-xl font-bold text-cream/80 italic">drrrrrrr…</span>
       </span>
       <Stamp atMs={ms(1500)} className="top-[85%]! text-4xl">
         ba-dum TSS!

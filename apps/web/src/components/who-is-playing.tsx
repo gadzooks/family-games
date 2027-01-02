@@ -130,7 +130,7 @@ export function WhoIsPlaying({
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={() => {}}
-      className="mx-auto mt-auto mb-0 w-full max-w-sm bg-transparent p-0 text-ink backdrop:bg-ink/45 motion-safe:animate-sheet-up"
+      className="mx-auto mt-auto mb-0 w-full max-w-sm bg-transparent p-0 text-ink backdrop:bg-night/45 motion-safe:animate-sheet-up"
     >
       <div className="flex flex-col gap-4 rounded-t-[2rem] bg-paper p-6 shadow-2xl">
         <h2 className="font-display text-2xl font-black">{heading(step)}</h2>
@@ -146,7 +146,7 @@ export function WhoIsPlaying({
                 onClick={() =>
                   go(p.needsPin ? { kind: "new-pin", profile: p } : { kind: "pin", profile: p })
                 }
-                className="rounded-2xl bg-white px-4 py-3 font-display text-lg font-bold shadow ring-1 ring-ink/10 transition active:scale-95"
+                className="rounded-2xl bg-card px-4 py-3 font-display text-lg font-bold shadow ring-1 ring-ink/10 transition active:scale-95"
               >
                 {p.name}
               </button>

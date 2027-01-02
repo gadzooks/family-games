@@ -43,12 +43,12 @@ export function PlaySheet({
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={() => {}}
-      className="mx-auto mt-auto mb-0 w-full max-w-sm overflow-visible bg-transparent p-0 text-ink backdrop:bg-ink/45 motion-safe:animate-sheet-up"
+      className="mx-auto mt-auto mb-0 w-full max-w-sm overflow-visible bg-transparent p-0 text-ink backdrop:bg-night/45 motion-safe:animate-sheet-up"
     >
       <div className="overflow-hidden rounded-t-[2rem] bg-paper shadow-2xl">
         <header
           className={`relative flex items-end gap-4 px-5 pt-5 pb-4 ${GAME_BG[def.id] ?? ""} ${
-            light ? "text-ink" : "text-paper"
+            light ? "text-night" : "text-cream"
           }`}
         >
           <div
@@ -63,7 +63,9 @@ export function PlaySheet({
             <h2 className="font-display text-[1.75rem] font-black leading-[0.95] tracking-tight text-balance">
               {def.name}
             </h2>
-            <p className={`mt-1.5 text-sm leading-snug ${light ? "text-ink/70" : "text-paper/80"}`}>
+            <p
+              className={`mt-1.5 text-sm leading-snug ${light ? "text-night/70" : "text-cream/80"}`}
+            >
               {gameUi(def.id)?.blurb}
             </p>
           </div>
@@ -72,7 +74,7 @@ export function PlaySheet({
             onClick={onClose}
             aria-label="Close"
             className={`absolute top-3 right-3 flex size-9 items-center justify-center rounded-full text-lg font-bold ${
-              light ? "bg-ink/10 text-ink" : "bg-paper/15 text-paper"
+              light ? "bg-night/10 text-night" : "bg-cream/15 text-cream"
             }`}
           >
             ✕
@@ -128,7 +130,7 @@ export function Choice({
               s === ""
                 ? `border-2 border-dashed ${primary ? "border-paper/40" : "border-ink/25 bg-paper"}`
                 : i === 0
-                  ? "bg-sun text-ink"
+                  ? "bg-sun text-night"
                   : primary
                     ? "bg-paper/15"
                     : "bg-ink/8"

@@ -22,7 +22,7 @@ function Space({
   const suit = card ? suitOf(card) : null;
   return (
     <span
-      className={`relative size-11 font-sans leading-none transition bg-white ${glow ? "ring-3 ring-sun ring-inset" : ""} ${
+      className={`relative size-11 font-sans leading-none transition keep-light bg-white ${glow ? "ring-3 ring-sun ring-inset" : ""} ${
         suit && isRed(suit) ? "text-card-red" : "text-ink"
       }`}
     >
@@ -50,7 +50,7 @@ function Space({
 /** A strip of printed spaces on thin black grid lines, with an optional line drawn through. */
 function Strip({ children, line }: { children: React.ReactNode; line?: string }) {
   return (
-    <div className="relative flex gap-px border border-ink bg-ink">
+    <div className="keep-light relative flex gap-px border border-ink bg-ink">
       {children}
       {line && (
         <span

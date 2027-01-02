@@ -1,7 +1,6 @@
 import { type FiveView, leaders } from "@fg/game-five-three-two";
-import { Button } from "../../components/ui";
-import { useModal } from "../../hooks/use-modal";
 import { seatColor } from "../shared/cards";
+import { ScoreCardDialog } from "../shared/score-card-dialog";
 import { signed, tableTrick } from "./logic";
 
 /** Green for a plus, red for a minus. */
@@ -36,7 +35,7 @@ export function RoundSummary({ view, nameOf }: { view: FiveView; nameOf(id: stri
           return (
             <li
               key={id}
-              className={`flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 ring-2 ${
+              className={`flex items-center gap-3 rounded-2xl bg-card px-3 py-2.5 ring-2 ${
                 winners.includes(id) ? "ring-sun" : "ring-ink/10"
               }`}
               data-score-row={id}
@@ -84,10 +83,10 @@ export function RoundStrip({
   const { winner } = tableTrick(view);
   return (
     <div
-      className="absolute inset-x-2 bottom-2 flex flex-col gap-1.5 rounded-2xl bg-ink/80 px-3 py-2 text-paper shadow-lg backdrop-blur-sm motion-safe:animate-undo-in"
+      className="absolute inset-x-2 bottom-2 flex flex-col gap-1.5 rounded-2xl bg-night/80 px-3 py-2 text-cream shadow-lg backdrop-blur-sm motion-safe:animate-undo-in"
       data-round-strip=""
     >
-      <p className="text-center text-sm font-semibold text-paper/80">
+      <p className="text-center text-sm font-semibold text-cream/80">
         End of round {last.round}
         {winner && ` · ${winner === me ? "You" : nameOf(winner)} took the last trick`}
       </p>
@@ -101,12 +100,12 @@ export function RoundStrip({
                 {nameOf(id)}
               </span>
               <span className="tabular-nums">
-                <span className="text-paper/70">
+                <span className="text-cream/70">
                   {last.tricks[id] ?? 0}/{last.targets[id] ?? 0}
                 </span>{" "}
                 <span
                   className={`font-display text-lg font-black ${
-                    score > 0 ? "text-leaf" : score < 0 ? "text-[#ff8fa8]" : "text-paper"
+                    score > 0 ? "text-leaf" : score < 0 ? "text-[#ff8fa8]" : "text-cream"
                   }`}
                 >
                   {signed(score)}
@@ -133,68 +132,56 @@ export function ScoreCard({
   nameOf(id: string): string;
   onClose(): void;
 }) {
-  const ref = useModal();
   const best = view.roundScores.length ? leaders(view.totals) : [];
   const order = [...view.seats].sort((a, b) => (view.totals[b] ?? 0) - (view.totals[a] ?? 0));
   // Newest round first, so the latest scores sit right next to the total.
   const rounds = view.roundScores.map((r, i) => ({ n: i + 1, r })).reverse();
   return (
-    <dialog
-      ref={ref}
-      aria-label="Score card"
+    <ScoreCardDialog
+      over={view.phase === "over"}
+      note={"+1 for each trick over your target, −1 for each one short. Highest total wins."}
       onClose={onClose}
-      className="m-auto w-[min(28rem,calc(100vw-1.5rem))] rounded-3xl bg-paper p-5 text-ink shadow-2xl backdrop:bg-ink/50"
-      data-score-card=""
     >
-      <div className="flex flex-col gap-4">
-        <h2 className="text-center font-display text-2xl font-black">
-          {view.phase === "over" ? "Final scores" : "Score card"}
-          <span className="block text-sm font-semibold text-ink/60">
-            +1 for each trick over your target, −1 for each one short. Highest total wins.
-          </span>
-        </h2>
-        {view.roundScores.length === 0 ? (
-          <p className="text-center text-ink/60">No rounds finished yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-center text-lg tabular-nums">
-              <thead>
-                <tr className="text-sm text-ink/50">
-                  <th className="text-left font-semibold">Player</th>
-                  <th className="px-2 font-semibold">Total</th>
-                  {rounds.map(({ n }) => (
-                    <th key={n} className="px-1 font-semibold">
-                      R{n}
-                    </th>
+      {view.roundScores.length === 0 ? (
+        <p className="text-center text-ink/60">No rounds finished yet.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-center text-lg tabular-nums">
+            <thead>
+              <tr className="text-sm text-ink/50">
+                <th className="text-left font-semibold">Player</th>
+                <th className="px-2 font-semibold">Total</th>
+                {rounds.map(({ n }) => (
+                  <th key={n} className="px-1 font-semibold">
+                    R{n}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {order.map((id) => (
+                <tr key={id} className="border-t border-ink/10" data-score-card-row={id}>
+                  <td className="py-2 text-left font-display font-bold whitespace-nowrap">
+                    <span
+                      className={`mr-1.5 inline-block size-2.5 rounded-full ${seatColor(view.seats, id)}`}
+                    />
+                    {best.includes(id) && "🏆 "}
+                    {nameOf(id)}
+                  </td>
+                  <td className="px-2 font-display text-xl font-black">
+                    {signed(view.totals[id] ?? 0)}
+                  </td>
+                  {rounds.map(({ n, r }) => (
+                    <td key={n} className={`px-1 ${tone(r[id] ?? 0)}`}>
+                      {signed(r[id] ?? 0)}
+                    </td>
                   ))}
                 </tr>
-              </thead>
-              <tbody>
-                {order.map((id) => (
-                  <tr key={id} className="border-t border-ink/10" data-score-card-row={id}>
-                    <td className="py-2 text-left font-display font-bold whitespace-nowrap">
-                      <span
-                        className={`mr-1.5 inline-block size-2.5 rounded-full ${seatColor(view.seats, id)}`}
-                      />
-                      {best.includes(id) && "🏆 "}
-                      {nameOf(id)}
-                    </td>
-                    <td className="px-2 font-display text-xl font-black">
-                      {signed(view.totals[id] ?? 0)}
-                    </td>
-                    {rounds.map(({ n, r }) => (
-                      <td key={n} className={`px-1 ${tone(r[id] ?? 0)}`}>
-                        {signed(r[id] ?? 0)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <Button onClick={() => ref.current?.close()}>Close</Button>
-      </div>
-    </dialog>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </ScoreCardDialog>
   );
 }

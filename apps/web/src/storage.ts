@@ -95,6 +95,12 @@ const seatToken: Codec<SeatToken> = {
   write: (v) => JSON.stringify(v),
 };
 
+export type Theme = "light" | "dark";
+const theme: Codec<Theme> = {
+  read: (s) => (s === "light" || s === "dark" ? s : null),
+  write: (s) => s,
+};
+
 const KEYS = {
   name: entry("fg:name", text),
   /** The signed-in family profile's session, sent with `hello` and as a Bearer token. */
@@ -112,6 +118,8 @@ const KEYS = {
   introPreview: entry("fg:intro-preview", text),
   showScale: entry("fg:show-scale", num),
   quickPlay: entry("fg:quick-play", flag),
+  /** "light" or "dark". index.html and public/welcome.html read it too, before first paint. */
+  theme: entry("fg:theme", theme),
   options: (gameId: string) => entry(`fg:options:${gameId}`, json<Record<string, boolean>>()),
   /** The solo room played on this phone (net/local-room.ts): a whole saved RoomState. */
   localRoom: entry("fg:local-room", json<unknown>()),
@@ -309,6 +317,10 @@ export function undoDelayMs(): number {
   if (saved !== null) return Math.max(0, saved);
   return automated() ? 0 : UNDO_MS;
 }
+
+/** Light or dark: dark unless this phone chose light. */
+export const savedTheme = (): Theme => KEYS.theme.get() ?? "dark";
+export const saveTheme = (t: Theme) => KEYS.theme.set(t);
 
 /**
  * "Fast computers": ask the server to hurry computer players. Only takes effect when

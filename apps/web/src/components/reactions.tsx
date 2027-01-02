@@ -37,12 +37,12 @@ export function Reactions({ players, me }: { players: PublicPlayer[]; me: string
             onClick={() => setOpen(!open)}
             aria-expanded={open}
             aria-label="Reactions"
-            className="flex size-14 items-center justify-center rounded-full bg-white text-2xl shadow-lg ring-2 ring-ink/10"
+            className="flex size-14 items-center justify-center rounded-full bg-card text-2xl shadow-lg ring-2 ring-ink/10"
           >
             {open ? "✕" : "🎉"}
           </button>
           {open && (
-            <div className="flex gap-1 rounded-full bg-white p-1 shadow-lg ring-2 ring-ink/10">
+            <div className="flex gap-1 rounded-full bg-card p-1 shadow-lg ring-2 ring-ink/10">
               {REACTIONS.map((emoji) => (
                 <button
                   key={emoji}

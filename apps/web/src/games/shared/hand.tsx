@@ -121,7 +121,7 @@ export function Hand({
             {badge && !isTrump && (
               <span
                 aria-hidden="true"
-                className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-ink text-[0.7rem] text-white shadow ring-2 ring-white"
+                className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-night text-[0.7rem] text-white shadow ring-2 ring-white"
               >
                 {badge.glyph}
               </span>

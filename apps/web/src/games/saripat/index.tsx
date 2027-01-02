@@ -247,7 +247,7 @@ export function SariBoard({
               <span
                 key={id}
                 className={`absolute z-10 max-w-[30%] -translate-x-1/2 -translate-y-1/2 truncate rounded-full px-2 py-0.5 text-center text-[clamp(0.6rem,2.6vw,0.8rem)] font-bold whitespace-nowrap transition ${
-                  onTurn === id ? "bg-ivory text-ink shadow" : "text-ivory/80"
+                  onTurn === id ? "bg-ivory text-night shadow" : "text-ivory/80"
                 }`}
                 style={{ top: pct(at.y), left: pct(at.x) }}
               >

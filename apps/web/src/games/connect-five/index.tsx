@@ -297,7 +297,7 @@ function Dock({ view, me, nameOf }: { view: C5View; me: string; nameOf(id: strin
   return (
     <nav
       aria-label="Teams"
-      className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-md rounded-t-3xl bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(0_0_0/0.08)] ring-1 ring-ink/10 backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-md rounded-t-3xl bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(0_0_0/0.08)] ring-1 ring-ink/10 backdrop-blur"
       data-dock=""
     >
       <ul className="flex h-[4.5rem] items-stretch gap-1.5 px-[4.75rem] py-1.5">
@@ -348,7 +348,7 @@ function Dock({ view, me, nameOf }: { view: C5View; me: string; nameOf(id: strin
 
 const SHOW_MS = 2600;
 
-const CONFETTI = ["bg-lake", "bg-berry", "bg-leaf", "bg-sun", "bg-paper"];
+const CONFETTI = ["bg-lake", "bg-berry", "bg-leaf", "bg-sun", "bg-cream"];
 
 function Banners({
   moments,
@@ -372,7 +372,7 @@ function Banners({
           <div
             key={m.type}
             className={`rounded-2xl px-5 py-3 text-center font-display text-2xl font-black text-white shadow-xl motion-safe:animate-banner-pop ${
-              m.type === "win" ? "bg-ink" : TEAM_BG[m.team]
+              m.type === "win" ? "bg-night" : TEAM_BG[m.team]
             }`}
           >
             {m.type === "win"

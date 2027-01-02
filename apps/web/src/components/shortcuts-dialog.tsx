@@ -37,7 +37,7 @@ export function ShortcutsDialog({
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={() => {}}
-      className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-3xl bg-paper p-0 text-ink shadow-2xl backdrop:bg-ink/45"
+      className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-3xl bg-paper p-0 text-ink shadow-2xl backdrop:bg-night/45"
       data-shortcuts=""
     >
       <div className="flex flex-col gap-5 p-5">
@@ -70,7 +70,7 @@ function Keys({ title, list }: { title: string; list: readonly Shortcut[] }) {
               {s.keys.map((k) => (
                 <kbd
                   key={k}
-                  className="min-w-7 rounded-lg bg-white px-1.5 py-0.5 text-center font-mono text-xs font-bold shadow-[0_2px_0_rgb(0_0_0/0.15)] ring-1 ring-ink/15"
+                  className="min-w-7 rounded-lg bg-card px-1.5 py-0.5 text-center font-mono text-xs font-bold shadow-[0_2px_0_rgb(0_0_0/0.15)] ring-1 ring-ink/15"
                 >
                   {k}
                 </kbd>

@@ -66,7 +66,7 @@ export function GameIntro({
   return (
     <div
       key={show.seq}
-      className="pointer-events-none fixed inset-0 z-40 flex flex-col items-center justify-center gap-4 overflow-hidden bg-ink/85"
+      className="pointer-events-none fixed inset-0 z-40 flex flex-col items-center justify-center gap-4 overflow-hidden bg-night/85"
       style={{ animation: `intro-overlay ${SHOW_MS}ms linear both` }}
       data-game-intro={show.id}
     >

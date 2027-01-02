@@ -47,7 +47,7 @@ export function RulesDialog({
         swipeFrom.current = null;
         if (Math.abs(dx) > 50) go(dx < 0 ? at + 1 : at - 1);
       }}
-      className="m-auto w-[min(26rem,calc(100vw-2rem))] touch-pan-y rounded-3xl bg-paper p-5 text-ink shadow-2xl backdrop:bg-ink/50"
+      className="m-auto w-[min(26rem,calc(100vw-2rem))] touch-pan-y rounded-3xl bg-paper p-5 text-ink shadow-2xl backdrop:bg-night/50"
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
@@ -67,7 +67,7 @@ export function RulesDialog({
         {step.Demo && (
           <div
             key={at}
-            className="flex h-44 items-center justify-center rounded-2xl bg-white px-3 ring-2 ring-ink/5"
+            className="flex h-44 items-center justify-center rounded-2xl bg-card px-3 ring-2 ring-ink/5"
           >
             <step.Demo />
           </div>

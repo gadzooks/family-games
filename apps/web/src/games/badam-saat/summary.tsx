@@ -1,7 +1,6 @@
 import { type BadamView, cardPoints, leaders, suitOf } from "@fg/game-badam-saat";
-import { Button } from "../../components/ui";
-import { useModal } from "../../hooks/use-modal";
 import { cardLabel, seatColor, suitText } from "../shared/cards";
+import { ScoreCardDialog } from "../shared/score-card-dialog";
 
 /** End of a round: everyone's leftover cards face-up, with what each card cost them. */
 export function RoundSummary({ view, nameOf }: { view: BadamView; nameOf(id: string): string }) {
@@ -28,7 +27,7 @@ export function RoundSummary({ view, nameOf }: { view: BadamView; nameOf(id: str
           return (
             <li
               key={id}
-              className={`flex flex-col gap-1.5 rounded-2xl bg-white p-3 ring-2 ${
+              className={`flex flex-col gap-1.5 rounded-2xl bg-card p-3 ring-2 ${
                 winners.includes(id) ? "ring-sun" : "ring-ink/10"
               }`}
               data-score-row={id}
@@ -80,66 +79,54 @@ export function ScoreCard({
   nameOf(id: string): string;
   onClose(): void;
 }) {
-  const ref = useModal();
   const best = view.roundScores.length ? leaders(view.totals) : [];
   const order = [...view.seats].sort((a, b) => (view.totals[a] ?? 0) - (view.totals[b] ?? 0));
   // Newest round first, so the latest scores sit right next to the total.
   const rounds = view.roundScores.map((r, i) => ({ n: i + 1, r })).reverse();
   return (
-    <dialog
-      ref={ref}
-      aria-label="Score card"
+    <ScoreCardDialog
+      over={view.phase === "over"}
+      note={view.phase === "over" ? "Lowest total wins" : "Lowest total is winning"}
       onClose={onClose}
-      className="m-auto w-[min(28rem,calc(100vw-1.5rem))] rounded-3xl bg-paper p-5 text-ink shadow-2xl backdrop:bg-ink/50"
-      data-score-card=""
     >
-      <div className="flex flex-col gap-4">
-        <h2 className="text-center font-display text-2xl font-black">
-          {view.phase === "over" ? "Final scores" : "Score card"}
-          <span className="block text-sm font-semibold text-ink/60">
-            {view.phase === "over" ? "Lowest total wins" : "Lowest total is winning"}
-          </span>
-        </h2>
-        {view.roundScores.length === 0 ? (
-          <p className="text-center text-ink/60">No rounds finished yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-center text-lg tabular-nums">
-              <thead>
-                <tr className="text-sm text-ink/50">
-                  <th className="text-left font-semibold">Player</th>
-                  <th className="px-2 font-semibold">Total</th>
-                  {rounds.map(({ n }) => (
-                    <th key={n} className="px-1 font-semibold">
-                      R{n}
-                    </th>
+      {view.roundScores.length === 0 ? (
+        <p className="text-center text-ink/60">No rounds finished yet.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-center text-lg tabular-nums">
+            <thead>
+              <tr className="text-sm text-ink/50">
+                <th className="text-left font-semibold">Player</th>
+                <th className="px-2 font-semibold">Total</th>
+                {rounds.map(({ n }) => (
+                  <th key={n} className="px-1 font-semibold">
+                    R{n}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {order.map((id) => (
+                <tr key={id} className="border-t border-ink/10" data-score-card-row={id}>
+                  <td className="py-2 text-left font-display font-bold whitespace-nowrap">
+                    <span
+                      className={`mr-1.5 inline-block size-2.5 rounded-full ${seatColor(view.seats, id)}`}
+                    />
+                    {best.includes(id) && "🏆 "}
+                    {nameOf(id)}
+                  </td>
+                  <td className="px-2 font-display text-xl font-black">{view.totals[id] ?? 0}</td>
+                  {rounds.map(({ n, r }) => (
+                    <td key={n} className={`px-1 ${r[id] === 0 ? "font-bold text-leaf" : ""}`}>
+                      {r[id] ?? 0}
+                    </td>
                   ))}
                 </tr>
-              </thead>
-              <tbody>
-                {order.map((id) => (
-                  <tr key={id} className="border-t border-ink/10" data-score-card-row={id}>
-                    <td className="py-2 text-left font-display font-bold whitespace-nowrap">
-                      <span
-                        className={`mr-1.5 inline-block size-2.5 rounded-full ${seatColor(view.seats, id)}`}
-                      />
-                      {best.includes(id) && "🏆 "}
-                      {nameOf(id)}
-                    </td>
-                    <td className="px-2 font-display text-xl font-black">{view.totals[id] ?? 0}</td>
-                    {rounds.map(({ n, r }) => (
-                      <td key={n} className={`px-1 ${r[id] === 0 ? "font-bold text-leaf" : ""}`}>
-                        {r[id] ?? 0}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <Button onClick={() => ref.current?.close()}>Close</Button>
-      </div>
-    </dialog>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </ScoreCardDialog>
   );
 }

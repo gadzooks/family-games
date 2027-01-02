@@ -47,7 +47,7 @@ export function Board({
   return (
     <section
       aria-label="Board"
-      className="@container relative mx-auto flex flex-col bg-white px-[2%] py-[5.5%] shadow-[0_8px_24px_-10px_rgb(0_0_0/0.45)]"
+      className="@container relative mx-auto flex flex-col keep-light bg-white px-[2%] py-[5.5%] shadow-[0_8px_24px_-10px_rgb(0_0_0/0.45)]"
       style={{ width: BOARD_WIDTH, aspectRatio: PAPER_RATIO }}
       data-c5-board=""
     >

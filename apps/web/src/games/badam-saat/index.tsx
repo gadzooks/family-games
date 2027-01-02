@@ -172,7 +172,7 @@ function Dock({
   return (
     <nav
       aria-label="Players"
-      className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-md rounded-t-3xl bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(0_0_0/0.08)] ring-1 ring-ink/10 backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-md rounded-t-3xl bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(0_0_0/0.08)] ring-1 ring-ink/10 backdrop-blur"
       data-dock=""
     >
       <ul className="flex h-[4.25rem] items-center justify-center gap-1 px-[4.75rem]">
@@ -329,7 +329,7 @@ function ActionBar({
   }
 }
 
-const CONFETTI = ["bg-q-red", "bg-sun", "bg-leaf", "bg-lake", "bg-paper"];
+const CONFETTI = ["bg-q-red", "bg-sun", "bg-leaf", "bg-lake", "bg-cream"];
 
 /** Big moments: someone going out, and the winner. */
 function Banners({ events, nameOf }: { events: BadamEvent[]; nameOf(id: string): string }) {
@@ -344,7 +344,7 @@ function Banners({ events, nameOf }: { events: BadamEvent[]; nameOf(id: string):
             text: `🏆 ${e.winners.map(nameOf).join(" & ")} ${
               e.winners.length > 1 || nameOf(e.winners[0] ?? "") === "You" ? "win" : "wins"
             }!`,
-            tone: "bg-ink text-2xl",
+            tone: "bg-night text-2xl",
           },
         ];
       default:

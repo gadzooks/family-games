@@ -23,7 +23,7 @@ export const FELT_H = "h-[clamp(15rem,calc(100dvh-23.5rem),26rem)]";
 export function TrumpBadge({ trump }: { trump: Suit | null }) {
   return (
     <span
-      className="flex items-center gap-2 rounded-full bg-white/95 py-1 pr-1 pl-3 text-ink shadow-md"
+      className="flex items-center gap-2 rounded-full keep-light bg-white/95 py-1 pr-1 pl-3 text-ink shadow-md"
       role="img"
       data-trump={trump ?? ""}
       aria-label={trump ? `Trumps: ${SUIT_NAMES[trump]}` : "Trumps not chosen yet"}
@@ -60,7 +60,7 @@ export function BigCard({
       aria-label={cardName(card)}
       data-card={card}
       style={style}
-      className={`relative flex aspect-[5/7] flex-col rounded-xl bg-white p-1.5 shadow-lg ring-1 ring-ink/15 ${suitText(suit)} ${className}`}
+      className={`relative flex aspect-[5/7] flex-col rounded-xl keep-light bg-white p-1.5 shadow-lg ring-1 ring-ink/15 ${suitText(suit)} ${className}`}
     >
       <span className="font-display text-[clamp(1.1rem,6vw,2rem)] leading-none font-black tracking-tighter">
         {rankLabel(card)}
@@ -104,7 +104,7 @@ export function TrumpPicker({
         data-trump-confirm={picked}
       >
         <div className="flex items-center gap-3">
-          <span className="flex size-16 items-center justify-center rounded-2xl bg-white shadow-md">
+          <span className="flex size-16 items-center justify-center rounded-2xl keep-light bg-white shadow-md">
             <SuitIcon suit={picked} className={`size-10 ${suitText(picked)}`} />
           </span>
           <p className="font-display text-xl leading-tight font-black">
@@ -124,7 +124,7 @@ export function TrumpPicker({
             type="button"
             disabled={!canAct}
             onClick={() => onTrump(picked)}
-            className="flex flex-[1.4] items-center justify-center gap-1.5 rounded-2xl bg-sun py-3 font-display text-lg font-black text-ink shadow-lg transition active:scale-95 disabled:opacity-50"
+            className="flex flex-[1.4] items-center justify-center gap-1.5 rounded-2xl bg-sun py-3 font-display text-lg font-black text-night shadow-lg transition active:scale-95 disabled:opacity-50"
           >
             Yes, {name}
           </button>
@@ -145,14 +145,14 @@ export function TrumpPicker({
               disabled={!canAct}
               onClick={() => (onPick ? onPick(suit) : onTrump(suit))}
               aria-label={`${SUIT_NAMES[suit]} (${n} in your hand)${suggested === suit ? ", suggested" : ""}`}
-              className={`relative flex items-center justify-center gap-2 rounded-2xl bg-white shadow-md ring-2 transition active:scale-95 disabled:opacity-50 ${
+              className={`relative flex items-center justify-center gap-2 rounded-2xl keep-light bg-white shadow-md ring-2 transition active:scale-95 disabled:opacity-50 ${
                 suggested === suit ? "ring-sun" : "ring-white/60"
               } ${highlight === suit ? "outline-4 outline-offset-2 outline-sun" : ""}`}
               data-trump-choice={suit}
               data-suggested={suggested === suit ? "" : undefined}
             >
               {suggested === suit && (
-                <span className="absolute -top-2 right-2 rounded-full bg-sun px-2 py-0.5 text-[0.65rem] font-black tracking-wide text-ink uppercase shadow">
+                <span className="absolute -top-2 right-2 rounded-full bg-sun px-2 py-0.5 text-[0.65rem] font-black tracking-wide text-night uppercase shadow">
                   Best
                 </span>
               )}

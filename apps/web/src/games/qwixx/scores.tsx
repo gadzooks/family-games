@@ -15,7 +15,7 @@ export function FinalScores({
     .sort((a, b) => b.score.total - a.score.total);
 
   return (
-    <div className="overflow-hidden rounded-2xl bg-white ring-2 ring-ink/10">
+    <div className="overflow-hidden rounded-2xl bg-card ring-2 ring-ink/10">
       <table className="w-full text-center tabular-nums">
         <thead>
           <tr className="text-xs uppercase tracking-wide text-ink/50">

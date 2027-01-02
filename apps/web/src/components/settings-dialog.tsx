@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useModal } from "../hooks/use-modal";
 import { setQuickPlay, useQuickPlay } from "../hooks/use-quick-play";
+import { setTheme, useTheme } from "../hooks/use-theme";
 import {
   fastComputers,
   gameIntros,
@@ -13,8 +14,8 @@ import {
 import { useRoom } from "../store/room";
 
 /**
- * This phone's play settings: Quick play, how long a move waits with an Undo bar, and
- * whether the computers should hurry. Saved on the device; nothing here changes anyone else's game.
+ * This phone's play settings: Quick play, how long a move waits with an Undo bar, dark
+ * mode, and whether the computers should hurry. Saved on the device; nothing here changes anyone else's game.
  * Native <dialog>, like the rules walkthrough: backdrop, focus trap and Esc for free.
  */
 export function SettingsDialog({
@@ -30,6 +31,7 @@ export function SettingsDialog({
   const [fast, setFast] = useState(fastComputers);
   const [intros, setIntros] = useState(gameIntros);
   const quick = useQuickPlay();
+  const dark = useTheme() === "dark";
 
   const pickUndo = (ms: number) => {
     setUndo(ms);
@@ -49,7 +51,7 @@ export function SettingsDialog({
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={() => {}}
-      className="m-auto w-[min(24rem,calc(100vw-2rem))] rounded-3xl bg-paper p-0 text-ink shadow-2xl backdrop:bg-ink/45"
+      className="m-auto w-[min(24rem,calc(100vw-2rem))] rounded-3xl bg-paper p-0 text-ink shadow-2xl backdrop:bg-night/45"
     >
       <div className="flex flex-col gap-6 p-5">
         <div className="flex items-center justify-between">
@@ -93,6 +95,13 @@ export function SettingsDialog({
             ))}
           </div>
         </section>
+
+        <Toggle
+          title="Dark mode"
+          note="Easier on the eyes at night. Cards and boards stay light."
+          on={dark}
+          onToggle={() => setTheme(dark ? "light" : "dark")}
+        />
 
         <Toggle
           title="Fast computers"
@@ -160,7 +169,7 @@ function Toggle({
         }`}
       >
         <span
-          className={`absolute top-1 left-1 size-6 rounded-full bg-paper shadow transition-transform ${
+          className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow transition-transform ${
             on ? "translate-x-6" : ""
           }`}
         />

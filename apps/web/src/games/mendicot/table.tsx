@@ -64,7 +64,7 @@ export function TenChip({ card, className = "" }: { card: Card; className?: stri
       role="img"
       aria-label={`10 of ${suit}`}
       data-ten={card}
-      className={`inline-flex h-7 items-center rounded-md bg-white px-1 font-display text-sm leading-none font-black tracking-tighter shadow ring-1 ring-ink/15 ${suitText(suit)} ${className}`}
+      className={`inline-flex h-7 items-center rounded-md keep-light bg-white px-1 font-display text-sm leading-none font-black tracking-tighter shadow ring-1 ring-ink/15 ${suitText(suit)} ${className}`}
     >
       10{SUIT_GLYPH[suit]}
     </span>
@@ -139,7 +139,7 @@ function Trick({ view, me, nameOf }: TableProps) {
       })}
       {winner && (
         <span
-          className="absolute top-[44%] left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sun px-3 py-1 text-center font-display leading-tight font-black whitespace-nowrap text-ink shadow-lg motion-safe:animate-banner-pop"
+          className="absolute top-[44%] left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sun px-3 py-1 text-center font-display leading-tight font-black whitespace-nowrap text-night shadow-lg motion-safe:animate-banner-pop"
           data-trick-winner={winner}
         >
           {winner === me ? "You won it" : `${nameOf(winner)} won it`}

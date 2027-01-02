@@ -40,7 +40,7 @@ export function ChatPanel({ players, me }: { players: PublicPlayer[]; me: string
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-h-[60dvh] max-w-md flex-col rounded-t-3xl bg-white shadow-2xl ring-2 ring-ink/10">
+    <div className="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-h-[60dvh] max-w-md flex-col rounded-t-3xl bg-card shadow-2xl ring-2 ring-ink/10">
       <div className="flex items-center justify-between px-4 pt-3 pb-2">
         <span className="font-display text-lg font-bold">Chat</span>
         <button

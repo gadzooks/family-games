@@ -338,7 +338,7 @@ export function GameArt({
   return (
     <div
       aria-hidden="true"
-      className={`flex items-center justify-center overflow-hidden px-2 ${GAME_BG[gameId] ?? "bg-ink/10"} ${className}`}
+      className={`keep-light flex items-center justify-center overflow-hidden px-2 ${GAME_BG[gameId] ?? "bg-ink/10"} ${className}`}
     >
       {Art ? (
         <div className={`flex w-full shrink-0 justify-center ${small ? "scale-[0.7]" : ""}`}>

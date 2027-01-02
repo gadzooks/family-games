@@ -146,7 +146,7 @@ export function QwixxBoard({
         <h2 className="px-1 text-sm font-semibold uppercase tracking-wide text-ink/50">Scores</h2>
         {mySheet && (
           <div
-            className={`rounded-2xl bg-white p-2 ring-2 ${
+            className={`rounded-2xl bg-card p-2 ring-2 ${
               activePlayer(state) === me && state.phase !== "over" ? "ring-sun" : "ring-ink/10"
             }`}
             data-score-row={me}
@@ -161,7 +161,7 @@ export function QwixxBoard({
         {others.map((id) => (
           <details
             key={id}
-            className={`rounded-2xl bg-white/60 p-2 ring-2 ${
+            className={`rounded-2xl bg-card/60 p-2 ring-2 ${
               activePlayer(state) === id && state.phase !== "over" ? "ring-sun" : "ring-ink/5"
             }`}
           >
@@ -198,7 +198,7 @@ function SheetHeader({
       <span className="flex min-w-0 items-center gap-2 font-display font-bold">
         <span className="truncate">{name}</span>
         {active && (
-          <span className="shrink-0 rounded-full bg-sun px-2 py-0.5 text-xs font-bold">
+          <span className="shrink-0 rounded-full bg-sun px-2 py-0.5 text-xs font-bold text-night">
             🎲 turn
           </span>
         )}
@@ -256,17 +256,17 @@ function ActionBar({
   // When it's on you to do something, the box lights up so you can't miss it.
   const yourMove = !readOnly && myTurnToAct && state.phase !== "over";
   const box = `relative flex min-h-24 flex-col items-center justify-center gap-3 rounded-2xl p-4 text-center ring-2 transition ${
-    yourMove ? "bg-sun/15 ring-sun" : "bg-white ring-ink/10"
+    yourMove ? "bg-sun/15 ring-sun" : "bg-card ring-ink/10"
   }`;
   const badge = yourMove && (
-    <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-sun px-3 py-0.5 font-display text-xs font-black uppercase tracking-wide">
+    <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-sun px-3 py-0.5 font-display text-xs font-black text-night uppercase tracking-wide">
       Your move
     </span>
   );
 
   if (rolling) {
     return (
-      <div className="flex min-h-24 items-center justify-center rounded-2xl bg-white p-4 ring-2 ring-ink/10">
+      <div className="flex min-h-24 items-center justify-center rounded-2xl bg-card p-4 ring-2 ring-ink/10">
         <p className="font-display text-xl font-black motion-safe:animate-pulse">Rolling…</p>
       </div>
     );

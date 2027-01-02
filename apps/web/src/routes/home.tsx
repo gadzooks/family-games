@@ -5,6 +5,7 @@ import { type CSSProperties, type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Choice, LevelPicker, PlaySheet } from "../components/play-sheet";
 import { StreakChip } from "../components/streak-burst";
+import { ThemeSwitch } from "../components/theme-switch";
 import { Button, inputClass } from "../components/ui";
 import { WhoIsPlaying } from "../components/who-is-playing";
 import { GameArt, useLivelyArt } from "../games/art";
@@ -129,7 +130,10 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col gap-7 p-6 pt-8">
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col gap-7 p-6 pt-3">
+      <div className="-mb-6 flex justify-end">
+        <ThemeSwitch />
+      </div>
       <Collage onPick={setPicked} />
 
       <header className="text-center">
@@ -168,7 +172,7 @@ export default function Home() {
       )}
 
       {me ? (
-        <div className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 ring-2 ring-ink/10">
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 ring-2 ring-ink/10">
           <span className="flex flex-col leading-tight">
             <span className="text-sm font-semibold uppercase tracking-wide text-ink/50">
               Playing as
@@ -329,7 +333,7 @@ function Collage({ onPick }: { onPick(gameId: string): void }) {
               } as CSSProperties
             }
           >
-            <div className="overflow-hidden rounded-2xl bg-white p-1 shadow-lg ring-1 ring-ink/10">
+            <div className="overflow-hidden rounded-2xl bg-card p-1 shadow-lg ring-1 ring-ink/10">
               <GameArt
                 gameId={g.id}
                 small={!wide}

@@ -62,7 +62,7 @@ export function CardFace({ card, className = "" }: { card: Card; className?: str
   const suit = suitOf(card);
   return (
     <span
-      className={`relative flex h-[4.75rem] w-[3.25rem] shrink-0 flex-col rounded-lg bg-white px-0.5 py-1 text-left shadow-md ring-1 ring-ink/15 ${suitText(suit)} ${className}`}
+      className={`relative flex h-[4.75rem] w-[3.25rem] shrink-0 flex-col rounded-lg keep-light bg-white px-0.5 py-1 text-left shadow-md ring-1 ring-ink/15 ${suitText(suit)} ${className}`}
     >
       <span className="self-start font-display text-lg leading-none font-black tracking-tighter">
         {rankLabel(card)}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -7,7 +7,17 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- iOS "Add to Home Screen" ignores SVG icons and the manifest's icons. -->
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <meta name="theme-color" content="#fbf6ec" />
+    <meta name="theme-color" content="#1d1a17" />
+    <!-- The theme before first paint, so a light-mode phone never flashes dark. Dark is the
+         default; "fg:theme" is written by src/storage.ts (hooks/use-theme.ts keeps it in step). -->
+    <script>
+      try {
+        if (localStorage.getItem("fg:theme") === "light") {
+          document.documentElement.dataset.theme = "light";
+          document.querySelector('meta[name="theme-color"]').content = "#fbf6ec";
+        }
+      } catch {}
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Games" />

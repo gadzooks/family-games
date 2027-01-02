@@ -109,7 +109,7 @@ export function Die({
   timing?: DieTiming;
 }) {
   const spin = useSpin(rollId, timing);
-  const look = color ? `${ROW[color].bg} text-white` : "bg-white text-ink";
+  const look = color ? `${ROW[color].bg} text-white` : "keep-light bg-white text-ink";
   const base = value === null ? RESTING : (SHOW_FACE[value] ?? RESTING);
   const cube: CSSProperties = {
     transform: `rotateX(${base.x + spin.x}deg) rotateY(${base.y + spin.y}deg)`,

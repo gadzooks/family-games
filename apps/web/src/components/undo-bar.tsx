@@ -35,7 +35,7 @@ export function UndoBar({
         <button
           type="button"
           onClick={onUndo}
-          className="rounded-xl bg-sun px-4 py-2 font-display font-black text-ink active:scale-95"
+          className="rounded-xl bg-sun px-4 py-2 font-display font-black text-night active:scale-95"
         >
           ↶ Undo
         </button>

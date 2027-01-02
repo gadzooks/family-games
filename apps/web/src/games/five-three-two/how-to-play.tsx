@@ -44,7 +44,7 @@ function TrumpDemo() {
         {SUITS.map((s) => (
           <span
             key={s}
-            className={`flex size-10 items-center justify-center rounded-xl bg-white ring-2 transition ${
+            className={`flex size-10 items-center justify-center rounded-xl keep-light bg-white ring-2 transition ${
               frame === 2 && s === "S" ? "scale-110 ring-sun" : "ring-ink/10"
             }`}
           >

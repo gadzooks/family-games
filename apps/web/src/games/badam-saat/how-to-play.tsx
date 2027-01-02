@@ -23,7 +23,7 @@ function MiniLane({
     <div className="felt flex items-center gap-1.5 rounded-xl p-2">
       <span
         className={`flex size-7 items-center justify-center rounded-full ${
-          open ? "bg-paper ring-2 ring-sun/70 motion-safe:animate-suit-burst" : "bg-white/10"
+          open ? "bg-cream ring-2 ring-sun/70 motion-safe:animate-suit-burst" : "bg-white/10"
         }`}
         key={String(open)}
       >
@@ -39,7 +39,7 @@ function MiniLane({
               key={rank}
               className={`flex h-7 items-center justify-center rounded text-[9px] font-black ${
                 on
-                  ? `bg-white motion-safe:animate-card-in ${suitText(suit)}`
+                  ? `keep-light bg-white motion-safe:animate-card-in ${suitText(suit)}`
                   : glow.includes(rank)
                     ? "text-white/80 ring-1 ring-sun motion-safe:animate-slot-glow"
                     : "text-white/20 ring-1 ring-white/10"
@@ -86,7 +86,7 @@ function PointsDemo() {
       {cards.map((c) => (
         <span key={c} className="flex flex-col items-center gap-0.5">
           <span
-            className={`rounded-md bg-white px-1.5 py-1 font-display text-sm font-black ring-1 ring-ink/10 ${suitText(suitOf(c))}`}
+            className={`rounded-md keep-light bg-white px-1.5 py-1 font-display text-sm font-black ring-1 ring-ink/10 ${suitText(suitOf(c))}`}
           >
             {cardLabel(c)}
           </span>

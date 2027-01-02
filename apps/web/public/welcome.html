@@ -21,7 +21,7 @@
          Dark is the default; the switch saves a choice of light. -->
     <script>
       try {
-        if (localStorage.getItem("fg:welcome-theme") === "light") {
+        if (localStorage.getItem("fg:theme") === "light") {
           document.documentElement.dataset.theme = "light";
           document.querySelector('meta[name="theme-color"]').content = "#fbf6ec";
         }
@@ -1481,7 +1481,7 @@
         root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
         showTheme();
         try {
-          localStorage.setItem("fg:welcome-theme", root.dataset.theme);
+          localStorage.setItem("fg:theme", root.dataset.theme);
         } catch {}
       });
       showTheme();

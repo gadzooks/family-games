@@ -222,7 +222,7 @@ function Trick({ view, me, nameOf }: TableProps) {
       {lead && (
         <span
           data-led=""
-          className="absolute bottom-1.5 left-3 z-30 flex max-w-[38%] items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-black text-ink shadow ring-1 ring-ink/15"
+          className="absolute bottom-1.5 left-3 z-30 flex max-w-[38%] items-center gap-1 rounded-full keep-light bg-white px-2 py-0.5 text-xs font-black text-ink shadow ring-1 ring-ink/15"
         >
           Led
           <SuitIcon suit={suitOf(lead.card)} className={`size-3 ${suitText(suitOf(lead.card))}`} />
@@ -234,7 +234,9 @@ function Trick({ view, me, nameOf }: TableProps) {
       {winner && (
         <span
           className={`absolute -top-2.5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-1 font-display text-lg font-black whitespace-nowrap shadow-xl ring-4 motion-safe:animate-banner-pop ${
-            winner === me ? "bg-sun text-ink ring-white" : "bg-white text-ink ring-sun"
+            winner === me
+              ? "keep-light bg-sun text-ink ring-white"
+              : "keep-light bg-white text-ink ring-sun"
           }`}
           data-trick-winner={winner}
         >
@@ -249,7 +251,7 @@ function Trick({ view, me, nameOf }: TableProps) {
 /** A cut: a "Cut!" tag with the trump suit pops up over the card. */
 function CutTag({ trump }: { trump: Suit | null }) {
   return (
-    <span className="absolute -top-3 right-1 flex items-center gap-0.5 rounded-full bg-sun px-2 py-0.5 font-display text-xs font-black whitespace-nowrap text-ink shadow-lg ring-2 ring-white motion-safe:animate-banner-pop motion-safe:[animation-delay:250ms]">
+    <span className="absolute -top-3 right-1 flex items-center gap-0.5 rounded-full bg-sun px-2 py-0.5 font-display text-xs font-black whitespace-nowrap text-night shadow-lg ring-2 ring-white motion-safe:animate-banner-pop motion-safe:[animation-delay:250ms]">
       ✂ Cut!
       {trump && <SuitIcon suit={trump} className={`size-3.5 ${suitText(trump)}`} />}
     </span>
