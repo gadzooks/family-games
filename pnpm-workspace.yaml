@@ -5,3 +5,7 @@ packages:
 allowBuilds:
   esbuild: true
   workerd: true
+overrides:
+  # Security: ws before 8.23.4 has four high DoS advisories. Only dev tools use it (happy-dom in
+  # tests, miniflare in `wrangler dev`), and miniflare pins 8.23.1. Drop this once it doesn't.
+  ws: ^8.23.4
