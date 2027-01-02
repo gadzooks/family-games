@@ -17,7 +17,7 @@
     "@fg/games": "workspace:*",
     "@fg/protocol": "workspace:*",
     "@fg/room": "workspace:*",
-    "hono": "^4.13.26"
+    "hono": "^5.0.5"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
