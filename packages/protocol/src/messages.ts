@@ -244,11 +244,7 @@ export interface ReactionBroadcast {
 }
 
 export type ServerMessage =
-  | WelcomeMessage
-  | StateMessage
-  | ErrorMessage
-  | ChatBroadcast
-  | ReactionBroadcast;
+  WelcomeMessage | StateMessage | ErrorMessage | ChatBroadcast | ReactionBroadcast;
 
 // ---------------------------------------------------------------------------
 // HTTP

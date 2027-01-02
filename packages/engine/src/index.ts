@@ -6,6 +6,7 @@ export {
   rollDie,
   shuffle,
 } from "./random";
+export { checkReady, notReady } from "./rounds";
 export type {
   AnyGameDefinition,
   BotLevel,

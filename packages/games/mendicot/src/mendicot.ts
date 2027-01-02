@@ -10,7 +10,14 @@ import {
   suitOf,
   suitSchema,
 } from "@fg/cards";
-import { type GameCtx, type GameDefinition, type PlayerId, shuffle } from "@fg/engine";
+import {
+  checkReady,
+  type GameCtx,
+  type GameDefinition,
+  notReady,
+  type PlayerId,
+  shuffle,
+} from "@fg/engine";
 import { z } from "zod";
 // Circular import (bot.ts uses helpers from here). Safe: mendiBot is only called at play
 // time, long after both modules have finished loading.
@@ -337,7 +344,7 @@ export const mendicot: GameDefinition<MendiState, MendiAction, MendiView> = {
       case "play":
         return [currentPlayer(s)];
       case "handOver":
-        return s.seats.filter((p) => !s.ready.includes(p));
+        return notReady(s);
       case "over":
         return [];
     }
@@ -356,8 +363,7 @@ export const mendicot: GameDefinition<MendiState, MendiAction, MendiView> = {
         if (!hand.includes(action.card)) return "You don't have that card";
         return legalCards(hand, s.trick).includes(action.card) ? null : "Follow the suit led";
       case "ready":
-        if (s.phase !== "handOver") return "Not now";
-        return s.ready.includes(by) ? "Already ready" : null;
+        return checkReady(s, s.phase === "handOver", by);
       case "finish":
         return s.phase === "handOver" ? null : "You can end the game between hands";
     }
