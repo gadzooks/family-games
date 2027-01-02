@@ -139,8 +139,7 @@ export interface SariState {
 export type SariView = SariState;
 
 export type SariAction =
-  | { type: "roll" }
-  | { type: "move"; owner: PlayerId; token: number; die: Die };
+  { type: "roll" } | { type: "move"; owner: PlayerId; token: number; die: Die };
 
 const LOG_LEN = 16;
 

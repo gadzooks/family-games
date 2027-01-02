@@ -1,11 +1,12 @@
+import { notReady } from "@fg/engine";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { useState } from "react";
 import { Button } from "../../components/ui";
 
-// Pieces of the one-line action bar shared by the card games (Badam Saat, 5-3-2).
+// Pieces of the one-line action bar shared by the card games (Badam Saat, 5-3-2, Mendicot).
 
 /** "End game", with a second tap to confirm: it ends the evening's game for everyone. */
-export function EndGame({ disabled, onEnd }: { disabled: boolean; onEnd(): void }) {
+function EndGame({ disabled, onEnd }: { disabled: boolean; onEnd(): void }) {
   const [sure, setSure] = useState(false);
   if (!sure) {
     return (
@@ -86,6 +87,59 @@ export function Box({
       {badge && <YourMove />}
       {children}
     </div>
+  );
+}
+
+/**
+ * Between rounds: a "Deal …" button until you press it, then who the table is waiting for.
+ * Either way "End game" sits below, for the players at the table.
+ */
+export function BetweenRounds({
+  view,
+  me,
+  yourMove,
+  canAct,
+  deal,
+  nameOf,
+  send,
+}: {
+  /** `me` is set when this viewer has a seat (a spectator only sees who's missing). */
+  view: { me: unknown; seats: readonly string[]; ready: readonly string[] };
+  me: string;
+  yourMove: boolean;
+  canAct: boolean;
+  /** The button's words, e.g. "Deal round 3". */
+  deal: string;
+  nameOf(id: string): string;
+  send: (a: { type: "ready" } | { type: "finish" }) => void;
+}) {
+  const seated = !!view.me;
+  const end = seated && <EndGame disabled={!canAct} onEnd={() => send({ type: "finish" })} />;
+  if (seated && !view.ready.includes(me)) {
+    return (
+      <Box lit={yourMove} badge={yourMove}>
+        <Button className="w-full" disabled={!canAct} onClick={() => send({ type: "ready" })}>
+          {deal} ▶
+        </Button>
+        {end}
+      </Box>
+    );
+  }
+  return (
+    <Box lit={false} badge={false}>
+      <p className="text-ink/60">
+        Waiting for: <strong className="text-ink">{notReady(view).map(nameOf).join(", ")}</strong>
+      </p>
+      {end}
+    </Box>
+  );
+}
+
+export function GameOver() {
+  return (
+    <Box lit={false} badge={false}>
+      <p className="font-display text-2xl font-black">Game over</p>
+    </Box>
   );
 }
 

@@ -9,7 +9,14 @@ import {
   suitOf,
   suitSchema,
 } from "@fg/cards";
-import { type GameCtx, type GameDefinition, type PlayerId, shuffle } from "@fg/engine";
+import {
+  checkReady,
+  type GameCtx,
+  type GameDefinition,
+  notReady,
+  type PlayerId,
+  shuffle,
+} from "@fg/engine";
 import { z } from "zod";
 // Circular import (bot.ts uses helpers from here). Safe: fiveBot is only called at play
 // time, long after both modules have finished loading.
@@ -403,7 +410,7 @@ export const fiveThreeTwo: GameDefinition<FiveState, FiveAction, FiveView> = {
       case "play":
         return [currentPlayer(s)];
       case "roundOver":
-        return s.seats.filter((p) => !s.ready.includes(p));
+        return notReady(s);
       case "over":
         return [];
     }
@@ -438,8 +445,7 @@ export const fiveThreeTwo: GameDefinition<FiveState, FiveAction, FiveView> = {
           ? null
           : "Trumps can't be led until someone cuts or the trump chooser plays one";
       case "ready":
-        if (s.phase !== "roundOver") return "Not now";
-        return s.ready.includes(by) ? "Already ready" : null;
+        return checkReady(s, s.phase === "roundOver", by);
       case "finish":
         return s.phase === "roundOver" ? null : "You can end the game between rounds";
     }

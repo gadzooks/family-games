@@ -11,9 +11,7 @@ export const DICE_INTROS = ["throw", "cup", "countdown"] as const;
 /** Shows that suit any game; mixed into every pool. */
 const ANY_INTROS = ["rocket", "slots", "spotlight"] as const;
 export type IntroId =
-  | (typeof CARD_INTROS)[number]
-  | (typeof DICE_INTROS)[number]
-  | (typeof ANY_INTROS)[number];
+  (typeof CARD_INTROS)[number] | (typeof DICE_INTROS)[number] | (typeof ANY_INTROS)[number];
 
 export const INTRO_POOLS: Record<IntroKind, readonly IntroId[]> = {
   cards: [...CARD_INTROS, ...ANY_INTROS],

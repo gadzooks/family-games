@@ -8,7 +8,14 @@ import {
   sortCards as sortBy,
   suitOf,
 } from "@fg/cards";
-import { type GameCtx, type GameDefinition, type PlayerId, shuffle } from "@fg/engine";
+import {
+  checkReady,
+  type GameCtx,
+  type GameDefinition,
+  notReady,
+  type PlayerId,
+  shuffle,
+} from "@fg/engine";
 import { z } from "zod";
 // Circular import (bot.ts uses helpers from here). Safe: badamBot is only called at play
 // time, long after both modules have finished loading.
@@ -278,7 +285,7 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
       case "play":
         return [currentPlayer(s)];
       case "roundOver":
-        return s.seats.filter((p) => !s.ready.includes(p));
+        return notReady(s);
       case "over":
         return [];
     }
@@ -303,8 +310,7 @@ export const badamSaat: GameDefinition<BadamState, BadamAction, BadamView> = {
         return isPlayable(s.lanes, action.card) ? null : "That card can't go down yet";
       }
       case "ready": {
-        if (s.phase !== "roundOver") return "Not now";
-        return s.ready.includes(by) ? "Already ready" : null;
+        return checkReady(s, s.phase === "roundOver", by);
       }
       case "finish":
         // Anyone at the table can call it a night between rounds.

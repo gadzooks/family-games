@@ -15,12 +15,11 @@ import {
 } from "@fg/game-mendicot";
 import { type ReactNode, useState } from "react";
 import { Confetti } from "../../components/confetti";
-import { Button } from "../../components/ui";
 import { useAutoAction } from "../../hooks/use-auto-action";
 import { useTapToPlay } from "../../hooks/use-double-tap";
 import { type GameKeys, moveCursor, useGameKeys } from "../../hooks/use-game-keys";
 import { useRoom } from "../../store/room";
-import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
+import { BetweenRounds, GameOver, Line, SmallButton } from "../shared/action-bar";
 import { cardLabel, SUIT_GLYPH, SUITS, type Suit, seatColor } from "../shared/cards";
 import { Hand } from "../shared/hand";
 import { namesFor } from "../shared/names";
@@ -350,34 +349,20 @@ function ActionBar({
           : (pileNote ?? `${tap} any card to lead`),
       );
     }
-    case "handOver": {
-      const end = view.me && <EndGame disabled={!canAct} onEnd={() => send({ type: "finish" })} />;
-      if (view.me && !view.ready.includes(me)) {
-        return (
-          <Box lit={yourMove} badge={yourMove}>
-            <Button className="w-full" disabled={!canAct} onClick={() => send({ type: "ready" })}>
-              Deal hand {view.hand + 1} ▶
-            </Button>
-            {end}
-          </Box>
-        );
-      }
-      const notReady = view.seats.filter((p) => !view.ready.includes(p));
+    case "handOver":
       return (
-        <Box lit={false} badge={false}>
-          <p className="text-ink/60">
-            Waiting for: <strong className="text-ink">{notReady.map(nameOf).join(", ")}</strong>
-          </p>
-          {end}
-        </Box>
+        <BetweenRounds
+          view={view}
+          me={me}
+          yourMove={yourMove}
+          canAct={canAct}
+          deal={`Deal hand ${view.hand + 1}`}
+          nameOf={nameOf}
+          send={send}
+        />
       );
-    }
     case "over":
-      return (
-        <Box lit={false} badge={false}>
-          <p className="font-display text-2xl font-black">Game over</p>
-        </Box>
-      );
+      return <GameOver />;
   }
 }
 

@@ -8,8 +8,7 @@ import {
   suitOf,
 } from "@fg/game-five-three-two";
 import type { ReactNode } from "react";
-import { Button } from "../../components/ui";
-import { Box, EndGame, Line, SmallButton } from "../shared/action-bar";
+import { BetweenRounds, GameOver, Line, SmallButton } from "../shared/action-bar";
 import { cardLabel, SUIT_GLYPH } from "../shared/cards";
 import { pullsLeft, tableTrick, trumpHint } from "./logic";
 
@@ -120,33 +119,19 @@ export function ActionBar({
         led ? `Follow ${SUIT_GLYPH[suitOf(led.card)]} if you can` : `${tap} any card to lead`,
       );
     }
-    case "roundOver": {
-      const end = view.me && <EndGame disabled={!canAct} onEnd={() => send({ type: "finish" })} />;
-      if (view.me && !view.ready.includes(me)) {
-        return (
-          <Box lit={yourMove} badge={yourMove}>
-            <Button className="w-full" disabled={!canAct} onClick={() => send({ type: "ready" })}>
-              Deal round {view.round + 1} ▶
-            </Button>
-            {end}
-          </Box>
-        );
-      }
-      const notReady = view.seats.filter((p) => !view.ready.includes(p));
+    case "roundOver":
       return (
-        <Box lit={false} badge={false}>
-          <p className="text-ink/60">
-            Waiting for: <strong className="text-ink">{notReady.map(nameOf).join(", ")}</strong>
-          </p>
-          {end}
-        </Box>
+        <BetweenRounds
+          view={view}
+          me={me}
+          yourMove={yourMove}
+          canAct={canAct}
+          deal={`Deal round ${view.round + 1}`}
+          nameOf={nameOf}
+          send={send}
+        />
       );
-    }
     case "over":
-      return (
-        <Box lit={false} badge={false}>
-          <p className="font-display text-2xl font-black">Game over</p>
-        </Box>
-      );
+      return <GameOver />;
   }
 }

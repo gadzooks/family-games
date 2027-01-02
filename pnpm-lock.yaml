@@ -240,6 +240,9 @@ importers:
       '@fg/cards':
         specifier: workspace:*
         version: link:../../packages/cards
+      '@fg/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@fg/game-badam-saat':
         specifier: workspace:*
         version: link:../../packages/games/badam-saat
@@ -283,9 +286,6 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@types/react@19.3.4)(react@19.3.1)
     devDependencies:
-      '@fg/engine':
-        specifier: workspace:*
-        version: link:../../packages/engine
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))

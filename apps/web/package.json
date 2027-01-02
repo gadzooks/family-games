@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fg/cards": "workspace:*",
+    "@fg/engine": "workspace:*",
     "@fg/game-badam-saat": "workspace:*",
     "@fg/game-connect-five": "workspace:*",
     "@fg/game-five-three-two": "workspace:*",
@@ -28,7 +29,6 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@fg/engine": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",
